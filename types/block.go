@@ -347,6 +347,8 @@ type Header struct {
 	// consensus info
 	EvidenceHash    cmtbytes.HexBytes `json:"evidence_hash"`    // evidence included in the block
 	ProposerAddress Address           `json:"proposer_address"` // original proposer of the block
+	// block commitment
+	BlockCommitment []byte `json:"block_commitment"`
 }
 
 // Populate the Header with state-derived data.
@@ -533,6 +535,7 @@ func (h *Header) ToProto() *cmtproto.Header {
 		LastResultsHash:    h.LastResultsHash,
 		LastCommitHash:     h.LastCommitHash,
 		ProposerAddress:    h.ProposerAddress,
+		BlockCommitment:    h.BlockCommitment,
 	}
 }
 
@@ -565,6 +568,7 @@ func HeaderFromProto(ph *cmtproto.Header) (Header, error) {
 	h.LastResultsHash = ph.LastResultsHash
 	h.LastCommitHash = ph.LastCommitHash
 	h.ProposerAddress = ph.ProposerAddress
+	h.BlockCommitment = ph.BlockCommitment
 
 	return *h, h.ValidateBasic()
 }
