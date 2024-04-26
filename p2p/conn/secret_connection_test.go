@@ -123,7 +123,7 @@ func TestSecretConnectionReadWrite(t *testing.T) {
 		return func(_ int) (interface{}, bool, error) {
 			// Initiate cryptographic private key and secret connection trhough nodeConn.
 			nodePrvKey := ed25519.GenPrivKey()
-			nodeSecretConn, err := MakeSecretConnection(nodeConn, nodePrvKey)
+			nodeSecretConn, err := MakeSecretConnection(nodeConn, nodePrvKey, nodePrvKey.PubKey().Address())
 			if err != nil {
 				t.Errorf("failed to establish SecretConnection for node: %v", err)
 				return nil, true, err
@@ -265,9 +265,9 @@ func TestNilPubkey(t *testing.T) {
 	fooPrvKey := ed25519.GenPrivKey()
 	barPrvKey := privKeyWithNilPubKey{ed25519.GenPrivKey()}
 
-	go MakeSecretConnection(fooConn, fooPrvKey) //nolint:errcheck // ignore for tests
+	go MakeSecretConnection(fooConn, fooPrvKey, fooPrvKey.PubKey().Address()) //nolint:errcheck // ignore for tests
 
-	_, err := MakeSecretConnection(barConn, barPrvKey)
+	_, err := MakeSecretConnection(barConn, barPrvKey, fooPrvKey.PubKey().Address())
 	require.Error(t, err)
 	assert.Equal(t, "toproto: key type <nil> is not supported", err.Error())
 }
@@ -279,9 +279,9 @@ func TestNonEd25519Pubkey(t *testing.T) {
 	fooPrvKey := ed25519.GenPrivKey()
 	barPrvKey := sr25519.GenPrivKey()
 
-	go MakeSecretConnection(fooConn, fooPrvKey) //nolint:errcheck // ignore for tests
+	go MakeSecretConnection(fooConn, fooPrvKey, fooPrvKey.PubKey().Address()) //nolint:errcheck // ignore for tests
 
-	_, err := MakeSecretConnection(barConn, barPrvKey)
+	_, err := MakeSecretConnection(barConn, barPrvKey, fooPrvKey.PubKey().Address())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is not supported")
 }
@@ -341,10 +341,12 @@ func makeSecretConnPair(tb testing.TB) (fooSecConn, barSecConn *SecretConnection
 		barPubKey        = barPrvKey.PubKey()
 	)
 
+	add1, _ := hex.DecodeString("da13f1E459e9ca4Dca9B9dc67E604302b5ED5080")
+	add2, _ := hex.DecodeString("0000000000000000000000000000000000000000")
 	// Make connections from both sides in parallel.
 	trs, ok := async.Parallel(
 		func(_ int) (val interface{}, abort bool, err error) {
-			fooSecConn, err = MakeSecretConnection(fooConn, fooPrvKey)
+			fooSecConn, err = MakeSecretConnection(fooConn, fooPrvKey, add1)
 			if err != nil {
 				tb.Errorf("failed to establish SecretConnection for foo: %v", err)
 				return nil, true, err
@@ -359,7 +361,7 @@ func makeSecretConnPair(tb testing.TB) (fooSecConn, barSecConn *SecretConnection
 			return nil, false, nil
 		},
 		func(_ int) (val interface{}, abort bool, err error) {
-			barSecConn, err = MakeSecretConnection(barConn, barPrvKey)
+			barSecConn, err = MakeSecretConnection(barConn, barPrvKey, add2)
 			if barSecConn == nil {
 				tb.Errorf("failed to establish SecretConnection for bar: %v", err)
 				return nil, true, err

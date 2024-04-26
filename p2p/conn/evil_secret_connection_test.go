@@ -258,7 +258,7 @@ func TestMakeSecretConnection(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			privKey := ed25519.GenPrivKey()
-			_, err := MakeSecretConnection(tc.conn, privKey)
+			_, err := MakeSecretConnection(tc.conn, privKey, privKey.PubKey().Address())
 			if tc.errMsg != "" {
 				if assert.Error(t, err) {
 					assert.Contains(t, err.Error(), tc.errMsg)

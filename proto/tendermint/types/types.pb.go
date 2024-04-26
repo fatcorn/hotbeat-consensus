@@ -38,7 +38,8 @@ const (
 	PrevoteType   SignedMsgType = 1
 	PrecommitType SignedMsgType = 2
 	// Proposals
-	ProposalType SignedMsgType = 32
+	ProposalType        SignedMsgType = 32
+	ProposalTimeoutType SignedMsgType = 33
 )
 
 var SignedMsgType_name = map[int32]string{

@@ -701,7 +701,7 @@ func (et errorTransport) Accept(peerConfig) (Peer, error) {
 	return nil, et.acceptErr
 }
 
-func (errorTransport) Dial(NetAddress, peerConfig) (Peer, error) {
+func (errorTransport) Dial(NetAddress, peerConfig, []byte) (Peer, error) {
 	panic("not implemented")
 }
 

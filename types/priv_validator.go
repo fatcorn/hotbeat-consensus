@@ -14,7 +14,7 @@ import (
 // that signs votes and proposals, and never double signs.
 type PrivValidator interface {
 	GetPubKey() (crypto.PubKey, error)
-
+	GetPrivKey() (crypto.PrivKey, error)
 	SignVote(chainID string, vote *cmtproto.Vote) error
 	SignProposal(chainID string, proposal *cmtproto.Proposal) error
 }
@@ -67,6 +67,11 @@ func NewMockPVWithParams(privKey crypto.PrivKey, breakProposalSigning, breakVote
 // Implements PrivValidator.
 func (pv MockPV) GetPubKey() (crypto.PubKey, error) {
 	return pv.PrivKey.PubKey(), nil
+}
+
+// Implements PrivValidator.
+func (pv MockPV) GetPrivKey() (crypto.PrivKey, error) {
+	return nil, nil
 }
 
 // Implements PrivValidator.

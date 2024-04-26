@@ -94,8 +94,9 @@ type Switch struct {
 
 	rng *rand.Rand // seed for randomizing dial times and orders
 
-	metrics *Metrics
-	mlc     *metricsLabelCache
+	metrics          *Metrics
+	mlc              *metricsLabelCache
+	validatorAddress []byte
 }
 
 // NetAddress returns the address the switch is listening on.
@@ -221,6 +222,16 @@ func (sw *Switch) NodeInfo() NodeInfo {
 	return sw.nodeInfo
 }
 
+// SetValidtorAddress sets the validator address
+func (sw *Switch) SetValidtorAddress(validatorAddress []byte) {
+	sw.validatorAddress = validatorAddress
+}
+
+// GetValidtorAddress get the validator address
+func (sw *Switch) GetValidtorAddress() []byte {
+	return sw.validatorAddress
+}
+
 // SetNodeKey sets the switch's private key for authenticated encryption.
 // NOTE: Not goroutine safe.
 func (sw *Switch) SetNodeKey(nodeKey *NodeKey) {
@@ -291,6 +302,24 @@ func (sw *Switch) Broadcast(e Envelope) chan bool {
 		wg.Wait()
 		close(successChan)
 	}()
+
+	return successChan
+}
+
+//---------------------------------------------------------------------
+// Peers
+
+// Send Send a message to the specified node
+func (sw *Switch) Send(p Peer, e Envelope) chan bool {
+	sw.Logger.Debug("Send", "channel", e.ChannelID)
+
+	peers := sw.peers.List()
+	var wg sync.WaitGroup
+	wg.Add(len(peers))
+	successChan := make(chan bool, len(peers))
+
+	success := p.Send(e)
+	successChan <- success
 
 	return successChan
 }
@@ -745,7 +774,7 @@ func (sw *Switch) addOutboundPeerWithConfig(
 		msgTypeByChID: sw.msgTypeByChID,
 		metrics:       sw.metrics,
 		mlc:           sw.mlc,
-	})
+	}, sw.validatorAddress)
 	if err != nil {
 		if e, ok := err.(ErrRejected); ok {
 			if e.IsSelf() {

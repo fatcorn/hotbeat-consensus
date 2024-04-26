@@ -992,6 +992,8 @@ type ConsensusConfig struct {
 	PeerQueryMaj23SleepDuration time.Duration `mapstructure:"peer_query_maj23_sleep_duration"`
 
 	DoubleSignCheckHeight int64 `mapstructure:"double_sign_check_height"`
+	ShouldUseAggQC        bool  `mapstructure:"should_use_agg_qc"`
+	ShouldVerifyVotesSync bool  `mapstructure:"should_verify_votes_sync"`
 }
 
 // DefaultConsensusConfig returns a default configuration for the consensus service

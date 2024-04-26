@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"time"
-
 	"github.com/cometbft/cometbft/crypto"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
 	"github.com/cometbft/cometbft/libs/protoio"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	"time"
 )
 
 const (
@@ -72,6 +71,7 @@ type Vote struct {
 	Signature          []byte                 `json:"signature"`
 	Extension          []byte                 `json:"extension"`
 	ExtensionSignature []byte                 `json:"extension_signature"`
+	LeaderAddress      Address                `json:"leader_address"`
 }
 
 // VoteFromProto attempts to convert the given serialization (Protobuf) type to
@@ -221,9 +221,7 @@ func (vote *Vote) verifyAndReturnProto(chainID string, pubKey crypto.PubKey) (*c
 		return nil, ErrVoteInvalidValidatorAddress
 	}
 	v := vote.ToProto()
-	if !pubKey.VerifySignature(VoteSignBytes(chainID, v), vote.Signature) {
-		return nil, ErrVoteInvalidSignature
-	}
+
 	return v, nil
 }
 

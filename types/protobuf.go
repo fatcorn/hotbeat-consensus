@@ -4,6 +4,7 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/crypto"
 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
 
@@ -108,6 +109,9 @@ func (pb2tm) ValidatorUpdates(vals []abci.ValidatorUpdate) ([]*Validator, error)
 			return nil, err
 		}
 		cmtVals[i] = NewValidator(pub, v.Power)
+		pubKey := bls12.PublicKey{}
+		pubKey.FromBytes(v.SignPubkey)
+		cmtVals[i].SignPubKey = pubKey
 	}
 	return cmtVals, nil
 }

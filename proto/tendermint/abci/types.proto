@@ -439,6 +439,8 @@ message Validator {
 message ValidatorUpdate {
   tendermint.crypto.PublicKey pub_key = 1 [(gogoproto.nullable) = false];
   int64                       power   = 2;
+  bytes                       sign_pubkey     = 3;
+
 }
 
 message VoteInfo {

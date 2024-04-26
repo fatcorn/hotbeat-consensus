@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cometbft/cometbft/hotstuff"
+	"github.com/cometbft/cometbft/hotstuff/proto/hotstuffpb"
+
 	"github.com/cosmos/gogoproto/proto"
 
 	cstypes "github.com/cometbft/cometbft/consensus/types"
@@ -50,7 +53,8 @@ func MsgToProto(msg Message) (proto.Message, error) {
 		pb = &cmtcons.Proposal{
 			Proposal: *pbP,
 		}
-
+	case *hotstuff.ProposeMsg:
+		pb = hotstuffpb.ProposalToProto(*msg)
 	case *ProposalPOLMessage:
 		pbBits := msg.ProposalPOL.ToProto()
 		pb = &cmtcons.ProposalPOL{

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	"os"
 	"time"
 
@@ -45,11 +46,11 @@ func voteToStep(vote *cmtproto.Vote) int8 {
 
 // FilePVKey stores the immutable part of PrivValidator.
 type FilePVKey struct {
-	Address types.Address  `json:"address"`
-	PubKey  crypto.PubKey  `json:"pub_key"`
-	PrivKey crypto.PrivKey `json:"priv_key"`
-
-	filePath string
+	Address    types.Address  `json:"address"`
+	PubKey     crypto.PubKey  `json:"pub_key"`
+	PrivKey    crypto.PrivKey `json:"priv_key"`
+	SignPubKey []byte         `json:"sign_pub_key"`
+	filePath   string
 }
 
 // Save persists the FilePVKey to its filePath.
@@ -161,12 +162,16 @@ type FilePV struct {
 
 // NewFilePV generates a new validator from the given key and paths.
 func NewFilePV(privKey crypto.PrivKey, keyFilePath, stateFilePath string) *FilePV {
+	blsPrivateKey := bls12.PrivateKey{}
+	blsPrivateKey.FromBytes(privKey.Bytes())
+	publicKey := blsPrivateKey.Public().(*bls12.PublicKey)
 	return &FilePV{
 		Key: FilePVKey{
-			Address:  privKey.PubKey().Address(),
-			PubKey:   privKey.PubKey(),
-			PrivKey:  privKey,
-			filePath: keyFilePath,
+			Address:    privKey.PubKey().Address(),
+			PubKey:     privKey.PubKey(),
+			PrivKey:    privKey,
+			filePath:   keyFilePath,
+			SignPubKey: publicKey.ToBytes(),
 		},
 		LastSignState: FilePVLastSignState{
 			Step:     stepNone,
@@ -255,6 +260,17 @@ func (pv *FilePV) GetAddress() types.Address {
 // Implements PrivValidator.
 func (pv *FilePV) GetPubKey() (crypto.PubKey, error) {
 	return pv.Key.PubKey, nil
+}
+
+// GetPrivKey() returns the private key of the validator.
+// Implements PrivValidator.
+func (pv *FilePV) GetPrivKey() (crypto.PrivKey, error) {
+	return pv.Key.PrivKey, nil
+}
+
+// GetSignPubKey() returns the sign public  key of the validator.
+func (pv *FilePV) GetSignPubKey() ([]byte, error) {
+	return pv.Key.SignPubKey, nil
 }
 
 // SignVote signs a canonical representation of the vote, along with the

@@ -16,6 +16,7 @@ import (
 type RoundVoteSet struct {
 	Prevotes   *types.VoteSet
 	Precommits *types.VoteSet
+	Timeout    *types.VoteSet
 }
 
 var (
@@ -122,9 +123,12 @@ func (hvs *HeightVoteSet) addRound(round int32) {
 	} else {
 		precommits = types.NewVoteSet(hvs.chainID, hvs.height, round, cmtproto.PrecommitType, hvs.valSet)
 	}
+	timeout := types.NewVoteSet(hvs.chainID, hvs.height, round, cmtproto.ProposalTimeoutType, hvs.valSet)
+
 	hvs.roundVoteSets[round] = RoundVoteSet{
 		Prevotes:   prevotes,
 		Precommits: precommits,
+		Timeout:    timeout,
 	}
 }
 
@@ -161,6 +165,22 @@ func (hvs *HeightVoteSet) Prevotes(round int32) *types.VoteSet {
 	return hvs.getVoteSet(round, cmtproto.PrevoteType)
 }
 
+func (hvs *HeightVoteSet) Timeouts(round int32) *types.VoteSet {
+	hvs.mtx.Lock()
+	defer hvs.mtx.Unlock()
+	return hvs.getVoteSet(round, cmtproto.ProposalTimeoutType)
+}
+
+func (hvs *HeightVoteSet) Votes(round int32) *types.VoteSet {
+	hvs.mtx.Lock()
+	defer hvs.mtx.Unlock()
+	timeouts := hvs.getVoteSet(round, cmtproto.ProposalTimeoutType)
+	if timeouts.HasTwoThirdsAny() {
+		return timeouts
+	}
+	return hvs.getVoteSet(round, cmtproto.PrevoteType)
+}
+
 func (hvs *HeightVoteSet) Precommits(round int32) *types.VoteSet {
 	hvs.mtx.Lock()
 	defer hvs.mtx.Unlock()
@@ -192,6 +212,8 @@ func (hvs *HeightVoteSet) getVoteSet(round int32, voteType cmtproto.SignedMsgTyp
 		return rvs.Prevotes
 	case cmtproto.PrecommitType:
 		return rvs.Precommits
+	case cmtproto.ProposalTimeoutType:
+		return rvs.Timeout
 	default:
 		panic(fmt.Sprintf("Unexpected vote type %X", voteType))
 	}

@@ -153,6 +153,7 @@ func (sw *Switch) addPeerWithConnection(conn net.Conn) error {
 		sw.chDescs,
 		sw.StopPeerForError,
 		sw.mlc,
+		nil,
 	)
 
 	if err = sw.addPeer(p); err != nil {
@@ -194,7 +195,7 @@ func MakeSwitch(
 
 	t := NewMultiplexTransport(nodeInfo, nodeKey, MConnConfig(cfg))
 
-	if err := t.Listen(*addr); err != nil {
+	if err := t.Listen(*addr, nil); err != nil {
 		panic(err)
 	}
 
@@ -241,7 +242,7 @@ func testPeerConn(
 	}
 
 	// Encrypt connection
-	conn, err = upgradeSecretConn(conn, cfg.HandshakeTimeout, ourNodePrivKey)
+	conn, err = upgradeSecretConn(conn, cfg.HandshakeTimeout, ourNodePrivKey, nil)
 	if err != nil {
 		return pc, fmt.Errorf("error creating peer: %w", err)
 	}

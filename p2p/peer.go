@@ -45,6 +45,8 @@ type Peer interface {
 
 	SetRemovalFailed()
 	GetRemovalFailed() bool
+
+	ValidatorAddress() []byte
 }
 
 //----------------------------------------------------------
@@ -127,6 +129,7 @@ type peer struct {
 
 	// When removal of a peer fails, we set this flag
 	removalAttemptFailed bool
+	validatorAddress     []byte
 }
 
 type PeerOption func(*peer)
@@ -140,16 +143,18 @@ func newPeer(
 	chDescs []*cmtconn.ChannelDescriptor,
 	onPeerError func(Peer, interface{}),
 	mlc *metricsLabelCache,
+	validatorAddress []byte,
 	options ...PeerOption,
 ) *peer {
 	p := &peer{
-		peerConn:      pc,
-		nodeInfo:      nodeInfo,
-		channels:      nodeInfo.(DefaultNodeInfo).Channels,
-		Data:          cmap.NewCMap(),
-		metricsTicker: time.NewTicker(metricsTickerDuration),
-		metrics:       NopMetrics(),
-		mlc:           mlc,
+		peerConn:         pc,
+		nodeInfo:         nodeInfo,
+		channels:         nodeInfo.(DefaultNodeInfo).Channels,
+		Data:             cmap.NewCMap(),
+		metricsTicker:    time.NewTicker(metricsTickerDuration),
+		metrics:          NopMetrics(),
+		mlc:              mlc,
+		validatorAddress: validatorAddress,
 	}
 
 	p.mconn = createMConnection(
@@ -240,6 +245,11 @@ func (p *peer) IsPersistent() bool {
 // NodeInfo returns a copy of the peer's NodeInfo.
 func (p *peer) NodeInfo() NodeInfo {
 	return p.nodeInfo
+}
+
+// NodeInfo returns a copy of the peer's NodeInfo.
+func (p *peer) ValidatorAddress() []byte {
+	return p.validatorAddress
 }
 
 // SocketAddr returns the address of the socket.

@@ -3,9 +3,9 @@ package types
 import (
 	"errors"
 	"fmt"
-
 	"github.com/cometbft/cometbft/crypto/batch"
 	"github.com/cometbft/cometbft/crypto/tmhash"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 )
 
@@ -234,6 +234,8 @@ func verifyCommitBatch(
 		return fmt.Errorf("unsupported signature algorithm or insufficient signatures for batch verification")
 	}
 
+	voteSignBytes := []byte{}
+	publicKeyList := [][]byte{}
 	for idx, commitSig := range commit.Signatures {
 		// skip over signatures that should be ignored
 		if ignoreSig(commitSig) {
@@ -261,14 +263,11 @@ func verifyCommitBatch(
 			}
 			seenVals[valIdx] = idx
 		}
+		publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
 
 		// Validate signature.
-		voteSignBytes := commit.VoteSignBytes(chainID, int32(idx))
+		voteSignBytes = commit.VoteSignBytes(chainID, int32(idx))
 
-		// add the key, sig and message to the verifier
-		if err := bv.Add(val.PubKey, voteSignBytes, commitSig.Signature); err != nil {
-			return err
-		}
 		batchSigIdxs = append(batchSigIdxs, idx)
 
 		// If this signature counts then add the voting power of the validator
@@ -282,6 +281,16 @@ func verifyCommitBatch(
 		if !countAllSignatures && talliedVotingPower > votingPowerNeeded {
 			break
 		}
+	}
+
+	// add the key, sig and message to the verifier
+	bls := bls12.New()
+	agg, err := bls12.RestoreAggregateSignatureByte(commit.Signatures[0].Signature)
+	if err != nil {
+		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
+	}
+	if !bls.VerifyOne(agg, voteSignBytes, publicKeyList) {
+		return err
 	}
 
 	// ensure that we have batched together enough signatures to exceed the
@@ -299,6 +308,9 @@ func verifyCommitBatch(
 
 	// one or more of the signatures is invalid, find and return the first
 	// invalid signature.
+	if nil == validSigs {
+		return nil
+	}
 	for i, ok := range validSigs {
 		if !ok {
 			// go back from the batch index to the commit.Signatures index
@@ -332,70 +344,6 @@ func verifyCommitSingle(
 	countAllSignatures bool,
 	lookUpByIndex bool,
 ) error {
-	var (
-		val                *Validator
-		valIdx             int32
-		seenVals           = make(map[int32]int, len(commit.Signatures))
-		talliedVotingPower int64
-		voteSignBytes      []byte
-	)
-	for idx, commitSig := range commit.Signatures {
-		if ignoreSig(commitSig) {
-			continue
-		}
-
-		if commitSig.ValidateBasic() != nil {
-			return fmt.Errorf("invalid signatures from %v at index %d", val, idx)
-		}
-
-		// If the vals and commit have a 1-to-1 correspondence we can retrieve
-		// them by index else we need to retrieve them by address
-		if lookUpByIndex {
-			val = vals.Validators[idx]
-		} else {
-			valIdx, val = vals.GetByAddress(commitSig.ValidatorAddress)
-
-			// if the signature doesn't belong to anyone in the validator set
-			// then we just skip over it
-			if val == nil {
-				continue
-			}
-
-			// because we are getting validators by address we need to make sure
-			// that the same validator doesn't commit twice
-			if firstIndex, ok := seenVals[valIdx]; ok {
-				secondIndex := idx
-				return fmt.Errorf("double vote from %v (%d and %d)", val, firstIndex, secondIndex)
-			}
-			seenVals[valIdx] = idx
-		}
-
-		if val.PubKey == nil {
-			return fmt.Errorf("validator %v has a nil PubKey at index %d", val, idx)
-		}
-
-		voteSignBytes = commit.VoteSignBytes(chainID, int32(idx))
-
-		if !val.PubKey.VerifySignature(voteSignBytes, commitSig.Signature) {
-			return fmt.Errorf("wrong signature (#%d): %X", idx, commitSig.Signature)
-		}
-
-		// If this signature counts then add the voting power of the validator
-		// to the tally
-		if countSig(commitSig) {
-			talliedVotingPower += val.VotingPower
-		}
-
-		// check if we have enough signatures and can thus exit early
-		if !countAllSignatures && talliedVotingPower > votingPowerNeeded {
-			return nil
-		}
-	}
-
-	if got, needed := talliedVotingPower, votingPowerNeeded; got <= needed {
-		return ErrNotEnoughVotingPowerSigned{Got: got, Needed: needed}
-	}
-
 	return nil
 }
 

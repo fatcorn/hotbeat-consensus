@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	hotstuffConsensus "github.com/cometbft/cometbft/hotstuff/consensus"
 	"io"
 	"os"
 	"runtime/debug"
@@ -16,6 +17,17 @@ import (
 	cfg "github.com/cometbft/cometbft/config"
 	cstypes "github.com/cometbft/cometbft/consensus/types"
 	"github.com/cometbft/cometbft/crypto"
+	"github.com/cometbft/cometbft/hotstuff"
+	"github.com/cometbft/cometbft/hotstuff/backend"
+	"github.com/cometbft/cometbft/hotstuff/blockchain"
+	"github.com/cometbft/cometbft/hotstuff/consensus/chainedhotstuff"
+	hotstuffCrypto "github.com/cometbft/cometbft/hotstuff/crypto"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
+	"github.com/cometbft/cometbft/hotstuff/crypto/keygen"
+	"github.com/cometbft/cometbft/hotstuff/eventloop"
+	"github.com/cometbft/cometbft/hotstuff/logging"
+	"github.com/cometbft/cometbft/hotstuff/modules"
+	"github.com/cometbft/cometbft/hotstuff/synchronizer"
 	cmtevents "github.com/cometbft/cometbft/libs/events"
 	"github.com/cometbft/cometbft/libs/fail"
 	cmtjson "github.com/cometbft/cometbft/libs/json"
@@ -145,6 +157,9 @@ type State struct {
 
 	// offline state sync height indicating to which height the node synced offline
 	offlineStateSyncHeight int64
+
+	s         modules.Synchronizer
+	consensus modules.Consensus
 }
 
 // StateOption sets an optional parameter on the State.
@@ -158,8 +173,10 @@ func NewState(
 	blockStore sm.BlockStore,
 	txNotifier txNotifier,
 	evpool evidencePool,
+	privValidator types.PrivValidator,
 	options ...StateOption,
 ) *State {
+
 	cs := &State{
 		config:           config,
 		blockExec:        blockExec,
@@ -183,7 +200,7 @@ func NewState(
 	cs.decideProposal = cs.defaultDecideProposal
 	cs.doPrevote = cs.defaultDoPrevote
 	cs.setProposal = cs.defaultSetProposal
-
+	cs.VoteMap = make(map[int64]cstypes.HeightVoteSet)
 	// We have no votes, so reconstruct LastCommit from SeenCommit.
 	if state.LastBlockHeight > 0 {
 		// In case of out of band performed statesync, the state store
@@ -198,11 +215,42 @@ func NewState(
 		}
 	}
 
-	cs.updateToState(state)
-
 	// NOTE: we do not call scheduleRound0 yet, we do that upon Start()
 
 	cs.BaseService = *service.NewBaseService(nil, "State", cs)
+
+	sync := synchronizer.New(synchronizer.NewViewDuration(
+		1000*10,
+		float64(1000*10),
+		float64(1000*10),
+		float64(1000*10),
+	))
+	loggingModule := logging.New("hotstuff")
+	configModule, _ := backend.NewSubConfig(loggingModule)
+	chainedHotstuff := hotstuffConsensus.New(chainedhotstuff.New(), blockExec, cs.state)
+	// get private key and certificates
+	priKey, _ := privValidator.GetPrivKey()
+	blsPrivateKey := bls12.PrivateKey{}
+	blsPrivateKey.FromBytes(priKey.Bytes())
+	privateKeyPEM, _ := keygen.PrivateKeyToPEM(hotstuff.PrivateKey(&blsPrivateKey))
+	privKey, _ := keygen.ParsePrivateKey(privateKeyPEM)
+	opt := modules.NewOptions(0, config.ShouldUseAggQC, config.ShouldVerifyVotesSync, privKey)
+	builder := modules.NewBuilder(0, privKey)
+	builder.Add(
+		loggingModule,
+		eventloop.New(1000),
+		blockchain.New(),
+		chainedHotstuff,
+		NewVotingMachine(),
+		hotstuffCrypto.NewCache(bls12.New(), 100),
+		sync,
+		configModule,
+		opt,
+	)
+	builder.Build()
+	cs.s = sync
+	cs.consensus = chainedHotstuff
+	cs.updateToState(state)
 
 	return cs
 }
@@ -291,6 +339,14 @@ func (cs *State) SetPrivValidator(priv types.PrivValidator) {
 	if err := cs.updatePrivValidatorPubKey(); err != nil {
 		cs.Logger.Error("failed to get private validator pubkey", "err", err)
 	}
+}
+
+// SetHotstuffOpts sets the hotstuff opts
+func (cs *State) SetHotstuffOpts(opts *modules.Options) {
+	valIdx, _ := cs.Validators.GetByAddress(cs.privValidatorPubKey.Address())
+	opt := modules.NewOptions(hotstuff.ID(valIdx),
+		opts.ShouldUseAggQC(), opts.ShouldVerifyVotesSync(), opts.PrivateKey())
+	cs.consensus.SetOpts(&opt)
 }
 
 // SetTimeoutTicker sets the local timer. It may be useful to overwrite for
@@ -595,16 +651,19 @@ func (cs *State) reconstructSeenCommit(state sm.State) {
 // the method will panic on an absent ExtendedCommit or an ExtendedCommit without
 // extension data.
 func (cs *State) reconstructLastCommit(state sm.State) {
-	extensionsEnabled := state.ConsensusParams.ABCI.VoteExtensionsEnabled(state.LastBlockHeight)
-	if !extensionsEnabled {
-		cs.reconstructSeenCommit(state)
-		return
+	if state.LastBlockHeight > 2 {
+		extensionsEnabled := state.ConsensusParams.ABCI.VoteExtensionsEnabled(state.LastBlockHeight - 2)
+		if !extensionsEnabled {
+			cs.reconstructSeenCommit(state)
+			return
+		}
+		votes, err := cs.votesFromExtendedCommit(state)
+		if err != nil {
+			panic(fmt.Sprintf("failed to reconstruct last extended commit; %s", err))
+		}
+		cs.LastCommit = votes
 	}
-	votes, err := cs.votesFromExtendedCommit(state)
-	if err != nil {
-		panic(fmt.Sprintf("failed to reconstruct last extended commit; %s", err))
-	}
-	cs.LastCommit = votes
+
 }
 
 func (cs *State) votesFromExtendedCommit(state sm.State) (*types.VoteSet, error) {
@@ -636,9 +695,6 @@ func (cs *State) votesFromSeenCommit(state sm.State) (*types.VoteSet, error) {
 			commit.Height, state.LastBlockHeight)
 	}
 	vs := commit.ToVoteSet(state.ChainID, state.LastValidators)
-	if !vs.HasTwoThirdsMajority() {
-		return nil, errors.New("commit does not have +2/3 majority")
-	}
 	return vs, nil
 }
 
@@ -701,12 +757,7 @@ func (cs *State) updateToState(state sm.State) {
 		cs.LastCommit = cs.Votes.Precommits(cs.CommitRound)
 
 	case cs.LastCommit == nil:
-		// NOTE: when consensus starts, it has no votes. reconstructLastCommit
-		// must be called to reconstruct LastCommit from SeenCommit.
-		panic(fmt.Sprintf(
-			"last commit cannot be empty after initial block (H:%d)",
-			state.LastBlockHeight+1,
-		))
+
 	}
 
 	// Next desired block height
@@ -731,7 +782,7 @@ func (cs *State) updateToState(state sm.State) {
 	}
 
 	cs.Validators = validators
-	cs.Proposal = nil
+	//cs.Proposal = nil
 	cs.ProposalBlock = nil
 	cs.ProposalBlockParts = nil
 	cs.LockedRound = -1
@@ -964,13 +1015,12 @@ func (cs *State) handleMsg(mi msgInfo) {
 }
 
 func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
-	cs.Logger.Debug("received tock", "timeout", ti.Duration, "height", ti.Height, "round", ti.Round, "step", ti.Step)
-
-	// timeouts must be for current height, round, step
+	cs.Logger.Info("received tock", "timeout", ti.Duration, "height", ti.Height, "round", ti.Round, "step", ti.Step)
 	if ti.Height != rs.Height || ti.Round < rs.Round || (ti.Round == rs.Round && ti.Step < rs.Step) {
 		cs.Logger.Debug("ignoring tock because we are ahead", "height", rs.Height, "round", rs.Round, "step", rs.Step)
 		return
 	}
+	// timeouts must be for current height, round, step
 
 	// the timeout will now cause a state transition
 	cs.mtx.Lock()
@@ -980,32 +1030,45 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	case cstypes.RoundStepNewHeight:
 		// NewRound event fired from enterNewRound.
 		// XXX: should we fire timeout here (for timeout commit)?
-		cs.enterNewRound(ti.Height, 0)
+		address := cs.privValidatorPubKey.Address()
 
-	case cstypes.RoundStepNewRound:
-		cs.enterPropose(ti.Height, ti.Round)
-
-	case cstypes.RoundStepPropose:
-		if err := cs.eventBus.PublishEventTimeoutPropose(cs.RoundStateEvent()); err != nil {
-			cs.Logger.Error("failed publishing timeout propose", "err", err)
+		// if not a validator, we're done
+		if !cs.Validators.HasAddress(address) {
+			cs.Logger.Debug("node is not a validator", "addr", address, "vals", cs.Validators)
+			return
 		}
 
-		cs.enterPrevote(ti.Height, ti.Round)
+		if cs.isProposer(address) {
+			cs.Logger.Debug("propose step; our turn to propose", "proposer", address, "height", ti.Height)
+			cs.decideProposal(ti.Height, ti.Round)
 
+		} else {
+			cs.Logger.Debug("propose step; Not proposer")
+		}
+		cs.scheduleTimeout(cs.config.TimeoutProposeDelta, ti.Height, ti.Round, cstypes.RoundStepPropose)
+	case cstypes.RoundStepPropose:
+		if ti.Height >= cs.Height {
+			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil)
+			if err != nil {
+				cs.Logger.Error("failed sign vote ", "err", err)
+				cs.scheduleTimeout(cs.config.TimeoutProposeDelta, ti.Height, ti.Round, cstypes.RoundStepPropose)
+				return
+			}
+
+			if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
+				cs.Logger.Error("failed publishing vote timeout wait", "err", err)
+			}
+			cs.evsw.FireEvent(types.EventVote, timeoutVote)
+			cs.sendInternalMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
+
+		}
+		//cs.enterPropose(ti.Height, ti.Round)
 	case cstypes.RoundStepPrevoteWait:
 		if err := cs.eventBus.PublishEventTimeoutWait(cs.RoundStateEvent()); err != nil {
 			cs.Logger.Error("failed publishing timeout wait", "err", err)
 		}
 
 		cs.enterPrecommit(ti.Height, ti.Round)
-
-	case cstypes.RoundStepPrecommitWait:
-		if err := cs.eventBus.PublishEventTimeoutWait(cs.RoundStateEvent()); err != nil {
-			cs.Logger.Error("failed publishing timeout wait", "err", err)
-		}
-
-		cs.enterPrecommit(ti.Height, ti.Round)
-		cs.enterNewRound(ti.Height, ti.Round+1)
 
 	default:
 		panic(fmt.Sprintf("invalid timeout step: %v", ti.Step))
@@ -1150,10 +1213,6 @@ func (cs *State) enterPropose(height int64, round int32) {
 	logger.Debug("entering propose step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
 	defer func() {
-		// Done enterPropose:
-		cs.updateRoundStep(round, cstypes.RoundStepPropose)
-		cs.newStep()
-
 		// If we have the whole proposal + POL, then goto Prevote now.
 		// else, we'll enterPrevote when the rest of the proposal is received (in AddProposalBlockPart),
 		// or else after timeoutPropose
@@ -1161,9 +1220,6 @@ func (cs *State) enterPropose(height int64, round int32) {
 			cs.enterPrevote(height, cs.Round)
 		}
 	}()
-
-	// If we don't get the proposal and all block parts quick enough, enterPrevote
-	cs.scheduleTimeout(cs.config.Propose(round), height, round, cstypes.RoundStepPropose)
 
 	// Nothing more to do if we're not a validator
 	if cs.privValidator == nil {
@@ -1189,7 +1245,7 @@ func (cs *State) enterPropose(height int64, round int32) {
 	}
 
 	if cs.isProposer(address) {
-		logger.Debug("propose step; our turn to propose", "proposer", address)
+		logger.Debug("propose step; our turn to propose", "proposer", address, height)
 		cs.decideProposal(height, round)
 	} else {
 		logger.Debug("propose step; not our turn to propose", "proposer", cs.Validators.GetProposer().Address)
@@ -1238,7 +1294,6 @@ func (cs *State) defaultDecideProposal(height int64, round int32) {
 	p := proposal.ToProto()
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
-
 		// send proposal and block parts on internal msg queue
 		cs.sendInternalMessage(msgInfo{&ProposalMessage{proposal}, ""})
 
@@ -1287,6 +1342,14 @@ func (cs *State) createProposalBlock(ctx context.Context) (*types.Block, error) 
 		// We're creating a proposal for the first block.
 		// The commit is empty, but not nil.
 		lastExtCommit = &types.ExtendedCommit{}
+	case cs.Height > cs.state.InitialHeight:
+		// We're creating a proposal for the first block.
+		// The commit is empty, but not nil.
+		vote := cs.VoteMap[cs.Height-1]
+		if vote.Height() == 0 {
+			return nil, errors.New("propose step;The current block does not have any vote.")
+		}
+		lastExtCommit = vote.Votes(cs.Round).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI)
 
 	case cs.LastCommit.HasTwoThirdsMajority():
 		// Make the commit from LastCommit
@@ -1405,31 +1468,19 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 func (cs *State) enterPrevoteWait(height int64, round int32) {
 	logger := cs.Logger.With("height", height, "round", round)
 
-	if cs.Height != height || round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevoteWait <= cs.Step) {
+	if round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevoteWait <= cs.Step) {
 		logger.Debug(
 			"entering prevote wait step with invalid args",
 			"current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step),
 		)
 		return
 	}
-
-	if !cs.Votes.Prevotes(round).HasTwoThirdsAny() {
-		panic(fmt.Sprintf(
-			"entering prevote wait step (%v/%v), but prevotes does not have any +2/3 votes",
-			height, round,
-		))
+	voteHeight := cs.VoteMap[height]
+	if !voteHeight.Timeouts(round).HasTwoThirdsAny() {
+		return
 	}
-
-	logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
-	defer func() {
-		// Done enterPrevoteWait:
-		cs.updateRoundStep(round, cstypes.RoundStepPrevoteWait)
-		cs.newStep()
-	}()
-
-	// Wait for some more prevotes; enterPrecommit
-	cs.scheduleTimeout(cs.config.Prevote(round), height, round, cstypes.RoundStepPrevoteWait)
+	//blockHeight := height
+	cs.decideProposal(height+1, round)
 }
 
 // Enter: `timeoutPrevote` after any +2/3 prevotes.
@@ -1557,38 +1608,6 @@ func (cs *State) enterPrecommit(height int64, round int32) {
 	}
 
 	cs.signAddVote(cmtproto.PrecommitType, nil, types.PartSetHeader{}, nil)
-}
-
-// Enter: any +2/3 precommits for next round.
-func (cs *State) enterPrecommitWait(height int64, round int32) {
-	logger := cs.Logger.With("height", height, "round", round)
-
-	if cs.Height != height || round < cs.Round || (cs.Round == round && cs.TriggeredTimeoutPrecommit) {
-		logger.Debug(
-			"entering precommit wait step with invalid args",
-			"triggered_timeout", cs.TriggeredTimeoutPrecommit,
-			"current", log.NewLazySprintf("%v/%v", cs.Height, cs.Round),
-		)
-		return
-	}
-
-	if !cs.Votes.Precommits(round).HasTwoThirdsAny() {
-		panic(fmt.Sprintf(
-			"entering precommit wait step (%v/%v), but precommits does not have any +2/3 votes",
-			height, round,
-		))
-	}
-
-	logger.Debug("entering precommit wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
-	defer func() {
-		// Done enterPrecommitWait:
-		cs.TriggeredTimeoutPrecommit = true
-		cs.newStep()
-	}()
-
-	// wait for some more precommits; enterNewRound
-	cs.scheduleTimeout(cs.config.Precommit(round), height, round, cstypes.RoundStepPrecommitWait)
 }
 
 // Enter: +2/3 precommits for block
@@ -1897,12 +1916,6 @@ func (cs *State) recordMetrics(height int64, block *types.Block) {
 //-----------------------------------------------------------------------------
 
 func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
-	// Already have one
-	// TODO: possibly catch double proposals
-	if cs.Proposal != nil {
-		return nil
-	}
-
 	// Does not apply
 	if proposal.Height != cs.Height || proposal.Round != cs.Round {
 		return nil
@@ -1950,6 +1963,7 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 // once we have the full block.
 func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (added bool, err error) {
 	height, round, part := msg.Height, msg.Round, msg.Part
+	cs.Logger.Debug("received block part from height", "height", height, "round", round)
 
 	// Blocks might be reused, so round mismatch is OK
 	if cs.Height != height {
@@ -2052,6 +2066,78 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 	if cs.Step <= cstypes.RoundStepPropose && cs.isProposalComplete() {
 		// Move onto the next step
 		cs.enterPrevote(blockHeight, cs.Round)
+
+		cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
+
+		defer func() {
+			// Done enterPrevoteWait:
+			cs.updateRoundStep(0, cstypes.RoundStepNewHeight)
+			cs.newStep()
+		}()
+
+		// Save to blockStore.
+		if cs.blockStore.Height() < blockHeight {
+			// NOTE: the seenCommit is local justification to commit this block,
+			// but may differ from the LastCommit included in the next block
+			seenExtendedCommit := cs.Votes.Prevotes(cs.Round).MakeExtendedCommit(cs.state.ConsensusParams.ABCI)
+			seenExtendedCommit.BlockID = cs.state.LastBlockID
+			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
+				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit)
+			} else {
+				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit.ToCommit())
+			}
+
+			// Wait for some more prevotes; enterPrecommit
+			//cs.updateHeight(blockHeight + 1)
+			if cs.VoteMap == nil {
+				cs.VoteMap = make(map[int64]cstypes.HeightVoteSet)
+			}
+			voteMap := cs.VoteMap[blockHeight]
+			if voteMap.Prevotes(0) == nil {
+				cs.VoteMap[blockHeight] = *cs.Votes
+			}
+
+			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
+				cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
+			} else {
+				cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
+			}
+			// Create a copy of the state for staging and an event cache for txs.
+			stateCopy := cs.state.Copy()
+
+			// Execute and commit the block, update and save the state, and update the mempool.
+			// NOTE The block.AppHash wont reflect these txs until the next block.
+			block, blockParts := cs.ProposalBlock, cs.ProposalBlockParts
+
+			stateCopy, err := cs.blockExec.ApplyBlock(
+				stateCopy,
+				types.BlockID{
+					Hash:          block.Hash(),
+					PartSetHeader: blockParts.Header(),
+				},
+				block,
+			)
+			if err != nil {
+				panic(fmt.Sprintf("failed to apply block; error %v", err))
+			}
+			cs.updateToState(stateCopy)
+			if cs.CommitTime.IsZero() {
+				// "Now" makes it easier to sync up dev nodes.
+				// We add timeoutCommit to allow transactions
+				// to be gathered for the first block.
+				// And alternative solution that relies on clocks:
+				// cs.StartTime = state.LastBlockTime.Add(timeoutCommit)
+				cs.StartTime = cs.config.Commit(cmttime.Now())
+			} else {
+				cs.StartTime = cs.config.Commit(cs.CommitTime)
+			}
+			sleepDuration := cs.StartTime.Sub(cmttime.Now())
+			cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
+
+		} else {
+			// Happens during replay if we already saved the block but didn't commit
+			cs.Logger.Debug("calling finalizeCommit on already stored block", "height", blockHeight)
+		}
 		if hasTwoThirds { // this is optimisation as this will be triggered when prevote is added
 			cs.enterPrecommit(blockHeight, cs.Round)
 		}
@@ -2065,6 +2151,16 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 func (cs *State) tryAddVote(vote *types.Vote, peerID p2p.ID) (bool, error) {
 	added, err := cs.addVote(vote, peerID)
 	// NOTE: some of these errors are swallowed here
+	if !added {
+		cs.Logger.Error(
+			"add vote is false ,but error is nil ",
+			"height", vote.Height,
+			"round", vote.Round,
+			"cs.height ", cs.Height,
+		)
+
+		return added, err
+	}
 	if err != nil {
 		// If the vote height is off, we'll just ignore it,
 		// But if it's a conflicting sig, add it to the cs.evpool.
@@ -2119,56 +2215,21 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"vote_height", vote.Height,
 		"vote_type", vote.Type,
 		"val_index", vote.ValidatorIndex,
-		"cs_height", cs.Height,
+		"cs_height", cs.Height-1,
 		"extLen", len(vote.Extension),
 		"extSigLen", len(vote.ExtensionSignature),
 	)
 
-	if vote.Height < cs.Height || (vote.Height == cs.Height && vote.Round < cs.Round) {
+	if vote.Height < cs.Height-1 || (vote.Height == cs.Height-1 && vote.Round < cs.Round) {
 		cs.metrics.MarkLateVote(vote.Type)
 	}
 
-	// A precommit for the previous height?
-	// These come in while we wait timeoutCommit
-	if vote.Height+1 == cs.Height && vote.Type == cmtproto.PrecommitType {
-		if cs.Step != cstypes.RoundStepNewHeight {
-			// Late precommit at prior height is ignored
-			cs.Logger.Debug("precommit vote came in after commit timeout and has been ignored", "vote", vote)
-			return added, err
-		}
-
-		added, err = cs.LastCommit.AddVote(vote)
-		if !added {
-			// If the vote wasnt added but there's no error, its a duplicate vote
-			if err == nil {
-				cs.metrics.DuplicateVote.Add(1)
-			}
-			return added, err
-		}
-
-		cs.Logger.Debug("added vote to last precommits", "last_commit", cs.LastCommit.StringShort())
-		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
-			return added, err
-		}
-
-		cs.evsw.FireEvent(types.EventVote, vote)
-
-		// if we can skip timeoutCommit and have all the votes now,
-		if cs.config.SkipTimeoutCommit && cs.LastCommit.HasAll() {
-			// go straight to new round (skip timeout commit)
-			// cs.scheduleTimeout(time.Duration(0), cs.Height, 0, cstypes.RoundStepNewHeight)
-			cs.enterNewRound(cs.Height, 0)
-		}
-
-		return added, err
-	}
-
-	// Height mismatch is ignored.
-	// Not necessarily a bad peer, but not favorable behavior.
-	if vote.Height != cs.Height {
-		cs.Logger.Debug("vote ignored and not added", "vote_height", vote.Height, "cs_height", cs.Height, "peer", peerID)
-		return added, err
-	}
+	//// Height mismatch is ignored.
+	//// Not necessarily a bad peer, but not favorable behavior.
+	//if vote.Height != cs.Height-1 {
+	//	cs.Logger.Debug("vote ignored and not added", "vote_height", vote.Height, "cs_height", cs.Height-1, "peer", peerID)
+	//	return added, err
+	//}
 
 	// Check to see if the chain is configured to extend votes.
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
@@ -2213,8 +2274,23 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		}
 	}
 
-	height := cs.Height
-	added, err = cs.Votes.AddVote(vote, peerID, extEnabled)
+	votes := cs.VoteMap[vote.Height]
+	if votes.Height() == 0 {
+		votes = *cstypes.NewHeightVoteSet(cs.state.ChainID, vote.Height, cs.state.Validators)
+	}
+	bls := bls12.New()
+	si, err := bls12.RestoreAggregateSignatureByte(vote.Signature)
+	if err != nil {
+		return false, err
+	}
+	_, val := cs.Validators.GetByIndex(vote.ValidatorIndex)
+
+	publicKeyList := [][]byte{}
+	publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
+	if !bls.VerifyOne(si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
+		return false, types.ErrVoteInvalidSignature
+	}
+	added, err = votes.AddVote(vote, peerID, extEnabled)
 	if !added {
 		// Either duplicate, or error upon cs.Votes.AddByIndex()
 
@@ -2223,6 +2299,10 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 			cs.metrics.DuplicateVote.Add(1)
 		}
 		return added, err
+	}
+	oldVotes := cs.VoteMap[vote.Height]
+	if oldVotes.Height() == 0 {
+		cs.VoteMap[vote.Height] = votes
 	}
 	if vote.Round == cs.Round {
 		vals := cs.state.Validators
@@ -2236,115 +2316,10 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 	cs.evsw.FireEvent(types.EventVote, vote)
 
 	switch vote.Type {
-	case cmtproto.PrevoteType:
-		prevotes := cs.Votes.Prevotes(vote.Round)
-		cs.Logger.Debug("added vote to prevote", "vote", vote, "prevotes", prevotes.StringShort())
-
-		// If +2/3 prevotes for a block or nil for *any* round:
-		if blockID, ok := prevotes.TwoThirdsMajority(); ok {
-			// There was a polka!
-			// If we're locked but this is a recent polka, unlock.
-			// If it matches our ProposalBlock, update the ValidBlock
-
-			// Unlock if `cs.LockedRound < vote.Round <= cs.Round`
-			// NOTE: If vote.Round > cs.Round, we'll deal with it when we get to vote.Round
-			if (cs.LockedBlock != nil) &&
-				(cs.LockedRound < vote.Round) &&
-				(vote.Round <= cs.Round) &&
-				!cs.LockedBlock.HashesTo(blockID.Hash) {
-
-				cs.Logger.Debug("unlocking because of POL", "locked_round", cs.LockedRound, "pol_round", vote.Round)
-
-				cs.LockedRound = -1
-				cs.LockedBlock = nil
-				cs.LockedBlockParts = nil
-
-				if err := cs.eventBus.PublishEventUnlock(cs.RoundStateEvent()); err != nil {
-					return added, err
-				}
-			}
-
-			// Update Valid* if we can.
-			// NOTE: our proposal block may be nil or not what received a polka..
-			if len(blockID.Hash) != 0 && (cs.ValidRound < vote.Round) && (vote.Round == cs.Round) {
-				if cs.ProposalBlock.HashesTo(blockID.Hash) {
-					cs.Logger.Debug("updating valid block because of POL", "valid_round", cs.ValidRound, "pol_round", vote.Round)
-					cs.ValidRound = vote.Round
-					cs.ValidBlock = cs.ProposalBlock
-					cs.ValidBlockParts = cs.ProposalBlockParts
-				} else {
-					cs.Logger.Debug(
-						"valid block we do not know about; set ProposalBlock=nil",
-						"proposal", log.NewLazyBlockHash(cs.ProposalBlock),
-						"block_id", blockID.Hash,
-					)
-
-					// we're getting the wrong block
-					cs.ProposalBlock = nil
-				}
-
-				if !cs.ProposalBlockParts.HasHeader(blockID.PartSetHeader) {
-					cs.ProposalBlockParts = types.NewPartSetFromHeader(blockID.PartSetHeader)
-				}
-
-				cs.evsw.FireEvent(types.EventValidBlock, &cs.RoundState)
-				if err := cs.eventBus.PublishEventValidBlock(cs.RoundStateEvent()); err != nil {
-					return added, err
-				}
-			}
-		}
-
-		// If +2/3 prevotes for *anything* for future round:
-		switch {
-		case cs.Round < vote.Round && prevotes.HasTwoThirdsAny():
-			// Round-skip if there is any 2/3+ of votes ahead of us
-			cs.enterNewRound(height, vote.Round)
-
-		case cs.Round == vote.Round && cstypes.RoundStepPrevote <= cs.Step: // current round
-			blockID, ok := prevotes.TwoThirdsMajority()
-			if ok && (cs.isProposalComplete() || len(blockID.Hash) == 0) {
-				cs.enterPrecommit(height, vote.Round)
-			} else if prevotes.HasTwoThirdsAny() {
-				cs.enterPrevoteWait(height, vote.Round)
-			}
-
-		case cs.Proposal != nil && 0 <= cs.Proposal.POLRound && cs.Proposal.POLRound == vote.Round:
-			// If the proposal is now complete, enter prevote of cs.Round.
-			if cs.isProposalComplete() {
-				cs.enterPrevote(height, cs.Round)
-			}
-		}
-
-	case cmtproto.PrecommitType:
-		precommits := cs.Votes.Precommits(vote.Round)
-		cs.Logger.Debug("added vote to precommit",
-			"height", vote.Height,
-			"round", vote.Round,
-			"validator", vote.ValidatorAddress.String(),
-			"vote_timestamp", vote.Timestamp,
-			"data", precommits.LogString())
-
-		blockID, ok := precommits.TwoThirdsMajority()
-		if ok {
-			// Executed as TwoThirdsMajority could be from a higher round
-			cs.enterNewRound(height, vote.Round)
-			cs.enterPrecommit(height, vote.Round)
-
-			if len(blockID.Hash) != 0 {
-				cs.enterCommit(height, vote.Round)
-				if cs.config.SkipTimeoutCommit && precommits.HasAll() {
-					cs.enterNewRound(cs.Height, 0)
-				}
-			} else {
-				cs.enterPrecommitWait(height, vote.Round)
-			}
-		} else if cs.Round <= vote.Round && precommits.HasTwoThirdsAny() {
-			cs.enterNewRound(height, vote.Round)
-			cs.enterPrecommitWait(height, vote.Round)
-		}
+	case cmtproto.ProposalTimeoutType:
+		cs.enterPrevoteWait(vote.Height, vote.Round)
 
 	default:
-		panic(fmt.Sprintf("unexpected vote type %v", vote.Type))
 	}
 
 	return added, err
@@ -2369,15 +2344,19 @@ func (cs *State) signVote(
 
 	addr := cs.privValidatorPubKey.Address()
 	valIdx, _ := cs.Validators.GetByAddress(addr)
-
+	voteHeigh := cs.Height
+	if msgType == cmtproto.ProposalTimeoutType {
+		voteHeigh = voteHeigh - 1
+	}
 	vote := &types.Vote{
 		ValidatorAddress: addr,
 		ValidatorIndex:   valIdx,
-		Height:           cs.Height,
+		Height:           voteHeigh,
 		Round:            cs.Round,
 		Timestamp:        cs.voteTime(),
 		Type:             msgType,
 		BlockID:          types.BlockID{Hash: hash, PartSetHeader: header},
+		LeaderAddress:    cs.state.NextValidators.GetProposer().Address,
 	}
 
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
@@ -2392,11 +2371,13 @@ func (cs *State) signVote(
 			vote.Extension = ext
 		}
 	}
+	v := vote.ToProto()
 
-	recoverable, err := types.SignAndCheckVote(vote, cs.privValidator, cs.state.ChainID, extEnabled && (msgType == cmtproto.PrecommitType))
-	if err != nil && !recoverable {
+	err := cs.consensus.SignVote(cs.state.ChainID, v, valIdx)
+	if err != nil {
 		panic(fmt.Sprintf("non-recoverable error when signing vote %v: %v", vote, err))
 	}
+	vote.Signature = v.Signature
 
 	return vote, err
 }

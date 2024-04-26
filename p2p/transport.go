@@ -30,10 +30,11 @@ type IPResolver interface {
 // accept is the container to carry the upgraded connection and NodeInfo from an
 // asynchronously running routine to the Accept method.
 type accept struct {
-	netAddr  *NetAddress
-	conn     net.Conn
-	nodeInfo NodeInfo
-	err      error
+	netAddr          *NetAddress
+	conn             net.Conn
+	nodeInfo         NodeInfo
+	err              error
+	validatorAddress []byte
 }
 
 // peerConfig is used to bundle data we need to fully setup a Peer with an
@@ -67,7 +68,7 @@ type Transport interface {
 	Accept(peerConfig) (Peer, error)
 
 	// Dial connects to the Peer for the address.
-	Dial(NetAddress, peerConfig) (Peer, error)
+	Dial(NetAddress, peerConfig, []byte) (Peer, error)
 
 	// Cleanup any resources associated with Peer.
 	Cleanup(Peer)
@@ -77,7 +78,7 @@ type Transport interface {
 // behavior.
 type transportLifecycle interface {
 	Close() error
-	Listen(NetAddress) error
+	Listen(NetAddress, []byte) error
 }
 
 // ConnFilterFunc to be implemented by filter hooks after a new connection has
@@ -201,8 +202,7 @@ func (mt *MultiplexTransport) Accept(cfg peerConfig) (Peer, error) {
 		}
 
 		cfg.outbound = false
-
-		return mt.wrapPeer(a.conn, a.nodeInfo, cfg, a.netAddr), nil
+		return mt.wrapPeer(a.conn, a.nodeInfo, cfg, a.netAddr, a.validatorAddress), nil
 	case <-mt.closec:
 		return nil, ErrTransportClosed{}
 	}
@@ -212,6 +212,7 @@ func (mt *MultiplexTransport) Accept(cfg peerConfig) (Peer, error) {
 func (mt *MultiplexTransport) Dial(
 	addr NetAddress,
 	cfg peerConfig,
+	validatorAddress []byte,
 ) (Peer, error) {
 	c, err := addr.DialTimeout(mt.dialTimeout)
 	if err != nil {
@@ -228,15 +229,15 @@ func (mt *MultiplexTransport) Dial(
 		return nil, err
 	}
 
-	secretConn, nodeInfo, err := mt.upgrade(c, &addr)
+	secretConn, nodeInfo, err := mt.upgrade(c, &addr, validatorAddress)
 	if err != nil {
 		return nil, err
 	}
 
 	cfg.outbound = true
 
-	p := mt.wrapPeer(secretConn, nodeInfo, cfg, &addr)
-
+	p := mt.wrapPeer(secretConn, nodeInfo, cfg, &addr, secretConn.RemoteValidatorAddress())
+	p.IsPersistent()
 	return p, nil
 }
 
@@ -252,7 +253,7 @@ func (mt *MultiplexTransport) Close() error {
 }
 
 // Listen implements transportLifecycle.
-func (mt *MultiplexTransport) Listen(addr NetAddress) error {
+func (mt *MultiplexTransport) Listen(addr NetAddress, validatorAddress []byte) error {
 	ln, err := net.Listen("tcp", addr.DialString())
 	if err != nil {
 		return err
@@ -265,7 +266,7 @@ func (mt *MultiplexTransport) Listen(addr NetAddress) error {
 	mt.netAddr = addr
 	mt.listener = ln
 
-	go mt.acceptPeers()
+	go mt.acceptPeers(validatorAddress)
 
 	return nil
 }
@@ -283,7 +284,7 @@ func (mt *MultiplexTransport) AddChannel(chID byte) {
 	}
 }
 
-func (mt *MultiplexTransport) acceptPeers() {
+func (mt *MultiplexTransport) acceptPeers(validatorAddress []byte) {
 	for {
 		c, err := mt.listener.Accept()
 		if err != nil {
@@ -332,7 +333,7 @@ func (mt *MultiplexTransport) acceptPeers() {
 
 			err := mt.filterConn(c)
 			if err == nil {
-				secretConn, nodeInfo, err = mt.upgrade(c, nil)
+				secretConn, nodeInfo, err = mt.upgrade(c, nil, validatorAddress)
 				if err == nil {
 					addr := c.RemoteAddr()
 					id := PubKeyToID(secretConn.RemotePubKey())
@@ -341,7 +342,7 @@ func (mt *MultiplexTransport) acceptPeers() {
 			}
 
 			select {
-			case mt.acceptc <- accept{netAddr, secretConn, nodeInfo, err}:
+			case mt.acceptc <- accept{netAddr, secretConn, nodeInfo, err, secretConn.RemoteValidatorAddress()}:
 				// Make the upgraded peer available.
 			case <-mt.closec:
 				// Give up if the transport was closed.
@@ -411,6 +412,7 @@ func (mt *MultiplexTransport) filterConn(c net.Conn) (err error) {
 func (mt *MultiplexTransport) upgrade(
 	c net.Conn,
 	dialedAddr *NetAddress,
+	validatorAddress []byte,
 ) (secretConn *conn.SecretConnection, nodeInfo NodeInfo, err error) {
 	defer func() {
 		if err != nil {
@@ -418,7 +420,7 @@ func (mt *MultiplexTransport) upgrade(
 		}
 	}()
 
-	secretConn, err = upgradeSecretConn(c, mt.handshakeTimeout, mt.nodeKey.PrivKey)
+	secretConn, err = upgradeSecretConn(c, mt.handshakeTimeout, mt.nodeKey.PrivKey, validatorAddress)
 	if err != nil {
 		return nil, nil, ErrRejected{
 			conn:          c,
@@ -502,6 +504,7 @@ func (mt *MultiplexTransport) wrapPeer(
 	ni NodeInfo,
 	cfg peerConfig,
 	socketAddr *NetAddress,
+	validatorAddress []byte,
 ) Peer {
 
 	persistent := false
@@ -532,6 +535,7 @@ func (mt *MultiplexTransport) wrapPeer(
 		cfg.chDescs,
 		cfg.onPeerError,
 		cfg.mlc,
+		validatorAddress,
 		PeerMetrics(cfg.metrics),
 	)
 
@@ -584,12 +588,13 @@ func upgradeSecretConn(
 	c net.Conn,
 	timeout time.Duration,
 	privKey crypto.PrivKey,
+	validatorAddress []byte,
 ) (*conn.SecretConnection, error) {
 	if err := c.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
 
-	sc, err := conn.MakeSecretConnection(c, privKey)
+	sc, err := conn.MakeSecretConnection(c, privKey, validatorAddress)
 	if err != nil {
 		return nil, err
 	}

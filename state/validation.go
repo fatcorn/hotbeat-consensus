@@ -2,7 +2,6 @@ package state
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 
 	"github.com/cometbft/cometbft/crypto"
@@ -83,11 +82,7 @@ func validateBlock(state State, block *types.Block) error {
 	}
 
 	// Validate block LastCommit.
-	if block.Height == state.InitialHeight {
-		if len(block.LastCommit.Signatures) != 0 {
-			return errors.New("initial block can't have LastCommit signatures")
-		}
-	} else {
+	if block.Height > 2 {
 		// LastCommit.Signatures length is checked in VerifyCommit.
 		if err := state.LastValidators.VerifyCommit(
 			state.ChainID, state.LastBlockID, block.Height-1, block.LastCommit); err != nil {

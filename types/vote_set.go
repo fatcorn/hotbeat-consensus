@@ -3,6 +3,8 @@ package types
 import (
 	"bytes"
 	"fmt"
+	"github.com/cometbft/cometbft/hotstuff"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	"strings"
 
 	"github.com/cometbft/cometbft/libs/bits"
@@ -636,32 +638,86 @@ func (voteSet *VoteSet) MakeExtendedCommit(ap ABCIParams) *ExtendedCommit {
 	voteSet.mtx.Lock()
 	defer voteSet.mtx.Unlock()
 
-	if voteSet.signedMsgType != cmtproto.PrecommitType {
-		panic("Cannot MakeExtendCommit() unless VoteSet.Type is PrecommitType")
-	}
-
-	// Make sure we have a 2/3 majority
-	if voteSet.maj23 == nil {
-		panic("Cannot MakeExtendCommit() unless a blockhash has +2/3")
-	}
-
 	// For every validator, get the precommit with extensions
 	sigs := make([]ExtendedCommitSig, len(voteSet.votes))
 	for i, v := range voteSet.votes {
-		sig := v.ExtendedCommitSig()
-		// if block ID exists but doesn't match, exclude sig
-		if sig.BlockIDFlag == BlockIDFlagCommit && !v.BlockID.Equals(*voteSet.maj23) {
-			sig = NewExtendedCommitSigAbsent()
+		if v != nil {
+			sig := v.ExtendedCommitSig()
+			sigs[i] = sig
 		}
-
-		sigs[i] = sig
 	}
 
 	ec := &ExtendedCommit{
 		Height:             voteSet.GetHeight(),
 		Round:              voteSet.GetRound(),
-		BlockID:            *voteSet.maj23,
 		ExtendedSignatures: sigs,
+	}
+	if voteSet.maj23 != nil {
+		ec.BlockID = *voteSet.maj23
+	}
+	if err := ec.EnsureExtensions(ap.VoteExtensionsEnabled(ec.Height)); err != nil {
+		panic(fmt.Errorf("problem with vote extension data when making extended commit of height %d; %w",
+			ec.Height, err))
+	}
+	return ec
+}
+
+//--------------------------------------------------------------------------------
+// Commit
+
+// MakeExtendedHightQC constructs a QC from the VoteSet. It only includes
+// precommits for the block, which has 2/3+ majority, and nil.
+//
+// Panics if the vote type is not PrecommitType or if there's no +2/3 votes for
+// a single block.
+func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
+	voteSet.mtx.Lock()
+	defer voteSet.mtx.Unlock()
+
+	// For every validator, get the precommit with extensions
+	sigs := make([]ExtendedCommitSig, len(voteSet.votes))
+	qcSigs := make([]hotstuff.QuorumSignature, 0, len(voteSet.votes))
+
+	for i, v := range voteSet.votes {
+		if v != nil {
+			commitSig := ExtendedCommitSig{
+				CommitSig: CommitSig{
+					BlockIDFlag:      BlockIDFlagCommit,
+					ValidatorAddress: v.ValidatorAddress,
+					Timestamp:        v.Timestamp,
+				},
+				Extension:          v.Extension,
+				ExtensionSignature: v.ExtensionSignature,
+			}
+			sigs[i] = commitSig
+			aggSign, err := bls12.RestoreAggregateSignatureByte(v.Signature)
+			if err != nil {
+				panic(fmt.Errorf("create agg sign of height %d; %w",
+					v.Height, err))
+			}
+			qcSigs = append(qcSigs, aggSign)
+		}
+	}
+
+	if len(qcSigs) == 1 {
+		sigs[0].Signature = qcSigs[0].ToBytes()
+	} else {
+		bls := bls12.New()
+		qcAggSig, err := bls.Combine(qcSigs...)
+		if err != nil {
+			panic(fmt.Errorf("Combine agg sign of height %d; %w",
+				voteSet.GetHeight(), err))
+		}
+		sigs[0].Signature = qcAggSig.ToBytes()
+	}
+
+	ec := &ExtendedCommit{
+		Height:             voteSet.GetHeight(),
+		Round:              voteSet.GetRound(),
+		ExtendedSignatures: sigs,
+	}
+	if voteSet.maj23 != nil {
+		ec.BlockID = *voteSet.maj23
 	}
 	if err := ec.EnsureExtensions(ap.VoteExtensionsEnabled(ec.Height)); err != nil {
 		panic(fmt.Errorf("problem with vote extension data when making extended commit of height %d; %w",

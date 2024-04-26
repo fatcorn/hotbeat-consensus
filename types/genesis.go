@@ -28,10 +28,11 @@ const (
 
 // GenesisValidator is an initial validator.
 type GenesisValidator struct {
-	Address Address       `json:"address"`
-	PubKey  crypto.PubKey `json:"pub_key"`
-	Power   int64         `json:"power"`
-	Name    string        `json:"name"`
+	Address    Address       `json:"address"`
+	PubKey     crypto.PubKey `json:"pub_key"`
+	SignPubKey []byte        `json:"sign_pub_key"`
+	Power      int64         `json:"power"`
+	Name       string        `json:"name"`
 }
 
 // GenesisDoc defines the initial conditions for a CometBFT blockchain, in particular its validator set.

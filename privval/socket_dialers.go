@@ -28,7 +28,7 @@ func DialTCPFn(addr string, timeoutReadWrite time.Duration, privKey crypto.PrivK
 			err = conn.SetDeadline(deadline)
 		}
 		if err == nil {
-			conn, err = p2pconn.MakeSecretConnection(conn, privKey)
+			conn, err = p2pconn.MakeSecretConnection(conn, privKey, nil)
 		}
 		return conn, err
 	}

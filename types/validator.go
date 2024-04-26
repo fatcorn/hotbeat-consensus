@@ -8,6 +8,7 @@ import (
 
 	"github.com/cometbft/cometbft/crypto"
 	ce "github.com/cometbft/cometbft/crypto/encoding"
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtrand "github.com/cometbft/cometbft/libs/rand"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
@@ -20,7 +21,8 @@ type Validator struct {
 	PubKey      crypto.PubKey `json:"pub_key"`
 	VotingPower int64         `json:"voting_power"`
 
-	ProposerPriority int64 `json:"proposer_priority"`
+	ProposerPriority int64           `json:"proposer_priority"`
+	SignPubKey       bls12.PublicKey `json:"pub_key"`
 }
 
 // NewValidator returns a new validator with the given pubkey and voting power.
@@ -149,6 +151,7 @@ func (v *Validator) ToProto() (*cmtproto.Validator, error) {
 		PubKey:           pk,
 		VotingPower:      v.VotingPower,
 		ProposerPriority: v.ProposerPriority,
+		SignPubKey:       v.SignPubKey.ToBytes(),
 	}
 
 	return &vp, nil
@@ -170,6 +173,8 @@ func ValidatorFromProto(vp *cmtproto.Validator) (*Validator, error) {
 	v.PubKey = pk
 	v.VotingPower = vp.GetVotingPower()
 	v.ProposerPriority = vp.GetProposerPriority()
+	v.SignPubKey = bls12.PublicKey{}
+	v.SignPubKey.FromBytes(vp.SignPubKey)
 
 	return v, nil
 }

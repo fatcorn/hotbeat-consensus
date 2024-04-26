@@ -12,6 +12,7 @@ import (
 	_ "net/http/pprof" //nolint: gosec // securely exposed on separate, optional port
 
 	dbm "github.com/cometbft/cometbft-db"
+	"github.com/cometbft/cometbft/hotstuff/crypto/keygen"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/blocksync"
@@ -19,8 +20,11 @@ import (
 	cs "github.com/cometbft/cometbft/consensus"
 	"github.com/cometbft/cometbft/crypto"
 	"github.com/cometbft/cometbft/evidence"
+	"github.com/cometbft/cometbft/hotstuff"
 	"github.com/cometbft/cometbft/statesync"
 
+	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
+	"github.com/cometbft/cometbft/hotstuff/modules"
 	cmtjson "github.com/cometbft/cometbft/libs/json"
 	"github.com/cometbft/cometbft/libs/log"
 	"github.com/cometbft/cometbft/light"
@@ -319,12 +323,25 @@ func createConsensusReactor(config *cfg.Config,
 		blockStore,
 		mempool,
 		evidencePool,
+		privValidator,
 		cs.StateMetrics(csMetrics),
 		cs.OfflineStateSyncHeight(offlineStateSyncHeight),
 	)
 	consensusState.SetLogger(consensusLogger)
 	if privValidator != nil {
 		consensusState.SetPrivValidator(privValidator)
+		_, err := privValidator.GetPubKey()
+		if err == nil {
+			// get private key and certificates
+			priKey, _ := privValidator.GetPrivKey()
+			blsPrivateKey := bls12.PrivateKey{}
+			blsPrivateKey.FromBytes(priKey.Bytes())
+			privateKeyPEM, _ := keygen.PrivateKeyToPEM(hotstuff.PrivateKey(&blsPrivateKey))
+			privKey, _ := keygen.ParsePrivateKey(privateKeyPEM)
+			opt := modules.NewOptions(0, config.Consensus.ShouldUseAggQC, config.Consensus.ShouldVerifyVotesSync, privKey)
+			consensusState.SetHotstuffOpts(&opt)
+		}
+
 	}
 	consensusReactor := cs.NewReactor(consensusState, waitSync, cs.ReactorMetrics(csMetrics))
 	consensusReactor.SetLogger(consensusLogger)
@@ -415,6 +432,7 @@ func createSwitch(config *cfg.Config,
 	nodeInfo p2p.NodeInfo,
 	nodeKey *p2p.NodeKey,
 	p2pLogger log.Logger,
+	validatorAddress crypto.Address,
 ) *p2p.Switch {
 	sw := p2p.NewSwitch(
 		config.P2P,
@@ -433,6 +451,7 @@ func createSwitch(config *cfg.Config,
 
 	sw.SetNodeInfo(nodeInfo)
 	sw.SetNodeKey(nodeKey)
+	sw.SetValidtorAddress(validatorAddress)
 
 	p2pLogger.Info("P2P Node ID", "ID", nodeKey.ID(), "file", config.NodeKeyFile())
 	return sw

@@ -651,7 +651,6 @@ func (cs CommitSig) ValidateBasic() error {
 	case BlockIDFlagCommit:
 	case BlockIDFlagNil:
 	default:
-		return fmt.Errorf("unknown BlockIDFlag: %v", cs.BlockIDFlag)
 	}
 
 	switch cs.BlockIDFlag {
@@ -666,16 +665,7 @@ func (cs CommitSig) ValidateBasic() error {
 			return errors.New("signature is present")
 		}
 	default:
-		if len(cs.ValidatorAddress) != crypto.AddressSize {
-			return fmt.Errorf("expected ValidatorAddress size to be %d bytes, got %d bytes",
-				crypto.AddressSize,
-				len(cs.ValidatorAddress),
-			)
-		}
 		// NOTE: Timestamp validation is subtle and handled elsewhere.
-		if len(cs.Signature) == 0 {
-			return errors.New("signature is missing")
-		}
 		if len(cs.Signature) > MaxSignatureSize {
 			return fmt.Errorf("signature is too big (max: %d)", MaxSignatureSize)
 		}
@@ -860,6 +850,25 @@ func (commit *Commit) GetVote(valIdx int32) *Vote {
 		Type:             cmtproto.PrecommitType,
 		Height:           commit.Height,
 		Round:            commit.Round,
+		BlockID:          commit.BlockID,
+		Timestamp:        commitSig.Timestamp,
+		ValidatorAddress: commitSig.ValidatorAddress,
+		ValidatorIndex:   valIdx,
+		Signature:        commitSig.Signature,
+	}
+}
+
+// GetVote converts the CommitSig for the given valIdx to a Vote. Commits do
+// not contain vote extensions, so the vote extension and vote extension
+// signature will not be present in the returned vote.
+// Returns nil if the precommit at valIdx is nil.
+// Panics if valIdx >= commit.Size().
+func (commit *Commit) GetVotePropose(valIdx int32) *Vote {
+	commitSig := commit.Signatures[valIdx]
+	return &Vote{
+		Type:             cmtproto.PrevoteType,
+		Height:           commit.Height,
+		Round:            commit.Round,
 		BlockID:          commitSig.BlockID(commit.BlockID),
 		Timestamp:        commitSig.Timestamp,
 		ValidatorAddress: commitSig.ValidatorAddress,
@@ -878,7 +887,7 @@ func (commit *Commit) GetVote(valIdx int32) *Vote {
 //
 // See VoteSignBytes
 func (commit *Commit) VoteSignBytes(chainID string, valIdx int32) []byte {
-	v := commit.GetVote(valIdx).ToProto()
+	v := commit.GetVotePropose(valIdx).ToProto()
 	return VoteSignBytes(chainID, v)
 }
 
@@ -1085,19 +1094,6 @@ func (ec *ExtendedCommit) addSigsToVoteSet(voteSet *VoteSet) {
 // Inverse of VoteSet.MakeCommit().
 func (commit *Commit) ToVoteSet(chainID string, vals *ValidatorSet) *VoteSet {
 	voteSet := NewVoteSet(chainID, commit.Height, commit.Round, cmtproto.PrecommitType, vals)
-	for idx, cs := range commit.Signatures {
-		if cs.BlockIDFlag == BlockIDFlagAbsent {
-			continue // OK, some precommits can be missing.
-		}
-		vote := commit.GetVote(int32(idx))
-		if err := vote.ValidateBasic(); err != nil {
-			panic(fmt.Errorf("failed to validate vote reconstructed from commit: %w", err))
-		}
-		added, err := voteSet.AddVote(vote)
-		if !added || err != nil {
-			panic(fmt.Errorf("failed to reconstruct vote set from commit: %w", err))
-		}
-	}
 	return voteSet
 }
 

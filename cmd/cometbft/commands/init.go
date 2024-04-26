@@ -65,10 +65,15 @@ func initFilesWithConfig(config *cfg.Config) error {
 		if err != nil {
 			return fmt.Errorf("can't get pubkey: %w", err)
 		}
+		singPubKey, err := pv.GetSignPubKey()
+		if err != nil {
+			return fmt.Errorf("can't get singPubKey: %w", err)
+		}
 		genDoc.Validators = []types.GenesisValidator{{
-			Address: pubKey.Address(),
-			PubKey:  pubKey,
-			Power:   10,
+			Address:    pubKey.Address(),
+			PubKey:     pubKey,
+			Power:      10,
+			SignPubKey: singPubKey,
 		}}
 
 		if err := genDoc.SaveAs(genFile); err != nil {

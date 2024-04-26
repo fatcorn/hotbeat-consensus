@@ -66,8 +66,9 @@ type SecretConnection struct {
 	recvAead cipher.AEAD
 	sendAead cipher.AEAD
 
-	remPubKey crypto.PubKey
-	conn      io.ReadWriteCloser
+	remPubKey           crypto.PubKey
+	remValidatorAddress []byte
+	conn                io.ReadWriteCloser
 
 	// net.Conn must be thread safe:
 	// https://golang.org/pkg/net/#Conn.
@@ -89,7 +90,7 @@ type SecretConnection struct {
 // Returns nil if there is an error in handshake.
 // Caller should call conn.Close()
 // See docs/sts-final.pdf for more information.
-func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*SecretConnection, error) {
+func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey, validatorAdd crypto.Address) (*SecretConnection, error) {
 	var (
 		locPubKey = locPrivKey.PubKey()
 	)
@@ -112,6 +113,7 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
 
 	transcript.AppendMessage(labelEphemeralLowerPublicKey, loEphPub[:])
 	transcript.AppendMessage(labelEphemeralUpperPublicKey, hiEphPub[:])
+	//transcript.AppendMessage("validator_address", validatorAdd)
 
 	// Check if the local ephemeral public key was the least, lexicographically
 	// sorted.
@@ -159,12 +161,12 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
 	}
 
 	// Share (in secret) each other's pubkey & challenge signature
-	authSigMsg, err := shareAuthSignature(sc, locPubKey, locSignature)
+	authSigMsg, err := shareAuthSignature(sc, locPubKey, locSignature, validatorAdd)
 	if err != nil {
 		return nil, err
 	}
 
-	remPubKey, remSignature := authSigMsg.Key, authSigMsg.Sig
+	remPubKey, remSignature, validatorAddress := authSigMsg.Key, authSigMsg.Sig, authSigMsg.ValidatorAddress
 	if _, ok := remPubKey.(ed25519.PubKey); !ok {
 		return nil, fmt.Errorf("expected ed25519 pubkey, got %T", remPubKey)
 	}
@@ -174,12 +176,18 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
 
 	// We've authorized.
 	sc.remPubKey = remPubKey
+	sc.remValidatorAddress = validatorAddress
 	return sc, nil
 }
 
 // RemotePubKey returns authenticated remote pubkey
 func (sc *SecretConnection) RemotePubKey() crypto.PubKey {
 	return sc.remPubKey
+}
+
+// RemotePubKey returns authenticated remote pubkey
+func (sc *SecretConnection) RemoteValidatorAddress() []byte {
+	return sc.remValidatorAddress
 }
 
 // Writes encrypted frames of `totalFrameSize + aeadSizeOverhead`.
@@ -395,11 +403,12 @@ func signChallenge(challenge *[32]byte, locPrivKey crypto.PrivKey) ([]byte, erro
 }
 
 type authSigMessage struct {
-	Key crypto.PubKey
-	Sig []byte
+	Key              crypto.PubKey
+	Sig              []byte
+	ValidatorAddress []byte
 }
 
-func shareAuthSignature(sc io.ReadWriter, pubKey crypto.PubKey, signature []byte) (recvMsg authSigMessage, err error) {
+func shareAuthSignature(sc io.ReadWriter, pubKey crypto.PubKey, signature []byte, validatorAdd crypto.Address) (recvMsg authSigMessage, err error) {
 
 	// Send our info and receive theirs in tandem.
 	var trs, _ = async.Parallel(
@@ -408,7 +417,7 @@ func shareAuthSignature(sc io.ReadWriter, pubKey crypto.PubKey, signature []byte
 			if err != nil {
 				return nil, true, err
 			}
-			_, err = protoio.NewDelimitedWriter(sc).WriteMsg(&tmp2p.AuthSigMessage{PubKey: pbpk, Sig: signature})
+			_, err = protoio.NewDelimitedWriter(sc).WriteMsg(&tmp2p.AuthSigMessage{PubKey: pbpk, Sig: signature, ValidatorAddress: validatorAdd})
 			if err != nil {
 				return nil, true, err // abort
 			}
@@ -427,8 +436,9 @@ func shareAuthSignature(sc io.ReadWriter, pubKey crypto.PubKey, signature []byte
 			}
 
 			_recvMsg := authSigMessage{
-				Key: pk,
-				Sig: pba.Sig,
+				Key:              pk,
+				Sig:              pba.Sig,
+				ValidatorAddress: pba.ValidatorAddress,
 			}
 			return _recvMsg, false, nil
 		},
