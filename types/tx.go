@@ -3,13 +3,17 @@ package types
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/celestiaorg/nmt"
+	"github.com/cometbft/cometbft/namespace_util"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	"strconv"
 
 	"github.com/cometbft/cometbft/crypto/merkle"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
-	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
 
 // TxKeySize is the size of the transaction key index
@@ -69,14 +73,31 @@ func (txs Txs) IndexByHash(hash []byte) int {
 	return -1
 }
 
-func (txs Txs) Proof(i int) TxProof {
+func (txs Txs) Proof(i int, txNamespaceId *uint64) TxProof {
+	namespaceIds := make([]uint64, 0)
+	for index, item := range txs {
+		namespaceId := namespace_util.GetTxNamespaceId(item)
+		namespaceIdNumber, err := strconv.ParseUint(namespaceId, 10, 64)
+		if err != nil {
+			fmt.Printf("Invalid NamespaceId %s", namespaceId)
+			return TxProof{
+				RootHash: nil,
+				Data:     txs[i],
+			}
+		}
+		if index == i {
+			*txNamespaceId = namespaceIdNumber
+		}
+		namespaceIds = append(namespaceIds, namespaceIdNumber)
+	}
+
 	hl := txs.hashList()
-	root, proofs := merkle.ProofsFromByteSlices(hl)
+	root, proof := merkle.NmtProofFromByteSlices(namespaceIds, hl, i)
 
 	return TxProof{
 		RootHash: root,
 		Data:     txs[i],
-		Proof:    *proofs[i],
+		Proof:    *proof,
 	}
 }
 
@@ -128,7 +149,7 @@ func (txs Txs) ToSliceOfBytes() [][]byte {
 type TxProof struct {
 	RootHash cmtbytes.HexBytes `json:"root_hash"`
 	Data     Tx                `json:"data"`
-	Proof    merkle.Proof      `json:"proof"`
+	Proof    merkle.NmtProof   `json:"proof"`
 }
 
 // Leaf returns the hash(tx), which is the leaf in the merkle tree which this proof refers to.
@@ -138,28 +159,32 @@ func (tp TxProof) Leaf() []byte {
 
 // Validate verifies the proof. It returns nil if the RootHash matches the dataHash argument,
 // and if the proof is internally consistent. Otherwise, it returns a sensible error.
-func (tp TxProof) Validate(dataHash []byte) error {
+func (tp TxProof) Validate(dataHash []byte, namespaceId uint64) error {
 	if !bytes.Equal(dataHash, tp.RootHash) {
 		return errors.New("proof matches different data hash")
 	}
-	if tp.Proof.Index < 0 {
+	if tp.Proof.Start <= tp.Proof.End {
 		return errors.New("proof index cannot be negative")
 	}
-	if tp.Proof.Total <= 0 {
+	if len(tp.Proof.Nodes) <= 0 {
 		return errors.New("proof total must be positive")
 	}
-	valid := tp.Proof.Verify(tp.RootHash, tp.Leaf())
-	if valid != nil {
+
+	hasher := sha256.New()
+	nth := nmt.NewNmtHasher(hasher, merkle.NamespaceIdSize, tp.Proof.IsMaxNamespaceIDIgnored)
+	namespace := binary.LittleEndian.AppendUint64([]byte{}, namespaceId)
+	_, err := tp.Proof.VerifyLeafHashes(nth, true, namespace, [][]byte{dataHash}, tp.RootHash)
+	if err != nil {
 		return errors.New("proof is not internally consistent")
 	}
 	return nil
 }
 
-func (tp TxProof) ToProto() cmtproto.TxProof {
+func (tp TxProof) ToProto() cmtproto.NMTProof {
 
 	pbProof := tp.Proof.ToProto()
 
-	pbtp := cmtproto.TxProof{
+	pbtp := cmtproto.NMTProof{
 		RootHash: tp.RootHash,
 		Data:     tp.Data,
 		Proof:    pbProof,
@@ -167,9 +192,10 @@ func (tp TxProof) ToProto() cmtproto.TxProof {
 
 	return pbtp
 }
-func TxProofFromProto(pb cmtproto.TxProof) (TxProof, error) {
 
-	pbProof, err := merkle.ProofFromProto(pb.Proof)
+func TxProofFromProto(pb cmtproto.NMTProof) (TxProof, error) {
+
+	pbProof, err := merkle.NmtProofFromProto(pb.Proof)
 	if err != nil {
 		return TxProof{}, err
 	}

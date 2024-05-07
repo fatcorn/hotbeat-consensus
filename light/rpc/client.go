@@ -483,13 +483,13 @@ func (c *Client) Tx(ctx context.Context, hash []byte, prove bool) (*ctypes.Resul
 	}
 
 	// Update the light client if we're behind.
-	l, err := c.updateLightClientIfNeededTo(ctx, &res.Height)
+	_, err = c.updateLightClientIfNeededTo(ctx, &res.Height)
 	if err != nil {
 		return nil, err
 	}
 
 	// Validate the proof.
-	return res, res.Proof.Validate(l.DataHash)
+	return res, res.Proof.Validate(hash, res.NamespaceId)
 }
 
 func (c *Client) TxSearch(

@@ -33,18 +33,20 @@ func (env *Environment) Tx(_ *rpctypes.Context, hash []byte, prove bool) (*ctype
 	}
 
 	var proof types.TxProof
+	var namespaceId uint64
 	if prove {
 		block := env.BlockStore.LoadBlock(r.Height)
-		proof = block.Data.Txs.Proof(int(r.Index))
+		proof = block.Data.Txs.Proof(int(r.Index), &namespaceId)
 	}
 
 	return &ctypes.ResultTx{
-		Hash:     hash,
-		Height:   r.Height,
-		Index:    r.Index,
-		TxResult: r.Result,
-		Tx:       r.Tx,
-		Proof:    proof,
+		Hash:        hash,
+		Height:      r.Height,
+		Index:       r.Index,
+		TxResult:    r.Result,
+		Tx:          r.Tx,
+		Proof:       proof,
+		NamespaceId: namespaceId,
 	}, nil
 }
 
@@ -112,18 +114,20 @@ func (env *Environment) TxSearch(
 		r := results[i]
 
 		var proof types.TxProof
+		var namespaceId uint64
 		if prove {
 			block := env.BlockStore.LoadBlock(r.Height)
-			proof = block.Data.Txs.Proof(int(r.Index))
+			proof = block.Data.Txs.Proof(int(r.Index), &namespaceId)
 		}
 
 		apiResults = append(apiResults, &ctypes.ResultTx{
-			Hash:     types.Tx(r.Tx).Hash(),
-			Height:   r.Height,
-			Index:    r.Index,
-			TxResult: r.Result,
-			Tx:       r.Tx,
-			Proof:    proof,
+			Hash:        types.Tx(r.Tx).Hash(),
+			Height:      r.Height,
+			Index:       r.Index,
+			TxResult:    r.Result,
+			Tx:          r.Tx,
+			Proof:       proof,
+			NamespaceId: namespaceId,
 		})
 	}
 
