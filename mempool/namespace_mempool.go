@@ -251,7 +251,7 @@ func (mem *NamespaceMempool) TxsFront() *clist.CElement {
 	if !ok {
 		return nil // Return nil if the namespace does not exist or has no transactions
 	}
-
+	sysLog.Println("TxsFront========>maxTxsNamespace=", maxTxsNamespace, ",maxTxsCount=", maxTxsCount)
 	return nsTxs.txs.Front()
 }
 
@@ -269,12 +269,13 @@ func (mem *NamespaceMempool) TxsWaitChan() <-chan struct{} {
 		defer close(mem.waitCh)
 		var wg sync.WaitGroup
 		for namespace, tx := range mem.txs {
-			sysLog.Println("TxsWaitChan========>", namespace)
+			sysLog.Println("TxsWaitChan->start========>namespace=", namespace)
 			wg.Add(1)
 			go func(tx *NamespaceMempoolTxs) {
 				defer wg.Done()
 				select {
 				case <-tx.txs.WaitChan():
+					sysLog.Println("TxsWaitChan->wait========>namespace=", namespace)
 					// Signal the waitChan when any transaction is available
 					mem.waitCh <- struct{}{}
 				}
@@ -410,6 +411,7 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
+		sysLog.Println("addTx->new Mempool======>namespaceId=", memTx.namespaceId)
 		// If the namespaceId does not exist, initialize it
 		tx = &NamespaceMempoolTxs{
 			txs: clist.New(),
@@ -421,6 +423,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
+	sysLog.Println("addTx->end======>namespaceId=", memTx.namespaceId, ",size=", tx.txs.Len())
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
