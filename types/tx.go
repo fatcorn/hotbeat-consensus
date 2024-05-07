@@ -28,7 +28,7 @@ type NamespaceTable struct {
 	Entries map[Namespace]int64
 }
 type (
-	Namespace int64
+	Namespace uint64
 )
 
 // Hash computes the TMHASH hash of the wire encoded transaction.
