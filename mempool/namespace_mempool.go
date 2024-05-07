@@ -702,7 +702,6 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	return txs, nsTable
 }
 func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int) []*mempoolTx {
-
 	tx := mem.txs[namespaceId]
 	if tx.txs.Len() == 0 {
 		return nil
