@@ -15,7 +15,8 @@ type mempoolTx struct {
 
 	// ids of peers who've sent us this tx (as a map for quick lookups).
 	// senders: PeerID -> bool
-	senders sync.Map
+	senders     sync.Map
+	namespaceId types.Namespace
 }
 
 // Height returns the height for this transaction
