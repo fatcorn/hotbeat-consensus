@@ -251,6 +251,28 @@ func createMempoolAndMempoolReactor(
 		reactor.SetLogger(logger)
 
 		return mp, reactor
+	case cfg.MempoolTypeNamesapce:
+		logger = logger.With("module", "mempool")
+		mp := mempl.NewNamespaceMempool(
+			config.Mempool,
+			proxyApp.Mempool(),
+			state.LastBlockHeight,
+			mempl.WithMetricsNamespace(memplMetrics),
+			mempl.WithPreCheckNamespace(sm.TxPreCheck(state)),
+			mempl.WithPostCheckNamespace(sm.TxPostCheck(state)),
+		)
+
+		mp.SetLogger(logger)
+		reactor := mempl.NewNamespaceReactor(
+			config.Mempool,
+			mp,
+		)
+		if config.Consensus.WaitForTxs() {
+			mp.EnableTxsAvailable()
+		}
+		reactor.SetLogger(logger)
+
+		return mp, reactor
 	case cfg.MempoolTypeNop:
 		// Strictly speaking, there's no need to have a `mempl.NopMempoolReactor`, but
 		// adding it leads to a cleaner code.
@@ -259,7 +281,6 @@ func createMempoolAndMempoolReactor(
 		panic(fmt.Sprintf("unknown mempool type: %q", config.Mempool.Type))
 	}
 }
-
 func createEvidenceReactor(config *cfg.Config, dbProvider cfg.DBProvider,
 	stateStore sm.Store, blockStore *store.BlockStore, logger log.Logger,
 ) (*evidence.Reactor, *evidence.Pool, error) {

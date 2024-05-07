@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-
 	"github.com/cometbft/cometbft/crypto/merkle"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
@@ -23,6 +22,13 @@ type (
 
 	// TxKey is the fixed length array key used as an index.
 	TxKey [TxKeySize]byte
+)
+
+type NamespaceTable struct {
+	Entries map[Namespace]int64
+}
+type (
+	Namespace int64
 )
 
 // Hash computes the TMHASH hash of the wire encoded transaction.
