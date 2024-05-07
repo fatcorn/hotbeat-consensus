@@ -16,6 +16,21 @@ type Mempool struct {
 	mock.Mock
 }
 
+func (_m *Mempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+	ret := _m.Called(maxBytes, maxGas)
+
+	var r0 types.Txs
+	if rf, ok := ret.Get(0).(func(int64, int64) types.Txs); ok {
+		r0 = rf(maxBytes, maxGas)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(types.Txs)
+		}
+	}
+
+	return r0,types.NamespaceTable{}
+}
+
 // CheckTx provides a mock function with given fields: tx, callback, txInfo
 func (_m *Mempool) CheckTx(tx types.Tx, callback func(*abcitypes.ResponseCheckTx), txInfo mempool.TxInfo) error {
 	ret := _m.Called(tx, callback, txInfo)
