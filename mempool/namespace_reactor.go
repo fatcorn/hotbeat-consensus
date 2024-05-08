@@ -146,7 +146,8 @@ func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
 			memR.Logger.Error("received empty txs from peer", "src", e.Src)
 			return
 		}
-		txInfo := TxInfo{SenderID: memR.ids.GetForPeer(e.Src)}
+		namespaceId := types.Namespace(msg.GetNamespace())
+		txInfo := TxInfo{SenderID: memR.ids.GetForPeer(e.Src), NamespaceId: namespaceId}
 		if e.Src != nil {
 			txInfo.SenderP2PID = e.Src.ID()
 		}
@@ -223,7 +224,7 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		if !memTx.isSender(peerID) {
 			success := peer.Send(p2p.Envelope{
 				ChannelID: MempoolChannel,
-				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}},
+				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
 			})
 			if !success {
 				time.Sleep(PeerCatchupSleepIntervalMS * time.Millisecond)

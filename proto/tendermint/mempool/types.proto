@@ -5,6 +5,7 @@ option go_package = "github.com/cometbft/cometbft/proto/tendermint/mempool";
 
 message Txs {
   repeated bytes txs = 1;
+  uint64  namespace = 2;
 }
 
 message Message {
