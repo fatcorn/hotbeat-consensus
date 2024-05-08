@@ -58,7 +58,7 @@ type NamespaceMempool struct {
 	metrics *Metrics
 
 	txs    map[types.Namespace]*NamespaceMempoolTxs
-	waitCh chan struct{}
+	waitCh chan types.Namespace
 }
 
 type NamespaceMempoolTxs struct {
@@ -230,28 +230,12 @@ func (mem *NamespaceMempool) Flush() {
 // FIXME: leaking implementation details!
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsFront() *clist.CElement {
-	mem.updateMtx.RLock()         // Lock the map for reading
-	defer mem.updateMtx.RUnlock() // Defer unlocking to ensure it happens after the function returns
-
-	var maxTxsNamespace types.Namespace
-	maxTxsCount := 0
-
-	// Find the namespace with the most transactions
-	for namespace, nsTxs := range mem.txs {
-		txsCount := nsTxs.txs.Len() // Assuming clist.CList has a Len() method to get the number of elements
-		if txsCount > maxTxsCount {
-			maxTxsCount = txsCount
-			maxTxsNamespace = namespace
-		}
-	}
-
+func (mem *NamespaceMempool) TxsFront(namespaceId types.Namespace) *clist.CElement {
 	// Retrieve the front transaction from the namespace with the most transactions
-	nsTxs, ok := mem.txs[maxTxsNamespace]
+	nsTxs, ok := mem.txs[namespaceId]
 	if !ok {
 		return nil // Return nil if the namespace does not exist or has no transactions
 	}
-	sysLog.Println("TxsFront========>maxTxsNamespace=", maxTxsNamespace, ",maxTxsCount=", maxTxsCount)
 	return nsTxs.txs.Front()
 }
 
@@ -260,26 +244,23 @@ func (mem *NamespaceMempool) TxsFront() *clist.CElement {
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan() <-chan struct{} {
-	mem.updateMtx.RLock() // Lock the map for reading
-	defer mem.updateMtx.RUnlock()
+func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
 
 	// Start a goroutine that listens to all WaitChan() of each namespace
 	go func() {
 		defer close(mem.waitCh)
 		var wg sync.WaitGroup
-		for namespace, tx := range mem.txs {
-			sysLog.Println("TxsWaitChan->start========>namespace=", namespace)
-			wg.Add(1)
-			go func(tx *NamespaceMempoolTxs) {
+		for namespaceId, tx := range mem.txs {
+			sysLog.Println("TxsWaitChan->start========>namespace=", namespaceId)
+			go func(namespaceId types.Namespace, tx *NamespaceMempoolTxs) {
 				defer wg.Done()
 				select {
 				case <-tx.txs.WaitChan():
-					sysLog.Println("TxsWaitChan->wait========>namespace=", namespace)
+					sysLog.Println("TxsWaitChan->wait========>namespace=", namespaceId)
 					// Signal the waitChan when any transaction is available
-					mem.waitCh <- struct{}{}
+					mem.waitCh <- namespaceId
 				}
-			}(tx)
+			}(namespaceId, tx)
 		}
 		wg.Wait() // Wait for all goroutines to finish
 	}()
