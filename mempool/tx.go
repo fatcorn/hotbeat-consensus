@@ -16,5 +16,6 @@ type TxInfo struct {
 	// SenderP2PID is the actual p2p.ID of the sender, used e.g. for logging.
 	SenderP2PID p2p.ID
 
+	// NamespaceId in the mempool
 	NamespaceId types.Namespace
 }
