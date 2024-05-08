@@ -187,9 +187,9 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		if next == nil {
 			select {
 			case namespaceId := <-memR.mempool.TxsWaitChan(): // Wait until a tx is available
-				sysLog.Println("memR.mempool.TxsWaitChan->start========>")
+				sysLog.Println("memR.mempool.TxsWaitChan->start========>namespaceId=", namespaceId)
 				if next = memR.mempool.TxsFront(namespaceId); next == nil {
-					sysLog.Println("memR.mempool.TxsWaitChan->next========>")
+					sysLog.Println("memR.mempool.TxsWaitChan->next==nil========>namespaceId=", namespaceId)
 					continue
 				}
 			case <-peer.Quit():
@@ -198,7 +198,6 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 				return
 			}
 		}
-
 		// Make sure the peer is up to date.
 		peerState, ok := peer.Get(types.PeerStateKey).(PeerState)
 		if !ok {
