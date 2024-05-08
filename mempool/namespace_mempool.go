@@ -57,13 +57,18 @@ type NamespaceMempool struct {
 	logger  log.Logger
 	metrics *Metrics
 
-	txs    map[types.Namespace]*NamespaceMempoolTxs
+	txs    map[types.Namespace]*NamespaceTxs
 	waitCh chan types.Namespace
 }
 
-type NamespaceMempoolTxs struct {
+type NamespaceTxs struct {
 	txs      *clist.CList // concurrent linked-list of good
 	txsBytes atomic.Int64 // total size of mempool, in bytes
+}
+
+type NamespaceMempoolTxs struct {
+	namespaceId types.Namespace
+	txs         []*mempoolTx
 }
 
 var _ Mempool = &NamespaceMempool{}
@@ -83,7 +88,7 @@ func NewNamespaceMempool(
 	mp := &NamespaceMempool{
 		config:        cfg,
 		proxyAppConn:  proxyAppConn,
-		txs:           make(map[types.Namespace]*NamespaceMempoolTxs),
+		txs:           make(map[types.Namespace]*NamespaceTxs),
 		recheckCursor: nil,
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
@@ -93,7 +98,7 @@ func NewNamespaceMempool(
 	//目前固定的，后续可以创建自动添加，但是需要修改->TxsWaitChan动态添加订阅代码
 	//predefinedNamespaces := []types.Namespace{9001, 9002, 9003, 9004}
 	//for _, namespaceId := range predefinedNamespaces {
-	//	nmTxs := &NamespaceMempoolTxs{
+	//	nmTxs := &NamespaceTxs{
 	//		txs: clist.New(),
 	//	}
 	//	mp.txs[namespaceId] = nmTxs
@@ -131,8 +136,6 @@ func (mem *NamespaceMempool) getMemTx(txKey types.TxKey) *mempoolTx {
 }
 
 func (mem *NamespaceMempool) removeAllTxs() {
-	mem.updateMtx.Lock()
-	defer mem.updateMtx.Unlock()
 	for _, tx := range mem.txs {
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			tx.txs.Remove(e)
@@ -252,7 +255,7 @@ func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
 		var wg sync.WaitGroup
 		for namespaceId, tx := range mem.txs {
 			sysLog.Println("TxsWaitChan->start========>namespace=", namespaceId)
-			go func(namespaceId types.Namespace, tx *NamespaceMempoolTxs) {
+			go func(namespaceId types.Namespace, tx *NamespaceTxs) {
 				defer wg.Done()
 				select {
 				case <-tx.txs.WaitChan():
@@ -394,7 +397,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	if !ok {
 		sysLog.Println("addTx->new Mempool======>namespaceId=", memTx.namespaceId)
 		// If the namespaceId does not exist, initialize it
-		tx = &NamespaceMempoolTxs{
+		tx = &NamespaceTxs{
 			txs: clist.New(),
 		}
 		mem.txs[memTx.namespaceId] = tx
@@ -627,15 +630,15 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (
 		overflow      bool
 		wg            sync.WaitGroup
 	)
-	nsTxs := make(map[types.Namespace][]mempoolTx)
+	nsTxs := make([]NamespaceMempoolTxs, 0, len(mem.txs))
 	totalBytes = mem.SizeBytes()
-	overflow = totalBytes > maxBytes
+	overflow = maxBytes > -1 && totalBytes > maxBytes
 	if overflow {
 		overflowRatio = float64(maxBytes) / float64(totalBytes)
 	}
 	for namespaceId, tx := range mem.txs {
 		wg.Add(1)
-		go func(namespaceId types.Namespace, tx *NamespaceMempoolTxs) {
+		go func(namespaceId types.Namespace, tx *NamespaceTxs) {
 			defer wg.Done()
 			limit := tx.txs.Len()
 			if overflow {
@@ -643,14 +646,17 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (
 			}
 			sortedTxs := mem.ReapSortTxs(namespaceId, limit)
 			if sortedTxs != nil {
-				nsTxs[namespaceId] = sortedTxs
+				nsTxs = append(nsTxs, NamespaceMempoolTxs{
+					namespaceId: namespaceId,
+					txs:         sortedTxs,
+				})
 			}
 		}(namespaceId, tx)
 	}
 	wg.Wait()
 	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
 }
-func (mem *NamespaceMempool) sortNsTxs(nsTxs map[types.Namespace][]mempoolTx, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
 	var (
 		totalGas    int64
 		runningSize int64
@@ -660,12 +666,13 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs map[types.Namespace][]mempoolTx, ma
 	// size per tx, and set the initial capacity based off of that.
 	// txs := make([]types.Tx, 0, cmtmath.MinInt(mem.txs.Len(), max/mem.avgTxSize))
 	txs := make([]types.Tx, 0, mem.Size())
-	nsTable.Entries = make(map[types.Namespace]int64)
+	// Assuming nsTable.Entries should be a slice of NamespaceTableEntries
+	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
-	for namespaceId, nsTx := range nsTxs {
+	for _, nsTx := range nsTxs {
 		offset := int64(0)
-		for i := 0; i < len(nsTx); i++ {
-			memTx := nsTx[i]
+		memTxs := nsTx.txs
+		for _, memTx := range memTxs {
 			dataSize := types.ComputeProtoSizeForTxs([]types.Tx{memTx.tx})
 			// Check total size requirement
 			if maxBytes > -1 && runningSize+dataSize > maxBytes {
@@ -686,27 +693,30 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs map[types.Namespace][]mempoolTx, ma
 			totalGas = newTotalGas
 			offset++
 		}
-		nsTable.Entries[namespaceId] = offset
+		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+			NamespaceId: nsTx.namespaceId,
+			Offset:      offset,
+		})
 	}
 
 	return txs, nsTable
 }
-func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int) []mempoolTx {
+func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int) []*mempoolTx {
 
 	tx := mem.txs[namespaceId]
 	if tx.txs.Len() == 0 {
 		return nil
 	}
-	sortTxs := make([]mempoolTx, 0, tx.txs.Len())
+	sortTxs := make([]*mempoolTx, 0, tx.txs.Len())
 	for e := tx.txs.Front(); e != nil; e = e.Next() {
 		memTx := e.Value.(*mempoolTx)
-		sortTxs = append(sortTxs, *memTx)
+		sortTxs = append(sortTxs, memTx)
 	}
 	//这里根据gas排序
 	//sort.Slice(sortTxs, func(i, j int) bool {
 	//	return sortTxs[i].gasWanted > sortTxs[j].gasWanted
 	//})
-	if len(sortTxs) > limit {
+	if limit > 0 && len(sortTxs) > limit {
 		sortTxs = sortTxs[:limit]
 	}
 	return sortTxs
