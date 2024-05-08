@@ -24,8 +24,12 @@ type (
 	TxKey [TxKeySize]byte
 )
 
+type NamespaceTableEntries struct {
+	NamespaceId Namespace
+	Offset      int64
+}
 type NamespaceTable struct {
-	Entries map[Namespace]int64
+	Entries []NamespaceTableEntries
 }
 type (
 	Namespace uint64
