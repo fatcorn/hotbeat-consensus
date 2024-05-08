@@ -117,7 +117,7 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-
+	mp.waitCh = make(chan types.Namespace)
 	return mp
 }
 
@@ -251,10 +251,10 @@ func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
 
 	// Start a goroutine that listens to all WaitChan() of each namespace
 	go func() {
-		defer close(mem.waitCh)
 		var wg sync.WaitGroup
 		for namespaceId, tx := range mem.txs {
 			sysLog.Println("TxsWaitChan->start========>namespace=", namespaceId)
+			wg.Add(1)
 			go func(namespaceId types.Namespace, tx *NamespaceTxs) {
 				defer wg.Done()
 				select {
