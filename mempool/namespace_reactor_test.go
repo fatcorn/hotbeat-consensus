@@ -33,7 +33,11 @@ func TestNamespaceReactorAddPeer(t *testing.T) {
 		},
 		)
 		reactor.AddPeer(peer)
+		//if i == 0 {
+		//	checkTxsNamespace(t, reactor.mempool, 1, UnknownPeerID, 9001)
+		//}
 	}
+
 }
 
 // connect N mempool reactors through N switches
