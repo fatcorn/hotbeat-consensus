@@ -1,6 +1,8 @@
 package namespace_util
 
-import "strings"
+import (
+	"strings"
+)
 
 const SequencerTxIdentify = "/sequencer.v1.MsgSequencerTx"
 const DefaultTxNamespaceID = "101"

@@ -237,6 +237,30 @@ func (b *Block) ToProto() (*cmtproto.Block, error) {
 	return pb, nil
 }
 
+// ListTxsNamespaceIds list every tx in block related namespaceId
+func (b *Block) ListTxsNamespaceIds() ([]uint64, error) {
+	if b == nil {
+		return nil, errors.New("nil Block")
+	}
+	// every tx in block related namespaceId list
+	txNamespaceIdList := make([]uint64, 0)
+	lastOffset := int64(0)
+	for _, entry := range b.Header.NsTable {
+		// same namespaceId txs's related namespaceId collection
+		namespaceIdTxList := make([]uint64, 0)
+		for i := lastOffset; i < entry.Offset; i++ {
+			namespaceIdTxList = append(namespaceIdTxList, entry.Namespace)
+		}
+		txNamespaceIdList = append(txNamespaceIdList, namespaceIdTxList...)
+		lastOffset = entry.Offset
+	}
+	if len(txNamespaceIdList) != b.Txs.Len() {
+		return nil, errors.New("namespace table recorded txs Unmatched with block txs")
+	}
+
+	return txNamespaceIdList, nil
+}
+
 // FromProto sets a protobuf Block to the given pointer.
 // It returns an error if the block is invalid.
 func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
@@ -347,8 +371,8 @@ type Header struct {
 	// consensus info
 	EvidenceHash    cmtbytes.HexBytes `json:"evidence_hash"`    // evidence included in the block
 	ProposerAddress Address           `json:"proposer_address"` // original proposer of the block
-	// block commitment
-	BlockCommitment []byte `json:"block_commitment"`
+	// namespace info
+	NsTable []*cmtproto.NamespaceTableEntries `json:"ns_table"`
 }
 
 // Populate the Header with state-derived data.
@@ -535,7 +559,7 @@ func (h *Header) ToProto() *cmtproto.Header {
 		LastResultsHash:    h.LastResultsHash,
 		LastCommitHash:     h.LastCommitHash,
 		ProposerAddress:    h.ProposerAddress,
-		BlockCommitment:    h.BlockCommitment,
+		NsTable:            h.NsTable,
 	}
 }
 
@@ -568,7 +592,7 @@ func HeaderFromProto(ph *cmtproto.Header) (Header, error) {
 	h.LastResultsHash = ph.LastResultsHash
 	h.LastCommitHash = ph.LastCommitHash
 	h.ProposerAddress = ph.ProposerAddress
-	h.BlockCommitment = ph.BlockCommitment
+	h.NsTable = ph.NsTable
 
 	return *h, h.ValidateBasic()
 }

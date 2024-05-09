@@ -7,13 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/celestiaorg/nmt"
-	"github.com/cometbft/cometbft/namespace_util"
-	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
-	"strconv"
-
 	"github.com/cometbft/cometbft/crypto/merkle"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
 
 // TxKeySize is the size of the transaction key index
@@ -39,6 +36,17 @@ type NamespaceTable struct {
 type (
 	Namespace uint64
 )
+
+func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTableEntries) {
+	for _, entry := range table.Entries {
+		protoEntry := &cmtproto.NamespaceTableEntries{
+			Namespace: uint64(entry.NamespaceId),
+			Offset:    entry.Offset,
+		}
+		protoTable = append(protoTable, protoEntry)
+	}
+	return protoTable
+}
 
 // Hash computes the TMHASH hash of the wire encoded transaction.
 func (tx Tx) Hash() []byte {
@@ -84,23 +92,8 @@ func (txs Txs) IndexByHash(hash []byte) int {
 	return -1
 }
 
-func (txs Txs) Proof(i int, txNamespaceId *uint64) TxProof {
-	namespaceIds := make([]uint64, 0)
-	for index, item := range txs {
-		namespaceId := namespace_util.GetTxNamespaceId(item)
-		namespaceIdNumber, err := strconv.ParseUint(namespaceId, 10, 64)
-		if err != nil {
-			fmt.Printf("Invalid NamespaceId %s", namespaceId)
-			return TxProof{
-				RootHash: nil,
-				Data:     txs[i],
-			}
-		}
-		if index == i {
-			*txNamespaceId = namespaceIdNumber
-		}
-		namespaceIds = append(namespaceIds, namespaceIdNumber)
-	}
+func (txs Txs) Proof(i int, txNamespaceId *uint64, namespaceIds []uint64) TxProof {
+	*txNamespaceId = namespaceIds[i]
 
 	hl := txs.hashList()
 	root, proof := merkle.NmtProofFromByteSlices(namespaceIds, hl, i)

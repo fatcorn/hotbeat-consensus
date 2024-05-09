@@ -68,8 +68,13 @@ message Header {
   // consensus info
   bytes evidence_hash    = 13;  // evidence included in the block
   bytes proposer_address = 14;  // original proposer of the block
-  // block commitment
-  bytes block_commitment = 15;
+  // namespace info
+  repeated NamespaceTableEntries ns_table = 15; // namespace txs offset info
+}
+
+message NamespaceTableEntries {
+  uint64 Namespace = 1;
+  int64  Offset = 2;
 }
 
 // Data contains the set of transactions included in the block
