@@ -32,6 +32,7 @@ func (env *Environment) BroadcastTxAsync(_ *rpctypes.Context, tx types.Tx, names
 // More: https://docs.cometbft.com/v0.38.x/rpc/#/Tx/broadcast_tx_sync
 func (env *Environment) BroadcastTxSync(ctx *rpctypes.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTx, error) {
 	resCh := make(chan *abci.ResponseCheckTx, 1)
+	fmt.Printf("Input namespace %v", namespace)
 	err := env.Mempool.CheckTx(tx, func(res *abci.ResponseCheckTx) {
 		select {
 		case <-ctx.Context().Done():
