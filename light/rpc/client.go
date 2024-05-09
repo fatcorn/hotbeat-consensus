@@ -189,16 +189,16 @@ func (c *Client) ABCIQueryWithOptions(ctx context.Context, path string, data cmt
 	return &ctypes.ResultABCIQuery{Response: resp}, nil
 }
 
-func (c *Client) BroadcastTxCommit(ctx context.Context, tx types.Tx) (*ctypes.ResultBroadcastTxCommit, error) {
-	return c.next.BroadcastTxCommit(ctx, tx)
+func (c *Client) BroadcastTxCommit(ctx context.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTxCommit, error) {
+	return c.next.BroadcastTxCommit(ctx, tx, namespace)
 }
 
-func (c *Client) BroadcastTxAsync(ctx context.Context, tx types.Tx) (*ctypes.ResultBroadcastTx, error) {
-	return c.next.BroadcastTxAsync(ctx, tx)
+func (c *Client) BroadcastTxAsync(ctx context.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTx, error) {
+	return c.next.BroadcastTxAsync(ctx, tx, namespace)
 }
 
-func (c *Client) BroadcastTxSync(ctx context.Context, tx types.Tx) (*ctypes.ResultBroadcastTx, error) {
-	return c.next.BroadcastTxSync(ctx, tx)
+func (c *Client) BroadcastTxSync(ctx context.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTx, error) {
+	return c.next.BroadcastTxSync(ctx, tx, namespace)
 }
 
 func (c *Client) UnconfirmedTxs(ctx context.Context, limit *int) (*ctypes.ResultUnconfirmedTxs, error) {
