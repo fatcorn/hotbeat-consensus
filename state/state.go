@@ -2,12 +2,9 @@ package state
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"github.com/cometbft/cometbft/namespace_util"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/cosmos/gogoproto/proto"
@@ -240,21 +237,11 @@ func (state State) MakeBlock(
 	lastCommit *types.Commit,
 	evidence []types.Evidence,
 	proposerAddress []byte,
+	table types.NamespaceTable,
 ) *types.Block {
 
-	namespaceTable := make([]string, len(txs))
-	for index, tx := range txs {
-		namespaceId := namespace_util.GetTxNamespaceId(tx)
-		namespaceTable[index] = namespaceId
-		fmt.Printf("Sequencer TxId %v \n", namespaceId)
-	}
-
-	tempFillBytes := []byte(strings.Join(namespaceTable, ""))
-	tempCommitmentHash := sha256.Sum256(tempFillBytes)
-	fmt.Printf("tempCommitmentHash %v in block %v \n", tempCommitmentHash, height)
-
 	// Build base block with block data.
-	block := types.MakeBlock(height, txs, lastCommit, evidence, tempCommitmentHash[0:])
+	block := types.MakeBlock(height, txs, lastCommit, evidence, table)
 
 	// Set time.
 	var timestamp time.Time
