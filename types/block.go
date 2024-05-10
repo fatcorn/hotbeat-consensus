@@ -465,6 +465,19 @@ func (h Header) ValidateBasic() error {
 	return nil
 }
 
+// NamespaceTableData returns the namespace table data of the header.
+func (h *Header) NamespaceTableData() ([]byte, error) {
+	data := make([]byte, 0)
+	for _, entry := range h.NsTable {
+		entryData, err := proto.Marshal(entry)
+		if err != nil {
+			return nil, errors.New("marshal namespace table entry failed")
+		}
+		data = append(data, entryData...)
+	}
+	return data, nil
+}
+
 // Hash returns the hash of the header.
 // It computes a Merkle tree from the header fields
 // ordered as they appear in the Header.
@@ -487,6 +500,12 @@ func (h *Header) Hash() cmtbytes.HexBytes {
 
 	pbbi := h.LastBlockID.ToProto()
 	bzbi, err := pbbi.Marshal()
+
+	if err != nil {
+		return nil
+	}
+	nsTableData, err := h.NamespaceTableData()
+
 	if err != nil {
 		return nil
 	}
@@ -505,6 +524,7 @@ func (h *Header) Hash() cmtbytes.HexBytes {
 		cdcEncode(h.LastResultsHash),
 		cdcEncode(h.EvidenceHash),
 		cdcEncode(h.ProposerAddress),
+		nsTableData,
 	})
 }
 
