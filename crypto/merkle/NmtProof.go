@@ -14,7 +14,7 @@ import (
 
 const NamespaceIdSize = 8
 
-const DefaultTxNamespaceID = 101
+const DefaultTxNamespaceID = 0
 
 // NmtProof represents a Namespace merkel proof.
 // NOTE: The convention for proofs is to include leaf hashes but to
