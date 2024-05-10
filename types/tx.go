@@ -28,7 +28,7 @@ type (
 
 type NamespaceTableEntries struct {
 	NamespaceId Namespace
-	Offset      int64
+	Offset      int
 }
 type NamespaceTable struct {
 	Entries []NamespaceTableEntries

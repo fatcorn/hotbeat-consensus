@@ -670,7 +670,7 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
 	for _, nsTx := range nsTxs {
-		offset := int64(0)
+		offset := 0
 		memTxs := nsTx.txs
 		for _, memTx := range memTxs {
 			dataSize := types.ComputeProtoSizeForTxs([]types.Tx{memTx.tx})
