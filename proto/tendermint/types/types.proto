@@ -74,7 +74,7 @@ message Header {
 
 message NamespaceTableEntries {
   uint64 Namespace = 1;
-  int64  Offset = 2;
+  int32  Offset = 2;
 }
 
 // Data contains the set of transactions included in the block
