@@ -14,6 +14,8 @@ import (
 
 const NamespaceIdSize = 8
 
+const DefaultTxNamespaceID = 101
+
 // NmtProof represents a Namespace merkel proof.
 // NOTE: The convention for proofs is to include leaf hashes but to
 // exclude the root hash.
@@ -309,4 +311,22 @@ func GetTxNmtProof(namespaceIds []uint64, txs [][]byte, index int) (NmtProof, er
 	}
 	return nmtProof, err
 
+}
+
+func GenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
+	tree := nmt.New(sha256.New(), nmt.NamespaceIDSize(NamespaceIdSize), nmt.IgnoreMaxNamespace(true))
+
+	for i, nid := range namespaceIds {
+		namespace := binary.LittleEndian.AppendUint64([]byte{}, nid)
+		leaf := append(namespace, txs[i]...)
+		if err := tree.Push(leaf); err != nil {
+			panic(fmt.Sprintf("unexpected error: %v", err))
+		}
+	}
+
+	root, err := tree.Root()
+	if err != nil {
+		panic(fmt.Sprintf("unexpected error: %v", err))
+	}
+	return root[NamespaceIdSize*2:]
 }
