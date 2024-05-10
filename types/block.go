@@ -253,7 +253,7 @@ func (b *Block) ListTxsNamespaceIds() ([]uint64, error) {
 	}
 	// every tx in block related namespaceId list
 	txNamespaceIdList := make([]uint64, 0)
-	lastOffset := int64(0)
+	lastOffset := int32(0)
 	for _, entry := range b.Header.NsTable {
 		// same namespaceId txs's related namespaceId collection
 		namespaceIdTxList := make([]uint64, 0)

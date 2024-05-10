@@ -41,7 +41,7 @@ func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTabl
 	for _, entry := range table.Entries {
 		protoEntry := &cmtproto.NamespaceTableEntries{
 			Namespace: uint64(entry.NamespaceId),
-			Offset:    entry.Offset,
+			Offset:    int32(entry.Offset),
 		}
 		protoTable = append(protoTable, protoEntry)
 	}
