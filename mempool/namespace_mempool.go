@@ -664,8 +664,8 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	sort.Slice(nsTxs, func(i, j int) bool {
 		return nsTxs[i].namespaceId < nsTxs[j].namespaceId
 	})
+	offset := 0
 	for _, nsTx := range nsTxs {
-		offset := 0
 		memTxs := nsTx.txs
 		for _, memTx := range memTxs {
 			dataSize := types.ComputeProtoSizeForTxs([]types.Tx{memTx.tx})
