@@ -257,12 +257,11 @@ func (b *Block) ListTxsNamespaceIds() ([]uint64, error) {
 	for _, entry := range b.Header.NsTable {
 		// same namespaceId txs's related namespaceId collection
 		namespaceIdTxList := make([]uint64, 0)
-		currentOffset := lastOffset + entry.Offset
-		for i := lastOffset; i < currentOffset; i++ {
+		for i := lastOffset; i < entry.Offset; i++ {
 			namespaceIdTxList = append(namespaceIdTxList, entry.Namespace)
 		}
 		txNamespaceIdList = append(txNamespaceIdList, namespaceIdTxList...)
-		lastOffset = currentOffset
+		lastOffset = entry.Offset
 	}
 	if len(txNamespaceIdList) != b.Txs.Len() {
 		return nil, errors.New("namespace table recorded txs Unmatched with block txs")
