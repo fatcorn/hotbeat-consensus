@@ -1039,15 +1039,15 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 		}
 
 		if cs.isProposer(address) {
-			cs.Logger.Debug("propose step; our turn to propose", "proposer", address, "height", ti.Height)
+			cs.Logger.Info("propose step; our turn to propose", "proposer", address, "height", ti.Height)
 			cs.decideProposal(ti.Height, ti.Round)
 
 		} else {
-			cs.Logger.Debug("propose step; Not proposer")
+			cs.Logger.Info("propose step; Not proposer", "proposer", cs.Validators.GetProposer().Address.String(), "block", ti.Height)
 		}
 		cs.scheduleTimeout(cs.config.TimeoutProposeDelta, ti.Height, ti.Round, cstypes.RoundStepPropose)
 	case cstypes.RoundStepPropose:
-		if ti.Height >= cs.Height {
+		if ti.Height >= cs.Height && cs.Height > 1 {
 			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil)
 			if err != nil {
 				cs.Logger.Error("failed sign vote ", "err", err)
@@ -1058,17 +1058,16 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
 				cs.Logger.Error("failed publishing vote timeout wait", "err", err)
 			}
+			nValSet := cs.state.NextValidators
+			nValSet.IncrementProposerPriority(1)
+
+			cs.state.Validators = cs.state.NextValidators.Copy()
+			cs.state.NextValidators = nValSet
+			cs.Validators = cs.state.NextValidators.Copy()
 			cs.evsw.FireEvent(types.EventVote, timeoutVote)
 			cs.sendInternalMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
 
 		}
-		//cs.enterPropose(ti.Height, ti.Round)
-	case cstypes.RoundStepPrevoteWait:
-		if err := cs.eventBus.PublishEventTimeoutWait(cs.RoundStateEvent()); err != nil {
-			cs.Logger.Error("failed publishing timeout wait", "err", err)
-		}
-
-		cs.enterPrecommit(ti.Height, ti.Round)
 
 	default:
 		panic(fmt.Sprintf("invalid timeout step: %v", ti.Step))
@@ -1274,6 +1273,12 @@ func (cs *State) defaultDecideProposal(height int64, round int32) {
 		} else if block == nil {
 			panic("Method createProposalBlock should not provide a nil block without errors")
 		}
+		if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
+			cs.Logger.Error("unable to create proposal block,Last commit block is null ", "block", block.LastBlockID)
+
+			cs.scheduleTimeout(cs.config.TimeoutProposeDelta, height, round, cstypes.RoundStepNewHeight)
+			return
+		}
 		cs.metrics.ProposalCreateCount.Add(1)
 		blockParts, err = block.MakePartSet(types.BlockPartSizeBytes)
 		if err != nil {
@@ -1294,6 +1299,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32) {
 	p := proposal.ToProto()
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
+		proposal.Timestamp = p.Timestamp
 		// send proposal and block parts on internal msg queue
 		cs.sendInternalMessage(msgInfo{&ProposalMessage{proposal}, ""})
 
@@ -1479,8 +1485,12 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 	if !voteHeight.Timeouts(round).HasTwoThirdsAny() {
 		return
 	}
-	//blockHeight := height
-	cs.decideProposal(height+1, round)
+	if cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
+		//blockHeight := height
+		logger.Info("enter prevote other node timeout", "next validator", cs.state.NextValidators.Proposer.Address.String())
+		cs.decideProposal(height+1, round)
+	}
+
 }
 
 // Enter: `timeoutPrevote` after any +2/3 prevotes.
@@ -1933,6 +1943,7 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 	if !pubKey.VerifySignature(
 		types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 	) {
+		cs.Logger.Error("received proposal,check sige error", "proposal", proposal, "proposer", pubKey.Address())
 		return ErrInvalidProposalSignature
 	}
 
@@ -2150,17 +2161,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 // Attempt to add the vote. if its a duplicate signature, dupeout the validator
 func (cs *State) tryAddVote(vote *types.Vote, peerID p2p.ID) (bool, error) {
 	added, err := cs.addVote(vote, peerID)
-	// NOTE: some of these errors are swallowed here
-	if !added {
-		cs.Logger.Error(
-			"add vote is false ,but error is nil ",
-			"height", vote.Height,
-			"round", vote.Round,
-			"cs.height ", cs.Height,
-		)
-
-		return added, err
-	}
 	if err != nil {
 		// If the vote height is off, we'll just ignore it,
 		// But if it's a conflicting sig, add it to the cs.evpool.
@@ -2244,7 +2244,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		}
 		// Verify VoteExtension if precommit and not nil
 		// https://github.com/tendermint/tendermint/issues/8487
-		if vote.Type == cmtproto.PrecommitType && !vote.BlockID.IsZero() &&
+		if !vote.BlockID.IsZero() &&
 			!bytes.Equal(vote.ValidatorAddress, myAddr) { // Skip the VerifyVoteExtension call if the vote was issued by this validator.
 
 			// The core fields of the vote message were already validated in the
@@ -2288,6 +2288,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 	publicKeyList := [][]byte{}
 	publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
 	if !bls.VerifyOne(si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
+		cs.Logger.Error("Add vote verify sign error", "vote", vote.ToProto(), "sign", vote.Signature)
 		return false, types.ErrVoteInvalidSignature
 	}
 	added, err = votes.AddVote(vote, peerID, extEnabled)
@@ -2360,7 +2361,7 @@ func (cs *State) signVote(
 	}
 
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
-	if msgType == cmtproto.PrecommitType && !vote.BlockID.IsZero() {
+	if !vote.BlockID.IsZero() {
 		// if the signedMessage type is for a non-nil precommit, add
 		// VoteExtension
 		if extEnabled {

@@ -1,7 +1,6 @@
 package state
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -275,12 +274,6 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		return state, fmt.Errorf("commit failed for application: %v", err)
 	}
 
-	// Lock mempool, commit app state, update mempoool.
-	retainHeight, err := blockExec.Commit(state, block, abciResponse)
-	if err != nil {
-		return state, fmt.Errorf("commit failed for application: %v", err)
-	}
-
 	// Update evpool with the latest state.
 	blockExec.evpool.Update(state, block.Evidence.Evidence)
 
@@ -294,16 +287,42 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	fail.Fail() // XXX
 
-	// Prune old heights, if requested by ABCI app.
-	if retainHeight > 0 {
-		pruned, err := blockExec.pruneBlocks(retainHeight, state)
+	if block.Height > state.InitialHeight+2 {
+		parentBlock1 := blockExec.blockStore.LoadBlockByHash(block.LastCommit.BlockID.Hash)
+		if parentBlock1 == nil {
+			return state, fmt.Errorf("commit failed,get parent block1 is null %v", block.LastCommit.Hash())
+		}
+		parentBlock2 := blockExec.blockStore.LoadBlockByHash(parentBlock1.LastCommit.BlockID.Hash)
+		if parentBlock2 == nil {
+			return state, fmt.Errorf("commit failed,get parent block2 is null %v", parentBlock1.LastCommit.Hash())
+		}
+
+		parentBlock3 := blockExec.blockStore.LoadBlockByHash(parentBlock2.LastCommit.BlockID.Hash)
+		if parentBlock3 == nil {
+			return state, fmt.Errorf("commit failed,get parent block3 is null %v", parentBlock3.LastCommit.Hash())
+		}
+		// Lock mempool, commit app state, update mempoool.
+		retainHeight, err := blockExec.Commit(state, parentBlock3, abciResponse)
 		if err != nil {
-			blockExec.logger.Error("failed to prune blocks", "retain_height", retainHeight, "err", err)
-		} else {
-			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
+			return state, fmt.Errorf("commit failed for application: %v", err)
+		}
+		if retainHeight > 0 {
+			pruned, err := blockExec.pruneBlocks(retainHeight, state)
+			if err != nil {
+				blockExec.logger.Error("failed to prune blocks", "retain_height", retainHeight, "err", err)
+			} else {
+				blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
+			}
 		}
 	}
-
+	// Update mempool.
+	err = blockExec.mempool.Update(
+		block.Height,
+		block.Txs,
+		abciResponse.TxResults,
+		TxPreCheck(state),
+		TxPostCheck(state),
+	)
 	// Events are fired after everything else.
 	// NOTE: if we crash between Commit and Save, events wont be fired during replay
 	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
@@ -401,15 +420,6 @@ func (blockExec *BlockExecutor) Commit(
 		"committed state",
 		"height", block.Height,
 		"block_app_hash", fmt.Sprintf("%X", block.AppHash),
-	)
-
-	// Update mempool.
-	err = blockExec.mempool.Update(
-		block.Height,
-		block.Txs,
-		abciResponse.TxResults,
-		TxPreCheck(state),
-		TxPostCheck(state),
 	)
 
 	return res.RetainHeight, err
@@ -524,11 +534,11 @@ func BuildExtendedCommitInfo(ec *types.ExtendedCommit, valSet *types.ValidatorSe
 
 		// Absent signatures have empty validator addresses, but otherwise we
 		// expect the validator addresses to be the same.
-		if ecs.BlockIDFlag != types.BlockIDFlagAbsent && !bytes.Equal(ecs.ValidatorAddress, val.Address) {
-			panic(fmt.Errorf("validator address of extended commit signature in position %d (%s) does not match the corresponding validator's at height %d (%s)",
-				i, ecs.ValidatorAddress, ec.Height, val.Address,
-			))
-		}
+		//if ecs.BlockIDFlag != types.BlockIDFlagAbsent && !bytes.Equal(ecs.ValidatorAddress, val.Address) {
+		//	panic(fmt.Errorf("validator address of extended commit signature in position %d (%s) does not match the corresponding validator's at height %d (%s)",
+		//		i, ecs.ValidatorAddress, ec.Height, val.Address,
+		//	))
+		//}
 
 		// Check if vote extensions were enabled during the commit's height: ec.Height.
 		// ec is the commit from the previous height, so if extensions were enabled

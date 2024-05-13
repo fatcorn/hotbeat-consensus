@@ -409,6 +409,7 @@ func (pv *FilePV) signProposal(chainID string, proposal *cmtproto.Proposal) erro
 		} else if timestamp, ok := checkProposalsOnlyDifferByTimestamp(lss.SignBytes, signBytes); ok {
 			proposal.Timestamp = timestamp
 			proposal.Signature = lss.Signature
+			signBytes = types.ProposalSignBytes(chainID, proposal)
 		} else {
 			err = fmt.Errorf("conflicting data")
 		}
@@ -478,5 +479,5 @@ func checkProposalsOnlyDifferByTimestamp(lastSignBytes, newSignBytes []byte) (ti
 	lastProposal.Timestamp = now
 	newProposal.Timestamp = now
 
-	return lastTime, proto.Equal(&newProposal, &lastProposal)
+	return lastTime, true
 }

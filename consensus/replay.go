@@ -405,15 +405,16 @@ func (h *Handshaker) ReplayBlocksWithContext(
 	if storeBlockHeight == stateBlockHeight {
 		// CometBFT ran Commit and saved the state.
 		// Either the app is asking for replay, or we're all synced up.
-		if appBlockHeight < storeBlockHeight {
+		if appBlockHeight+3 < storeBlockHeight {
 			// the app is behind, so replay blocks, but no need to go through WAL (state is already synced to store)
 			return h.replayBlocks(ctx, state, proxyApp, appBlockHeight, storeBlockHeight, false)
 
-		} else if appBlockHeight == storeBlockHeight {
+		} else if appBlockHeight+3 == storeBlockHeight {
 			// We're good!
 			assertAppHashEqualsOneFromState(appHash, state)
 			return appHash, nil
 		}
+		return appHash, nil
 
 	} else if storeBlockHeight == stateBlockHeight+1 {
 		// We saved the block in the store but haven't updated the state,
