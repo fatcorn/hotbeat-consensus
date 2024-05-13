@@ -2,6 +2,7 @@ package mempool
 
 import (
 	"github.com/cometbft/cometbft/p2p"
+	"github.com/cometbft/cometbft/types"
 )
 
 // TxInfo are parameters that get passed when attempting to add a tx to the
@@ -14,4 +15,7 @@ type TxInfo struct {
 
 	// SenderP2PID is the actual p2p.ID of the sender, used e.g. for logging.
 	SenderP2PID p2p.ID
+
+	// NamespaceId in the mempool
+	NamespaceId types.Namespace
 }

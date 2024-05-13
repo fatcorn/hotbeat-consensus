@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"fmt"
+	sysLog "log"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -122,7 +123,8 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 
-	txs := blockExec.mempool.ReapMaxBytesMaxGas(maxReapBytes, maxGas)
+	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas)
+	sysLog.Println("ReapMaxBytesMaxGasNsTable========>", nsTable)
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr)
 	rpp, err := blockExec.proxyApp.PrepareProposal(

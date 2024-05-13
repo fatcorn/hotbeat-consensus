@@ -1,0 +1,839 @@
+package mempool
+
+import (
+	"bytes"
+	"context"
+	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/cometbft/cometbft/config"
+	"github.com/cometbft/cometbft/libs/clist"
+	"github.com/cometbft/cometbft/libs/log"
+	cmtmath "github.com/cometbft/cometbft/libs/math"
+	cmtsync "github.com/cometbft/cometbft/libs/sync"
+	"github.com/cometbft/cometbft/proxy"
+	"github.com/cometbft/cometbft/types"
+	sysLog "log"
+	"math"
+	"sync"
+	"sync/atomic"
+)
+
+// NamespaceMempool is an ordered in-memory pool for transactions before they are
+// proposed in a consensus round. Transaction validity is checked using the
+// CheckTx abci message before the transaction is added to the pool. The
+// mempool uses a concurrent list structure for storing transactions that can
+// be efficiently accessed by multiple concurrent readers.
+type NamespaceMempool struct {
+	height atomic.Int64 // the last block Update()'d to
+
+	// notify listeners (ie. consensus) when txs are available
+	notifiedTxsAvailable atomic.Bool
+	txsAvailable         chan struct{} // fires once for each height, when the mempool is not empty
+
+	config *config.MempoolConfig
+
+	// Exclusive mutex for Update method to prevent concurrent execution of
+	// CheckTx or ReapMaxBytesMaxGas(ReapMaxTxs) methods.
+	updateMtx cmtsync.RWMutex
+	preCheck  PreCheckFunc
+	postCheck PostCheckFunc
+
+	proxyAppConn proxy.AppConnMempool
+
+	// Track whether we're rechecking txs.
+	// These are not protected by a mutex and are expected to be mutated in
+	// serial (ie. by abci responses which are called in serial).
+	recheckCursor *clist.CElement // next expected response
+	recheckEnd    *clist.CElement // re-checking stops here
+	recheckWg     sync.WaitGroup
+
+	// Map for quick access to txs to record sender in CheckTx.
+	// txsMap: txKey -> CElement
+	txsMap sync.Map
+
+	// Keep a cache of already-seen txs.
+	// This reduces the pressure on the proxyApp.
+	cache TxCache
+
+	logger  log.Logger
+	metrics *Metrics
+
+	txs    map[types.Namespace]*NamespaceTxs
+	waitCh chan types.Namespace
+}
+
+type NamespaceTxs struct {
+	txs      *clist.CList // concurrent linked-list of good
+	txsBytes atomic.Int64 // total size of mempool, in bytes
+}
+
+type NamespaceMempoolTxs struct {
+	namespaceId types.Namespace
+	txs         []*mempoolTx
+}
+
+var _ Mempool = &NamespaceMempool{}
+
+// NamespaceMempoolOption sets an optional parameter on the mempool.
+type NamespaceMempoolOption func(*NamespaceMempool)
+
+// NewNamespaceMempool returns a new mempool with the given configuration and
+// connection to an application.
+func NewNamespaceMempool(
+	cfg *config.MempoolConfig,
+	proxyAppConn proxy.AppConnMempool,
+	height int64,
+	options ...NamespaceMempoolOption,
+) *NamespaceMempool {
+
+	mp := &NamespaceMempool{
+		config:        cfg,
+		proxyAppConn:  proxyAppConn,
+		txs:           make(map[types.Namespace]*NamespaceTxs),
+		recheckCursor: nil,
+		recheckEnd:    nil,
+		logger:        log.NewNopLogger(),
+		metrics:       NopMetrics(),
+	}
+
+	//目前固定的，后续可以创建自动添加，但是需要修改->TxsWaitChan动态添加订阅代码
+	//predefinedNamespaces := []types.Namespace{9001, 9002, 9003, 9004}
+	//for _, namespaceId := range predefinedNamespaces {
+	//	nmTxs := &NamespaceTxs{
+	//		txs: clist.New(),
+	//	}
+	//	mp.txs[namespaceId] = nmTxs
+	//}
+
+	mp.height.Store(height)
+
+	if cfg.CacheSize > 0 {
+		mp.cache = NewLRUTxCache(cfg.CacheSize)
+	} else {
+		mp.cache = NopTxCache{}
+	}
+
+	proxyAppConn.SetResponseCallback(mp.globalCb)
+
+	for _, option := range options {
+		option(mp)
+	}
+	mp.waitCh = make(chan types.Namespace)
+	return mp
+}
+
+func (mem *NamespaceMempool) getCElement(txKey types.TxKey) (*clist.CElement, bool) {
+	if e, ok := mem.txsMap.Load(txKey); ok {
+		return e.(*clist.CElement), true
+	}
+	return nil, false
+}
+
+func (mem *NamespaceMempool) getMemTx(txKey types.TxKey) *mempoolTx {
+	if e, ok := mem.getCElement(txKey); ok {
+		return e.Value.(*mempoolTx)
+	}
+	return nil
+}
+
+func (mem *NamespaceMempool) removeAllTxs() {
+	for _, tx := range mem.txs {
+		for e := tx.txs.Front(); e != nil; e = e.Next() {
+			tx.txs.Remove(e)
+			e.DetachPrev()
+		}
+	}
+
+	mem.txsMap.Range(func(key, _ interface{}) bool {
+		mem.txsMap.Delete(key)
+		return true
+	})
+}
+
+// NOTE: not thread safe - should only be called once, on startup
+func (mem *NamespaceMempool) EnableTxsAvailable() {
+	mem.txsAvailable = make(chan struct{}, 1)
+}
+
+// SetLogger sets the Logger.
+func (mem *NamespaceMempool) SetLogger(l log.Logger) {
+	mem.logger = l
+}
+
+// WithPreCheck sets a filter for the mempool to reject a tx if f(tx) returns
+// false. This is ran before CheckTx. Only applies to the first created block.
+// After that, Update overwrites the existing value.
+func WithPreCheckNamespace(f PreCheckFunc) NamespaceMempoolOption {
+	return func(mem *NamespaceMempool) { mem.preCheck = f }
+}
+
+// WithPostCheck sets a filter for the mempool to reject a tx if f(tx) returns
+// false. This is ran after CheckTx. Only applies to the first created block.
+// After that, Update overwrites the existing value.
+func WithPostCheckNamespace(f PostCheckFunc) NamespaceMempoolOption {
+	return func(mem *NamespaceMempool) { mem.postCheck = f }
+}
+
+// WithMetrics sets the metrics.
+func WithMetricsNamespace(metrics *Metrics) NamespaceMempoolOption {
+	return func(mem *NamespaceMempool) { mem.metrics = metrics }
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) Lock() {
+	mem.updateMtx.Lock()
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) Unlock() {
+	mem.updateMtx.Unlock()
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) Size() int {
+	totaLen := 0
+	for _, nsTxs := range mem.txs {
+		totaLen += nsTxs.txs.Len()
+	}
+	return totaLen
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) SizeBytes() int64 {
+	totalBytes := int64(0)
+	for _, nsTxs := range mem.txs {
+		totalBytes += nsTxs.txsBytes.Load()
+	}
+	return totalBytes
+}
+
+// Lock() must be help by the caller during execution.
+func (mem *NamespaceMempool) FlushAppConn() error {
+	err := mem.proxyAppConn.Flush(context.TODO())
+	if err != nil {
+		return ErrFlushAppConn{Err: err}
+	}
+
+	return nil
+}
+
+// XXX: Unsafe! Calling Flush may leave mempool in inconsistent state.
+func (mem *NamespaceMempool) Flush() {
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
+	for _, tx := range mem.txs {
+		tx.txsBytes.Store(0)
+	}
+	mem.cache.Reset()
+
+	mem.removeAllTxs()
+}
+
+// TxsFront returns the first transaction in the ordered list for peer
+// goroutines to call .NextWait() on.
+// FIXME: leaking implementation details!
+//
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) TxsFront(namespaceId types.Namespace) *clist.CElement {
+	// Retrieve the front transaction from the namespace with the most transactions
+	nsTxs, ok := mem.txs[namespaceId]
+	if !ok {
+		return nil // Return nil if the namespace does not exist or has no transactions
+	}
+	return nsTxs.txs.Front()
+}
+
+// TxsWaitChan returns a channel to wait on transactions. It will be closed
+// once the mempool is not empty (ie. the internal `mem.txs` has at least one
+// element)
+//
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
+
+	// Start a goroutine that listens to all WaitChan() of each namespace
+	go func() {
+		var wg sync.WaitGroup
+		for namespaceId, tx := range mem.txs {
+			sysLog.Println("TxsWaitChan->start========>namespace=", namespaceId)
+			wg.Add(1)
+			go func(namespaceId types.Namespace, tx *NamespaceTxs) {
+				defer wg.Done()
+				select {
+				case <-tx.txs.WaitChan():
+					sysLog.Println("TxsWaitChan->wait========>namespace=", namespaceId)
+					// Signal the waitChan when any transaction is available
+					mem.waitCh <- namespaceId
+				}
+			}(namespaceId, tx)
+		}
+		wg.Wait() // Wait for all goroutines to finish
+	}()
+
+	return mem.waitCh
+}
+
+// It blocks if we're waiting on Update() or Reap().
+// cb: A callback from the CheckTx command.
+//
+//	It gets called from another goroutine.
+//
+// CONTRACT: Either cb will get called, or err returned.
+//
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) CheckTx(
+	tx types.Tx,
+	cb func(*abci.ResponseCheckTx),
+	txInfo TxInfo,
+) error {
+	mem.updateMtx.RLock()
+	// use defer to unlock mutex because application (*local client*) might panic
+	defer mem.updateMtx.RUnlock()
+
+	txSize := len(tx)
+
+	if err := mem.isFull(txSize); err != nil {
+		return err
+	}
+
+	if txSize > mem.config.MaxTxBytes {
+		return ErrTxTooLarge{
+			Max:    mem.config.MaxTxBytes,
+			Actual: txSize,
+		}
+	}
+
+	if mem.preCheck != nil {
+		if err := mem.preCheck(tx); err != nil {
+			return ErrPreCheck{Err: err}
+		}
+	}
+
+	// NOTE: proxyAppConn may error if tx buffer is full
+	if err := mem.proxyAppConn.Error(); err != nil {
+		return ErrAppConnMempool{Err: err}
+	}
+
+	if !mem.cache.Push(tx) { // if the transaction already exists in the cache
+		// Record a new sender for a tx we've already seen.
+		// Note it's possible a tx is still in the cache but no longer in the mempool
+		// (eg. after committing a block, txs are removed from mempool but not cache),
+		// so we only record the sender for txs still in the mempool.
+		if memTx := mem.getMemTx(tx.Key()); memTx != nil {
+			memTx.addSender(txInfo.SenderID)
+			// TODO: consider punishing peer for dups,
+			// its non-trivial since invalid txs can become valid,
+			// but they can spam the same tx with little cost to them atm.
+		}
+		return ErrTxInCache
+	}
+
+	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx})
+	if err != nil {
+		mem.logger.Error("RequestCheckTx", "err", err)
+		return ErrCheckTxAsync{Err: err}
+	}
+	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
+
+	return nil
+}
+
+// Global callback that will be called after every ABCI response.
+// Having a single global callback avoids needing to set a callback for each request.
+// However, processing the checkTx response requires the peerID (so we can track which txs we heard from who),
+// and peerID is not included in the ABCI request, so we have to set request-specific callbacks that
+// include this information. If we're not in the midst of a recheck, this function will just return,
+// so the request specific callback can do the work.
+//
+// When rechecking, we don't need the peerID, so the recheck callback happens
+// here.
+func (mem *NamespaceMempool) globalCb(req *abci.Request, res *abci.Response) {
+	if mem.recheckCursor == nil {
+		return
+	}
+
+	mem.metrics.RecheckTimes.Add(1)
+	mem.resCbRecheck(req, res)
+
+	// update metrics
+	mem.metrics.Size.Set(float64(mem.Size()))
+}
+
+// Request specific callback that should be set on individual reqRes objects
+// to incorporate local information when processing the response.
+// This allows us to track the peer that sent us this tx, so we can avoid sending it back to them.
+// NOTE: alternatively, we could include this information in the ABCI request itself.
+//
+// External callers of CheckTx, like the RPC, can also pass an externalCb through here that is called
+// when all other response processing is complete.
+//
+// Used in CheckTx to record PeerID who sent us the tx.
+func (mem *NamespaceMempool) reqResCb(
+	tx []byte,
+	txInfo TxInfo,
+	externalCb func(*abci.ResponseCheckTx),
+) func(res *abci.Response) {
+	return func(res *abci.Response) {
+		if mem.recheckCursor != nil {
+			// this should never happen
+			panic("recheck cursor is not nil in reqResCb")
+		}
+
+		mem.resCbFirstTime(tx, txInfo, res)
+
+		// update metrics
+		mem.metrics.Size.Set(float64(mem.Size()))
+		mem.metrics.SizeBytes.Set(float64(mem.SizeBytes()))
+
+		// passed in by the caller of CheckTx, eg. the RPC
+		if externalCb != nil {
+			externalCb(res.GetCheckTx())
+		}
+	}
+}
+
+// Called from:
+//   - resCbFirstTime (lock not held) if tx is valid
+func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
+	tx, ok := mem.txs[memTx.namespaceId]
+	if !ok {
+		sysLog.Println("addTx->new Mempool======>namespaceId=", memTx.namespaceId)
+		// If the namespaceId does not exist, initialize it
+		tx = &NamespaceTxs{
+			txs: clist.New(),
+		}
+		mem.txs[memTx.namespaceId] = tx
+	}
+
+	e := tx.txs.PushBack(memTx)
+	mem.txsMap.Store(memTx.tx.Key(), e)
+	tx.txsBytes.Add(int64(len(memTx.tx)))
+	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
+	sysLog.Println("addTx->end======>namespaceId=", memTx.namespaceId, ",size=", tx.txs.Len())
+}
+
+// RemoveTxByKey removes a transaction from the mempool by its TxKey index.
+// Called from:
+//   - Update (lock held) if tx was committed
+//   - resCbRecheck (lock not held) if tx was invalidated
+func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
+	if elem, ok := mem.getCElement(txKey); ok {
+		namespaceId := elem.Value.(*mempoolTx).namespaceId
+		mem.txs[namespaceId].txs.Remove(elem)
+		elem.DetachPrev()
+		mem.txsMap.Delete(txKey)
+		tx := elem.Value.(*mempoolTx).tx
+		mem.txs[namespaceId].txsBytes.Add(int64(-len(tx)))
+		return nil
+	}
+	return ErrTxNotFound
+}
+
+func (mem *NamespaceMempool) isFull(txSize int) error {
+	var (
+		memSize  = mem.Size()
+		txsBytes = mem.SizeBytes()
+	)
+
+	if memSize >= mem.config.Size || int64(txSize)+txsBytes > mem.config.MaxTxsBytes {
+		return ErrMempoolIsFull{
+			NumTxs:      memSize,
+			MaxTxs:      mem.config.Size,
+			TxsBytes:    txsBytes,
+			MaxTxsBytes: mem.config.MaxTxsBytes,
+		}
+	}
+
+	return nil
+}
+
+// callback, which is called after the app checked the tx for the first time.
+//
+// The case where the app checks the tx for the second and subsequent times is
+// handled by the resCbRecheck callback.
+func (mem *NamespaceMempool) resCbFirstTime(
+	tx []byte,
+	txInfo TxInfo,
+	res *abci.Response,
+) {
+	switch r := res.Value.(type) {
+	case *abci.Response_CheckTx:
+		var postCheckErr error
+		if mem.postCheck != nil {
+			postCheckErr = mem.postCheck(tx, r.CheckTx)
+		}
+		if (r.CheckTx.Code == abci.CodeTypeOK) && postCheckErr == nil {
+			// Check mempool isn't full again to reduce the chance of exceeding the
+			// limits.
+			if err := mem.isFull(len(tx)); err != nil {
+				// remove from cache (mempool might have a space later)
+				mem.cache.Remove(tx)
+				mem.logger.Error(err.Error())
+				return
+			}
+
+			// Check transaction not already in the mempool
+			if e, ok := mem.txsMap.Load(types.Tx(tx).Key()); ok {
+				memTx := e.(*clist.CElement).Value.(*mempoolTx)
+				memTx.addSender(txInfo.SenderID)
+				mem.logger.Debug(
+					"transaction already there, not adding it again",
+					"tx", types.Tx(tx).Hash(),
+					"res", r,
+					"height", mem.height.Load(),
+					"total", mem.Size(),
+				)
+				return
+			}
+
+			memTx := &mempoolTx{
+				height:      mem.height.Load(),
+				gasWanted:   r.CheckTx.GasWanted,
+				tx:          tx,
+				namespaceId: txInfo.NamespaceId,
+			}
+			memTx.addSender(txInfo.SenderID)
+			mem.addTx(memTx)
+			mem.logger.Debug(
+				"added good transaction",
+				"tx", types.Tx(tx).Hash(),
+				"res", r,
+				"height", mem.height.Load(),
+				"total", mem.Size(),
+			)
+			mem.notifyTxsAvailable()
+		} else {
+			// ignore bad transaction
+			mem.logger.Debug(
+				"rejected bad transaction",
+				"tx", types.Tx(tx).Hash(),
+				"peerID", txInfo.SenderP2PID,
+				"res", r,
+				"err", postCheckErr,
+			)
+			mem.metrics.FailedTxs.Add(1)
+
+			if !mem.config.KeepInvalidTxsInCache {
+				// remove from cache (it might be good later)
+				mem.cache.Remove(tx)
+			}
+		}
+
+	default:
+		// ignore other messages
+	}
+}
+
+// callback, which is called after the app rechecked the tx.
+//
+// The case where the app checks the tx for the first time is handled by the
+// resCbFirstTime callback.
+func (mem *NamespaceMempool) resCbRecheck(req *abci.Request, res *abci.Response) {
+	switch r := res.Value.(type) {
+	case *abci.Response_CheckTx:
+		tx := req.GetCheckTx().Tx
+		memTx := mem.recheckCursor.Value.(*mempoolTx)
+
+		// Search through the remaining list of tx to recheck for a transaction that matches
+		// the one we received from the ABCI application.
+		for {
+			if bytes.Equal(tx, memTx.tx) {
+				// We've found a tx in the recheck list that matches the tx that we
+				// received from the ABCI application.
+				// Break, and use this transaction for further checks.
+				break
+			}
+
+			mem.logger.Error(
+				"re-CheckTx transaction mismatch",
+				"got", types.Tx(tx),
+				"expected", memTx.tx,
+			)
+
+			if mem.recheckCursor == mem.recheckEnd {
+				// we reached the end of the recheckTx list without finding a tx
+				// matching the one we received from the ABCI application.
+				// Return without processing any tx.
+				mem.recheckCursor = nil
+				return
+			}
+
+			mem.recheckCursor = mem.recheckCursor.Next()
+			memTx = mem.recheckCursor.Value.(*mempoolTx)
+		}
+
+		var postCheckErr error
+		if mem.postCheck != nil {
+			postCheckErr = mem.postCheck(tx, r.CheckTx)
+		}
+
+		if (r.CheckTx.Code != abci.CodeTypeOK) || postCheckErr != nil {
+			// Tx became invalidated due to newly committed block.
+			mem.logger.Debug("tx is no longer valid", "tx", types.Tx(tx).Hash(), "res", r, "err", postCheckErr)
+			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
+				mem.logger.Debug("Transaction could not be removed from mempool", "err", err)
+			}
+			// We remove the invalid tx from the cache because it might be good later
+			if !mem.config.KeepInvalidTxsInCache {
+				mem.cache.Remove(tx)
+			}
+		}
+		if mem.recheckCursor == mem.recheckEnd {
+			mem.recheckCursor = nil
+		} else {
+			mem.recheckCursor = mem.recheckCursor.Next()
+		}
+		if mem.recheckCursor == nil {
+			// Done!
+			mem.logger.Debug("done rechecking txs")
+
+			// incase the recheck removed all txs
+			if mem.Size() > 0 {
+				mem.notifyTxsAvailable()
+			}
+		}
+	default:
+		// ignore other messages
+	}
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) TxsAvailable() <-chan struct{} {
+	return mem.txsAvailable
+}
+
+func (mem *NamespaceMempool) notifyTxsAvailable() {
+	if mem.Size() == 0 {
+		panic("notified txs available but mempool is empty!")
+	}
+	if mem.txsAvailable != nil && mem.notifiedTxsAvailable.CompareAndSwap(false, true) {
+		// channel cap is 1, so this will send once
+		select {
+		case mem.txsAvailable <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
+	txs, _ := mem.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas)
+	return txs
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
+
+	var (
+		overflowRatio float64
+		totalBytes    int64
+		overflow      bool
+		wg            sync.WaitGroup
+	)
+	nsTxs := make([]NamespaceMempoolTxs, 0, len(mem.txs))
+	totalBytes = mem.SizeBytes()
+	overflow = maxBytes > -1 && totalBytes > maxBytes
+	if overflow {
+		overflowRatio = float64(maxBytes) / float64(totalBytes)
+	}
+	for namespaceId, tx := range mem.txs {
+		wg.Add(1)
+		go func(namespaceId types.Namespace, tx *NamespaceTxs) {
+			defer wg.Done()
+			limit := tx.txs.Len()
+			if overflow {
+				limit = int(math.Ceil(overflowRatio * float64(tx.txs.Len())))
+			}
+			sortedTxs := mem.ReapSortTxs(namespaceId, limit)
+			if sortedTxs != nil {
+				nsTxs = append(nsTxs, NamespaceMempoolTxs{
+					namespaceId: namespaceId,
+					txs:         sortedTxs,
+				})
+			}
+		}(namespaceId, tx)
+	}
+	wg.Wait()
+	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
+}
+func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+	var (
+		totalGas    int64
+		runningSize int64
+		nsTable     types.NamespaceTable
+	)
+	// TODO: we will get a performance boost if we have a good estimate of avg
+	// size per tx, and set the initial capacity based off of that.
+	// txs := make([]types.Tx, 0, cmtmath.MinInt(mem.txs.Len(), max/mem.avgTxSize))
+	txs := make([]types.Tx, 0, mem.Size())
+	// Assuming nsTable.Entries should be a slice of NamespaceTableEntries
+	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
+
+	for _, nsTx := range nsTxs {
+		offset := int64(0)
+		memTxs := nsTx.txs
+		for _, memTx := range memTxs {
+			dataSize := types.ComputeProtoSizeForTxs([]types.Tx{memTx.tx})
+			// Check total size requirement
+			if maxBytes > -1 && runningSize+dataSize > maxBytes {
+				break
+			}
+			runningSize += dataSize
+
+			// Check total gas requirement.
+			// If maxGas is negative, skip this check.
+			// Since newTotalGas < masGas, which
+			// must be non-negative, it follows that this won't overflow.
+			newTotalGas := totalGas + memTx.gasWanted
+			if maxGas > -1 && newTotalGas > maxGas {
+				break
+			}
+
+			txs = append(txs, memTx.tx)
+			totalGas = newTotalGas
+			offset++
+		}
+		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+			NamespaceId: nsTx.namespaceId,
+			Offset:      offset,
+		})
+	}
+
+	return txs, nsTable
+}
+func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int) []*mempoolTx {
+
+	tx := mem.txs[namespaceId]
+	if tx.txs.Len() == 0 {
+		return nil
+	}
+	sortTxs := make([]*mempoolTx, 0, tx.txs.Len())
+	for e := tx.txs.Front(); e != nil; e = e.Next() {
+		memTx := e.Value.(*mempoolTx)
+		sortTxs = append(sortTxs, memTx)
+	}
+	//这里根据gas排序
+	//sort.Slice(sortTxs, func(i, j int) bool {
+	//	return sortTxs[i].gasWanted > sortTxs[j].gasWanted
+	//})
+	if limit > 0 && len(sortTxs) > limit {
+		sortTxs = sortTxs[:limit]
+	}
+	return sortTxs
+}
+
+// Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
+
+	if max < 0 {
+		max = mem.Size()
+	}
+
+	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
+	for _, tx := range mem.txs {
+		for e := tx.txs.Front(); e != nil; e = e.Next() {
+			memTx := e.Value.(*mempoolTx)
+			txs = append(txs, memTx.tx)
+		}
+	}
+
+	return txs
+}
+
+// Lock() must be help by the caller during execution.
+func (mem *NamespaceMempool) Update(
+	height int64,
+	txs types.Txs,
+	txResults []*abci.ExecTxResult,
+	preCheck PreCheckFunc,
+	postCheck PostCheckFunc,
+) error {
+	// Set height
+	mem.height.Store(height)
+	mem.notifiedTxsAvailable.Store(false)
+
+	if preCheck != nil {
+		mem.preCheck = preCheck
+	}
+	if postCheck != nil {
+		mem.postCheck = postCheck
+	}
+
+	for i, tx := range txs {
+		if txResults[i].Code == abci.CodeTypeOK {
+			// Add valid committed tx to the cache (if missing).
+			_ = mem.cache.Push(tx)
+		} else if !mem.config.KeepInvalidTxsInCache {
+			// Allow invalid transactions to be resubmitted.
+			mem.cache.Remove(tx)
+		}
+
+		// Remove committed tx from the mempool.
+		//
+		// Note an evil proposer can drop valid txs!
+		// Mempool before:
+		//   100 -> 101 -> 102
+		// Block, proposed by an evil proposer:
+		//   101 -> 102
+		// Mempool after:
+		//   100
+		// https://github.com/tendermint/tendermint/issues/3322.
+		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
+			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
+				"key", tx.Key(),
+				"error", err.Error())
+		}
+	}
+
+	// Either recheck non-committed txs to see if they became invalid
+	// or just notify there're some txs left.
+	if mem.Size() > 0 {
+		if mem.config.Recheck {
+			mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
+			mem.recheckTxs()
+			// At this point, mem.txs are being rechecked.
+			// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
+			// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
+		} else {
+			mem.notifyTxsAvailable()
+		}
+	}
+
+	// Update metrics
+	mem.metrics.Size.Set(float64(mem.Size()))
+	mem.metrics.SizeBytes.Set(float64(mem.SizeBytes()))
+
+	return nil
+}
+
+func (mem *NamespaceMempool) recheckTxs() {
+	if mem.Size() == 0 {
+		panic("recheckTxs is called, but the mempool is empty")
+	}
+
+	for _, tx := range mem.txs {
+		mem.recheckCursor = tx.txs.Front()
+		mem.recheckEnd = tx.txs.Back()
+
+		// Push txs to proxyAppConn
+		for e := tx.txs.Front(); e != nil; e = e.Next() {
+			memTx := e.Value.(*mempoolTx)
+			mem.recheckWg.Add(1)
+			go func(memTx *mempoolTx) {
+				defer mem.recheckWg.Done()
+				_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+					Tx:   memTx.tx,
+					Type: abci.CheckTxType_Recheck,
+				})
+				if err != nil {
+					mem.logger.Error("recheckTx", err, "err")
+				}
+			}(memTx)
+		}
+	}
+
+	mem.recheckWg.Wait() // Wait for all rechecks to complete
+
+}
