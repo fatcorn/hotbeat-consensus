@@ -13,6 +13,7 @@ import (
 	"github.com/cometbft/cometbft/types"
 	sysLog "log"
 	"math"
+	"sort"
 	"sync"
 	"sync/atomic"
 )
@@ -94,15 +95,6 @@ func NewNamespaceMempool(
 		logger:        log.NewNopLogger(),
 		metrics:       NopMetrics(),
 	}
-
-	//目前固定的，后续可以创建自动添加，但是需要修改->TxsWaitChan动态添加订阅代码
-	//predefinedNamespaces := []types.Namespace{9001, 9002, 9003, 9004}
-	//for _, namespaceId := range predefinedNamespaces {
-	//	nmTxs := &NamespaceTxs{
-	//		txs: clist.New(),
-	//	}
-	//	mp.txs[namespaceId] = nmTxs
-	//}
 
 	mp.height.Store(height)
 
@@ -669,8 +661,11 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	// Assuming nsTable.Entries should be a slice of NamespaceTableEntries
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
+	sort.Slice(nsTxs, func(i, j int) bool {
+		return nsTxs[i].namespaceId < nsTxs[j].namespaceId
+	})
+	offset := 0
 	for _, nsTx := range nsTxs {
-		offset := int64(0)
 		memTxs := nsTx.txs
 		for _, memTx := range memTxs {
 			dataSize := types.ComputeProtoSizeForTxs([]types.Tx{memTx.tx})
@@ -818,22 +813,39 @@ func (mem *NamespaceMempool) recheckTxs() {
 		mem.recheckEnd = tx.txs.Back()
 
 		// Push txs to proxyAppConn
+		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			mem.recheckWg.Add(1)
-			go func(memTx *mempoolTx) {
-				defer mem.recheckWg.Done()
-				_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-					Tx:   memTx.tx,
-					Type: abci.CheckTxType_Recheck,
-				})
-				if err != nil {
-					mem.logger.Error("recheckTx", err, "err")
-				}
-			}(memTx)
+			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+				Tx:   memTx.tx,
+				Type: abci.CheckTxType_Recheck,
+			})
+			if err != nil {
+				mem.logger.Error("recheckTx", err, "err")
+				return
+			}
 		}
+		//
+		//	mem.recheckCursor = tx.txs.Front()
+		//mem.recheckEnd = tx.txs.Back()
+		//
+		//// Push txs to proxyAppConn
+		//for e := tx.txs.Front(); e != nil; e = e.Next() {
+		//	memTx := e.Value.(*mempoolTx)
+		//	mem.recheckWg.Add(1)
+		//	go func(memTx *mempoolTx) {
+		//		defer mem.recheckWg.Done()
+		//		_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+		//			Tx:   memTx.tx,
+		//			Type: abci.CheckTxType_Recheck,
+		//		})
+		//		if err != nil {
+		//			mem.logger.Error("recheckTx", err, "err")
+		//		}
+		//	}(memTx)
+		//}
 	}
 
-	mem.recheckWg.Wait() // Wait for all rechecks to complete
+	//mem.recheckWg.Wait() // Wait for all rechecks to complete
 
 }

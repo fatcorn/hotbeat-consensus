@@ -125,8 +125,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 
 	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas)
 	sysLog.Println("ReapMaxBytesMaxGasNsTable========>", nsTable)
+	fmt.Printf("nstable %v", nsTable)
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr)
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
@@ -157,7 +158,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		return nil, err
 	}
 
-	return state.MakeBlock(height, txl, commit, evidence, proposerAddr), nil
+	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
 func (blockExec *BlockExecutor) ProcessProposal(

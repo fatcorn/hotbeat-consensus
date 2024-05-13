@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	sysLog "log"
 	"sort"
 
 	cmtmath "github.com/cometbft/cometbft/libs/math"
@@ -33,18 +34,26 @@ func (env *Environment) Tx(_ *rpctypes.Context, hash []byte, prove bool) (*ctype
 	}
 
 	var proof types.TxProof
+	var txNamespaceId uint64
 	if prove {
 		block := env.BlockStore.LoadBlock(r.Height)
-		proof = block.Data.Txs.Proof(int(r.Index))
+		namespaceIds, err := block.ListTxsNamespaceIds()
+		if err != nil {
+			sysLog.Fatalf(err.Error())
+		} else {
+			proof = block.Data.Txs.Proof(int(r.Index), &txNamespaceId, namespaceIds)
+		}
+
 	}
 
 	return &ctypes.ResultTx{
-		Hash:     hash,
-		Height:   r.Height,
-		Index:    r.Index,
-		TxResult: r.Result,
-		Tx:       r.Tx,
-		Proof:    proof,
+		Hash:        hash,
+		Height:      r.Height,
+		Index:       r.Index,
+		TxResult:    r.Result,
+		Tx:          r.Tx,
+		Proof:       proof,
+		NamespaceId: txNamespaceId,
 	}, nil
 }
 
@@ -112,18 +121,26 @@ func (env *Environment) TxSearch(
 		r := results[i]
 
 		var proof types.TxProof
+		var txNamespaceId uint64
 		if prove {
 			block := env.BlockStore.LoadBlock(r.Height)
-			proof = block.Data.Txs.Proof(int(r.Index))
+			namespaceIds, err := block.ListTxsNamespaceIds()
+			if err != nil {
+				sysLog.Fatalf(err.Error())
+			} else {
+				proof = block.Data.Txs.Proof(int(r.Index), &txNamespaceId, namespaceIds)
+			}
+
 		}
 
 		apiResults = append(apiResults, &ctypes.ResultTx{
-			Hash:     types.Tx(r.Tx).Hash(),
-			Height:   r.Height,
-			Index:    r.Index,
-			TxResult: r.Result,
-			Tx:       r.Tx,
-			Proof:    proof,
+			Hash:        types.Tx(r.Tx).Hash(),
+			Height:      r.Height,
+			Index:       r.Index,
+			TxResult:    r.Result,
+			Tx:          r.Tx,
+			Proof:       proof,
+			NamespaceId: txNamespaceId,
 		})
 	}
 

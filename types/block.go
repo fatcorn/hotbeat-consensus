@@ -80,7 +80,12 @@ func (b *Block) ValidateBasic() error {
 	}
 
 	// NOTE: b.Data.Txs may be nil, but b.Data.Hash() still works fine.
-	if !bytes.Equal(b.DataHash, b.Data.Hash()) {
+	txsNamespaceIds, err := b.ListTxsNamespaceIds()
+	if err != nil {
+		panic("Unmatched namespace table with data txs")
+	}
+	dataHash := merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
+	if !bytes.Equal(b.DataHash, dataHash) {
 		return fmt.Errorf(
 			"wrong Header.DataHash. Expected %v, got %v",
 			b.Data.Hash(),
@@ -111,7 +116,11 @@ func (b *Block) fillHeader() {
 		b.LastCommitHash = b.LastCommit.Hash()
 	}
 	if b.DataHash == nil {
-		b.DataHash = b.Data.Hash()
+		txsNamespaceIds, err := b.ListTxsNamespaceIds()
+		if err != nil {
+			panic("Unmatched namespace table with data txs")
+		}
+		b.DataHash = merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
 	}
 	if b.EvidenceHash == nil {
 		b.EvidenceHash = b.Evidence.Hash()
@@ -237,6 +246,30 @@ func (b *Block) ToProto() (*cmtproto.Block, error) {
 	return pb, nil
 }
 
+// ListTxsNamespaceIds list every tx in block related namespaceId
+func (b *Block) ListTxsNamespaceIds() ([]uint64, error) {
+	if b == nil {
+		return nil, errors.New("nil Block")
+	}
+	// every tx in block related namespaceId list
+	txNamespaceIdList := make([]uint64, 0)
+	lastOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		// same namespaceId txs's related namespaceId collection
+		namespaceIdTxList := make([]uint64, 0)
+		for i := lastOffset; i < entry.Offset; i++ {
+			namespaceIdTxList = append(namespaceIdTxList, entry.Namespace)
+		}
+		txNamespaceIdList = append(txNamespaceIdList, namespaceIdTxList...)
+		lastOffset = entry.Offset
+	}
+	if len(txNamespaceIdList) != b.Txs.Len() {
+		return nil, errors.New("namespace table recorded txs Unmatched with block txs")
+	}
+
+	return txNamespaceIdList, nil
+}
+
 // FromProto sets a protobuf Block to the given pointer.
 // It returns an error if the block is invalid.
 func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
@@ -347,6 +380,8 @@ type Header struct {
 	// consensus info
 	EvidenceHash    cmtbytes.HexBytes `json:"evidence_hash"`    // evidence included in the block
 	ProposerAddress Address           `json:"proposer_address"` // original proposer of the block
+	// namespace info
+	NsTable []*cmtproto.NamespaceTableEntries `json:"ns_table"`
 }
 
 // Populate the Header with state-derived data.
@@ -430,6 +465,19 @@ func (h Header) ValidateBasic() error {
 	return nil
 }
 
+// NamespaceTableData returns the namespace table data of the header.
+func (h *Header) NamespaceTableData() ([]byte, error) {
+	data := make([]byte, 0)
+	for _, entry := range h.NsTable {
+		entryData, err := proto.Marshal(entry)
+		if err != nil {
+			return nil, errors.New("marshal namespace table entry failed")
+		}
+		data = append(data, entryData...)
+	}
+	return data, nil
+}
+
 // Hash returns the hash of the header.
 // It computes a Merkle tree from the header fields
 // ordered as they appear in the Header.
@@ -452,6 +500,12 @@ func (h *Header) Hash() cmtbytes.HexBytes {
 
 	pbbi := h.LastBlockID.ToProto()
 	bzbi, err := pbbi.Marshal()
+
+	if err != nil {
+		return nil
+	}
+	nsTableData, err := h.NamespaceTableData()
+
 	if err != nil {
 		return nil
 	}
@@ -470,6 +524,7 @@ func (h *Header) Hash() cmtbytes.HexBytes {
 		cdcEncode(h.LastResultsHash),
 		cdcEncode(h.EvidenceHash),
 		cdcEncode(h.ProposerAddress),
+		nsTableData,
 	})
 }
 
@@ -533,6 +588,7 @@ func (h *Header) ToProto() *cmtproto.Header {
 		LastResultsHash:    h.LastResultsHash,
 		LastCommitHash:     h.LastCommitHash,
 		ProposerAddress:    h.ProposerAddress,
+		NsTable:            h.NsTable,
 	}
 }
 
@@ -565,6 +621,7 @@ func HeaderFromProto(ph *cmtproto.Header) (Header, error) {
 	h.LastResultsHash = ph.LastResultsHash
 	h.LastCommitHash = ph.LastCommitHash
 	h.ProposerAddress = ph.ProposerAddress
+	h.NsTable = ph.NsTable
 
 	return *h, h.ValidateBasic()
 }

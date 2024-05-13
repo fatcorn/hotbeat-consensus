@@ -39,3 +39,14 @@ message ProofOp {
 message ProofOps {
   repeated ProofOp ops = 1 [(gogoproto.nullable) = false];
 }
+
+// Proof represents a namespace proof of a namespace.ID in an NMT. In case this
+// proof proves the absence of a namespace.ID in a tree it also contains the
+// leaf hashes of the range where that namespace would be.
+message NmtProof {
+  int64          start     = 1;
+  int64          end     = 2;
+  bytes          leaf_hash = 3;
+  bool           isMaxNamespaceIDIgnored = 4;
+  repeated bytes nodes     = 5;
+}

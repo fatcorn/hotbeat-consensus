@@ -47,6 +47,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.2.0
 	github.com/btcsuite/btcd/btcec/v2 v2.3.2
 	github.com/btcsuite/btcd/btcutil v1.1.3
+	github.com/celestiaorg/nmt v0.20.0
 	github.com/cometbft/cometbft-db v0.7.0
 	github.com/cosmos/gogoproto v1.4.11
 	github.com/go-git/go-git/v5 v5.11.0
@@ -60,6 +61,7 @@ require (
 	golang.org/x/sync v0.5.0
 	gonum.org/v1/gonum v0.12.0
 	google.golang.org/protobuf v1.31.0
+
 )
 
 require (

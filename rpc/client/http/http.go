@@ -195,7 +195,7 @@ func (b *BatchHTTP) Clear() int {
 	return b.rpcBatch.Clear()
 }
 
-// Count returns the number of enqueued requests waiting to be sent.
+// Count returns the number of enqueued requests waiting to be sent.N
 func (b *BatchHTTP) Count() int {
 	return b.rpcBatch.Count()
 }
@@ -251,9 +251,10 @@ func (c *baseRPCClient) ABCIQueryWithOptions(
 func (c *baseRPCClient) BroadcastTxCommit(
 	ctx context.Context,
 	tx types.Tx,
+	namespace types.Namespace,
 ) (*ctypes.ResultBroadcastTxCommit, error) {
 	result := new(ctypes.ResultBroadcastTxCommit)
-	_, err := c.caller.Call(ctx, "broadcast_tx_commit", map[string]interface{}{"tx": tx}, result)
+	_, err := c.caller.Call(ctx, "broadcast_tx_commit", map[string]interface{}{"tx": tx, "namespace": namespace}, result)
 	if err != nil {
 		return nil, err
 	}
@@ -263,24 +264,27 @@ func (c *baseRPCClient) BroadcastTxCommit(
 func (c *baseRPCClient) BroadcastTxAsync(
 	ctx context.Context,
 	tx types.Tx,
+	namespace types.Namespace,
 ) (*ctypes.ResultBroadcastTx, error) {
-	return c.broadcastTX(ctx, "broadcast_tx_async", tx)
+	return c.broadcastTX(ctx, "broadcast_tx_async", tx, namespace)
 }
 
 func (c *baseRPCClient) BroadcastTxSync(
 	ctx context.Context,
 	tx types.Tx,
+	namespace types.Namespace,
 ) (*ctypes.ResultBroadcastTx, error) {
-	return c.broadcastTX(ctx, "broadcast_tx_sync", tx)
+	return c.broadcastTX(ctx, "broadcast_tx_sync", tx, namespace)
 }
 
 func (c *baseRPCClient) broadcastTX(
 	ctx context.Context,
 	route string,
 	tx types.Tx,
+	namespace types.Namespace,
 ) (*ctypes.ResultBroadcastTx, error) {
 	result := new(ctypes.ResultBroadcastTx)
-	_, err := c.caller.Call(ctx, route, map[string]interface{}{"tx": tx}, result)
+	_, err := c.caller.Call(ctx, route, map[string]interface{}{"tx": tx, "namespace": namespace}, result)
 	if err != nil {
 		return nil, err
 	}

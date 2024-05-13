@@ -2,6 +2,7 @@ package coregrpc
 
 import (
 	"context"
+	"github.com/cometbft/cometbft/crypto/merkle"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	core "github.com/cometbft/cometbft/rpc/core"
@@ -20,7 +21,9 @@ func (bapi *broadcastAPI) Ping(context.Context, *RequestPing) (*ResponsePing, er
 func (bapi *broadcastAPI) BroadcastTx(_ context.Context, req *RequestBroadcastTx) (*ResponseBroadcastTx, error) {
 	// NOTE: there's no way to get client's remote address
 	// see https://stackoverflow.com/questions/33684570/session-and-remote-ip-address-in-grpc-go
-	res, err := bapi.env.BroadcastTxCommit(&rpctypes.Context{}, req.Tx)
+
+	// Todo Add valid namespace
+	res, err := bapi.env.BroadcastTxCommit(&rpctypes.Context{}, req.Tx, merkle.DefaultTxNamespaceID)
 	if err != nil {
 		return nil, err
 	}

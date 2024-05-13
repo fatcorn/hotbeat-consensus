@@ -238,10 +238,11 @@ func (state State) MakeBlock(
 	lastCommit *types.Commit,
 	evidence []types.Evidence,
 	proposerAddress []byte,
+	table types.NamespaceTable,
 ) *types.Block {
 
 	// Build base block with block data.
-	block := types.MakeBlock(height, txs, lastCommit, evidence)
+	block := types.MakeBlock(height, txs, lastCommit, evidence, table)
 
 	// Set time.
 	var timestamp time.Time
