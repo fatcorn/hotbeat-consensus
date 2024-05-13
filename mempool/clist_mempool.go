@@ -266,7 +266,10 @@ func (mem *CListMempool) CheckTx(
 		return ErrTxInCache
 	}
 
-	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx})
+	reqRes, err := mem.proxyAppConn.CheckTxAsync(
+		context.TODO(),
+		&abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId)},
+	)
 	if err != nil {
 		mem.logger.Error("RequestCheckTx", "err", err)
 		return ErrCheckTxAsync{Err: err}
@@ -681,8 +684,9 @@ func (mem *CListMempool) recheckTxs() {
 	for e := mem.txs.Front(); e != nil; e = e.Next() {
 		memTx := e.Value.(*mempoolTx)
 		_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-			Tx:   memTx.tx,
-			Type: abci.CheckTxType_Recheck,
+			Tx:          memTx.tx,
+			Type:        abci.CheckTxType_Recheck,
+			NamespaceId: uint64(memTx.namespaceId),
 		})
 		if err != nil {
 			mem.logger.Error("recheckTx", err, "err")

@@ -819,6 +819,7 @@ func (mem *NamespaceMempool) recheckTxs() {
 			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
 				Tx:   memTx.tx,
 				Type: abci.CheckTxType_Recheck,
+				NamespaceId: uint64(memTx.namespaceId),
 			})
 			if err != nil {
 				mem.logger.Error("recheckTx", err, "err")
