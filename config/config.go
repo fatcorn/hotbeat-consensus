@@ -472,13 +472,13 @@ func GetDefualtNamespacePorts() []NamespacePort {
 
 	ports[3] = NamespacePort{
 		NamespaceId: 8900,
-		Port:        36657,
+		Port:        36656,
 		Protocol:    JsonRPC,
 		Module:      WASM,
 	}
 	ports[4] = NamespacePort{
 		NamespaceId: 8901,
-		Port:        36658,
+		Port:        36657,
 		Protocol:    JsonRPC,
 		Module:      WASM,
 	}
