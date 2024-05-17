@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/types"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -82,6 +83,7 @@ type Config struct {
 	Storage         *StorageConfig         `mapstructure:"storage"`
 	TxIndex         *TxIndexConfig         `mapstructure:"tx_index"`
 	Instrumentation *InstrumentationConfig `mapstructure:"instrumentation"`
+	Namespace       *NamespaceConfig       `mapstructure:"namespace"`
 }
 
 // DefaultConfig returns a default configuration for a CometBFT node
@@ -97,6 +99,7 @@ func DefaultConfig() *Config {
 		Storage:         DefaultStorageConfig(),
 		TxIndex:         DefaultTxIndexConfig(),
 		Instrumentation: DefaultInstrumentationConfig(),
+		Namespace:       DefaultNamespaceConfig(),
 	}
 }
 
@@ -420,6 +423,73 @@ type RPCConfig struct {
 	// pprof listen address (https://golang.org/pkg/net/http/pprof)
 	// FIXME: This should be moved under the instrumentation section
 	PprofListenAddress string `mapstructure:"pprof_laddr"`
+}
+
+type (
+	NamespacePortProtocol string
+	NamespacePortModule   string
+
+	NamespaceConfig struct {
+		Ports []NamespacePort `mapstructure:"ports"`
+	}
+
+	NamespacePort struct {
+		NamespaceId types.Namespace       `mapstructure:"namespace"`
+		Port        int                   `mapstructure:"port"`
+		Protocol    NamespacePortProtocol `mapstructure:"protocol"`
+		Module      NamespacePortModule   `mapstructure:"module"`
+	}
+)
+
+const (
+	JsonRPC NamespacePortProtocol = "jsonrpc"
+	EVM     NamespacePortModule   = "evm"
+	WASM    NamespacePortModule   = "wasm"
+	Rollup  NamespacePortModule   = "rollup"
+)
+
+func GetDefualtNamespacePorts() []NamespacePort {
+	ports := make([]NamespacePort, 5)
+
+	ports[0] = NamespacePort{
+		NamespaceId: 8000,
+		Port:        8545,
+		Protocol:    JsonRPC,
+		Module:      EVM,
+	}
+	ports[1] = NamespacePort{
+		NamespaceId: 9000,
+		Port:        9545,
+		Protocol:    JsonRPC,
+		Module:      Rollup,
+	}
+	ports[2] = NamespacePort{
+		NamespaceId: 9001,
+		Port:        9546,
+		Protocol:    JsonRPC,
+		Module:      Rollup,
+	}
+
+	ports[3] = NamespacePort{
+		NamespaceId: 8900,
+		Port:        36657,
+		Protocol:    JsonRPC,
+		Module:      WASM,
+	}
+	ports[4] = NamespacePort{
+		NamespaceId: 8901,
+		Port:        36658,
+		Protocol:    JsonRPC,
+		Module:      WASM,
+	}
+
+	return ports
+}
+
+func DefaultNamespaceConfig() *NamespaceConfig {
+	return &NamespaceConfig{
+		Ports: GetDefualtNamespacePorts(),
+	}
 }
 
 // DefaultRPCConfig returns a default configuration for the RPC server
