@@ -557,7 +557,7 @@ namespace = "{{ .Instrumentation.Namespace }}"
 # Namespace ports set the namespace and port mappings.
 ports = [
 {{ range $index, $port :=.Namespace.Ports }}
-{namespace = "{{ $port.NamespaceId }}", port = "{{ $port.Port }}", module = "{{ $port.Module }}", protocol = "{{ $port.Protocol }}"},
+{namespace = "{{ $port.NamespaceId }}", port = "{{ $port.Port }}", module = "{{ $port.Module }}", protocol = "{{ $port.Protocol }}", chainId = "{{ $port.chainId }}"},
 {{ end }}
 ]
 `
