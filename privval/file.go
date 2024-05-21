@@ -473,11 +473,11 @@ func checkProposalsOnlyDifferByTimestamp(lastSignBytes, newSignBytes []byte) (ti
 		panic(fmt.Sprintf("signBytes cannot be unmarshalled into proposal: %v", err))
 	}
 
-	lastTime := lastProposal.Timestamp
 	// set the times to the same value and check equality
 	now := cmttime.Now()
 	lastProposal.Timestamp = now
 	newProposal.Timestamp = now
+	lastTime := lastProposal.Timestamp
 
 	return lastTime, true
 }

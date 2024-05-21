@@ -3,6 +3,7 @@ package consensus
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	hotstuffConsensus "github.com/cometbft/cometbft/hotstuff/consensus"
@@ -119,9 +120,11 @@ type State struct {
 
 	// state changes may be triggered by: msgs from peers,
 	// msgs from ourself, or by timeouts
-	peerMsgQueue     chan msgInfo
-	internalMsgQueue chan msgInfo
-	timeoutTicker    TimeoutTicker
+	peerMsgQueue        chan msgInfo
+	peerVoteMsgQueue    chan msgInfo
+	peerProposeMsgQueue chan msgInfo
+	internalMsgQueue    chan msgInfo
+	timeoutTicker       TimeoutTicker
 
 	// information about about added votes and block parts are written on this channel
 	// so statistics can be computed by reactor
@@ -178,20 +181,22 @@ func NewState(
 ) *State {
 
 	cs := &State{
-		config:           config,
-		blockExec:        blockExec,
-		blockStore:       blockStore,
-		txNotifier:       txNotifier,
-		peerMsgQueue:     make(chan msgInfo, msgQueueSize),
-		internalMsgQueue: make(chan msgInfo, msgQueueSize),
-		timeoutTicker:    NewTimeoutTicker(),
-		statsMsgQueue:    make(chan msgInfo, msgQueueSize),
-		done:             make(chan struct{}),
-		doWALCatchup:     true,
-		wal:              nilWAL{},
-		evpool:           evpool,
-		evsw:             cmtevents.NewEventSwitch(),
-		metrics:          NopMetrics(),
+		config:              config,
+		blockExec:           blockExec,
+		blockStore:          blockStore,
+		txNotifier:          txNotifier,
+		peerMsgQueue:        make(chan msgInfo, msgQueueSize),
+		peerProposeMsgQueue: make(chan msgInfo, msgQueueSize),
+		peerVoteMsgQueue:    make(chan msgInfo, msgQueueSize),
+		internalMsgQueue:    make(chan msgInfo, msgQueueSize),
+		timeoutTicker:       NewTimeoutTicker(),
+		statsMsgQueue:       make(chan msgInfo, msgQueueSize),
+		done:                make(chan struct{}),
+		doWALCatchup:        true,
+		wal:                 nilWAL{},
+		evpool:              evpool,
+		evsw:                cmtevents.NewEventSwitch(),
+		metrics:             NopMetrics(),
 	}
 	for _, option := range options {
 		option(cs)
@@ -452,6 +457,8 @@ func (cs *State) OnStart() error {
 
 	// now start the receiveRoutine
 	go cs.receiveRoutine(0)
+	go cs.receiveProposeRoutine(0)
+	go cs.receiveVoteRoutine(0)
 
 	// schedule the first round!
 	// use GetRoundState so we don't race the receiveRoutine for access
@@ -470,6 +477,8 @@ func (cs *State) startRoutines(maxSteps int) {
 	}
 
 	go cs.receiveRoutine(maxSteps)
+	go cs.receiveProposeRoutine(maxSteps)
+	go cs.receiveVoteRoutine(maxSteps)
 }
 
 // loadWalFile loads WAL data from file. It overwrites cs.wal.
@@ -922,6 +931,126 @@ func (cs *State) receiveRoutine(maxSteps int) {
 	}
 }
 
+//-----------------------------------------
+// the main go routines
+
+// receiveProposeRoutine handles messages which may cause state transitions.
+func (cs *State) receiveProposeRoutine(maxSteps int) {
+	onExit := func(cs *State) {
+		// NOTE: the internalMsgQueue may have signed messages from our
+		// priv_val that haven't hit the WAL, but its ok because
+		// priv_val tracks LastSig
+
+		// close wal now that we're done writing to it
+		if err := cs.wal.Stop(); err != nil {
+			cs.Logger.Error("failed trying to stop WAL", "error", err)
+		}
+
+		cs.wal.Wait()
+		close(cs.done)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			cs.Logger.Error("CONSENSUS FAILURE!!!", "err", r, "stack", string(debug.Stack()))
+			// stop gracefully
+			//
+			// NOTE: We most probably shouldn't be running any further when there is
+			// some unexpected panic. Some unknown error happened, and so we don't
+			// know if that will result in the validator signing an invalid thing. It
+			// might be worthwhile to explore a mechanism for manual resuming via
+			// some console or secure RPC system, but for now, halting the chain upon
+			// unexpected consensus bugs sounds like the better option.
+			onExit(cs)
+		}
+	}()
+
+	for {
+		if maxSteps > 0 {
+			if cs.nSteps >= maxSteps {
+				cs.Logger.Debug("reached max steps; exiting receive routine")
+				cs.nSteps = 0
+				return
+			}
+		}
+
+		var mi msgInfo
+
+		select {
+		case mi = <-cs.peerProposeMsgQueue:
+			if err := cs.wal.Write(mi); err != nil {
+				cs.Logger.Error("failed writing to WAL", "err", err)
+			}
+			// handles proposals, block parts
+			cs.handleMsg(mi)
+
+		case <-cs.Quit():
+			onExit(cs)
+			return
+		}
+	}
+}
+
+//-----------------------------------------
+// the main go routines
+
+// receiveVoteRoutine handles messages which may cause state transitions.
+func (cs *State) receiveVoteRoutine(maxSteps int) {
+	onExit := func(cs *State) {
+		// NOTE: the internalMsgQueue may have signed messages from our
+		// priv_val that haven't hit the WAL, but its ok because
+		// priv_val tracks LastSig
+
+		// close wal now that we're done writing to it
+		if err := cs.wal.Stop(); err != nil {
+			cs.Logger.Error("failed trying to stop WAL", "error", err)
+		}
+
+		cs.wal.Wait()
+		close(cs.done)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			cs.Logger.Error("CONSENSUS FAILURE!!!", "err", r, "stack", string(debug.Stack()))
+			// stop gracefully
+			//
+			// NOTE: We most probably shouldn't be running any further when there is
+			// some unexpected panic. Some unknown error happened, and so we don't
+			// know if that will result in the validator signing an invalid thing. It
+			// might be worthwhile to explore a mechanism for manual resuming via
+			// some console or secure RPC system, but for now, halting the chain upon
+			// unexpected consensus bugs sounds like the better option.
+			onExit(cs)
+		}
+	}()
+
+	for {
+		if maxSteps > 0 {
+			if cs.nSteps >= maxSteps {
+				cs.Logger.Debug("reached max steps; exiting receive routine")
+				cs.nSteps = 0
+				return
+			}
+		}
+
+		var mi msgInfo
+
+		select {
+		case mi = <-cs.peerVoteMsgQueue:
+			if err := cs.wal.Write(mi); err != nil {
+				cs.Logger.Error("failed writing to WAL", "err", err)
+			}
+			// handles proposals, block parts
+			cs.handleMsg(mi)
+
+		case <-cs.Quit():
+			onExit(cs)
+			return
+		}
+	}
+}
+
 // state transitions on complete-proposal, 2/3-any, 2/3-one
 func (cs *State) handleMsg(mi msgInfo) {
 	cs.mtx.Lock()
@@ -1055,18 +1184,13 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 				return
 			}
 
-			if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
-				cs.Logger.Error("failed publishing vote timeout wait", "err", err)
-			}
-			nValSet := cs.state.NextValidators
-			nValSet.IncrementProposerPriority(1)
-
-			cs.state.Validators = cs.state.NextValidators.Copy()
-			cs.state.NextValidators = nValSet
-			cs.Validators = cs.state.NextValidators.Copy()
-			cs.evsw.FireEvent(types.EventVote, timeoutVote)
 			cs.sendInternalMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
-
+			if timeoutVote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
+				if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
+					cs.Logger.Error("failed publishing vote timeout wait", "err", err)
+				}
+				cs.evsw.FireEvent(types.EventVote, timeoutVote)
+			}
 		}
 
 	default:
@@ -1296,6 +1420,11 @@ func (cs *State) defaultDecideProposal(height int64, round int32) {
 	// Make proposal
 	propBlockID := types.BlockID{Hash: block.Hash(), PartSetHeader: blockParts.Header()}
 	proposal := types.NewProposal(height, round, cs.ValidRound, propBlockID)
+	vote := cs.VoteMap[cs.Height-1]
+
+	if vote.Votes(round).Type() == byte(cmtproto.ProposalTimeoutType) {
+		proposal.Type = cmtproto.ProposalTimeoutType
+	}
 	p := proposal.ToProto()
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
@@ -1485,7 +1614,12 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 	if !voteHeight.Timeouts(round).HasTwoThirdsAny() {
 		return
 	}
-	if cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
+	if cs.Height == height && cs.state.Validators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
+		//blockHeight := height
+		logger.Info("enter prevote other node timeout", "next validator", cs.state.NextValidators.Proposer.Address.String())
+		cs.decideProposal(height+1, round)
+	}
+	if cs.Height == height+1 && cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
 		//blockHeight := height
 		logger.Info("enter prevote other node timeout", "next validator", cs.state.NextValidators.Proposer.Address.String())
 		cs.decideProposal(height+1, round)
@@ -1939,12 +2073,30 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 
 	p := proposal.ToProto()
 	// Verify signature
-	pubKey := cs.Validators.GetProposer().PubKey
-	if !pubKey.VerifySignature(
-		types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
-	) {
-		cs.Logger.Error("received proposal,check sige error", "proposal", proposal, "proposer", pubKey.Address())
-		return ErrInvalidProposalSignature
+	if proposal.Type == cmtproto.ProposalTimeoutType {
+		pubKey := cs.state.NextValidators.GetProposer().PubKey
+		if !pubKey.VerifySignature(
+			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
+		) {
+			cs.Logger.Error("received proposal,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
+			return ErrInvalidProposalSignature
+		}
+		cs.state.Validators = cs.state.NextValidators.Copy()
+		cs.Validators = cs.state.NextValidators.Copy()
+
+		nValSet := cs.state.NextValidators
+		nValSet.IncrementProposerPriority(1)
+		cs.state.NextValidators = nValSet
+		cs.Logger.Info("update next validator ", "proposer", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next proposer", cs.state.NextValidators.Proposer.Address.String())
+
+	} else {
+		pubKey := cs.Validators.GetProposer().PubKey
+		if !pubKey.VerifySignature(
+			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
+		) {
+			cs.Logger.Error("received proposal,check sige error", "proposal", proposal, "proposer", pubKey.Address())
+			return ErrInvalidProposalSignature
+		}
 	}
 
 	// Validate the proposed block size, derived from its PartSetHeader
@@ -1965,7 +2117,7 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 		cs.ProposalBlockParts = types.NewPartSetFromHeader(proposal.BlockID.PartSetHeader)
 	}
 
-	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", pubKey.Address())
+	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
 	return nil
 }
 
@@ -2137,10 +2289,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 				// We add timeoutCommit to allow transactions
 				// to be gathered for the first block.
 				// And alternative solution that relies on clocks:
-				// cs.StartTime = state.LastBlockTime.Add(timeoutCommit)
-				cs.StartTime = cs.config.Commit(cmttime.Now())
+				//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
+
+				cs.StartTime = cs.config.Commit(cs.Proposal.Timestamp)
 			} else {
-				cs.StartTime = cs.config.Commit(cs.CommitTime)
+				cs.StartTime = cs.config.Commit(cs.config.Commit(cs.CommitTime))
 			}
 			sleepDuration := cs.StartTime.Sub(cmttime.Now())
 			cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
@@ -2215,6 +2368,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"vote_height", vote.Height,
 		"vote_type", vote.Type,
 		"val_index", vote.ValidatorIndex,
+		"val_address", vote.ValidatorAddress.String(),
 		"cs_height", cs.Height-1,
 		"extLen", len(vote.Extension),
 		"extSigLen", len(vote.ExtensionSignature),
@@ -2288,7 +2442,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 	publicKeyList := [][]byte{}
 	publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
 	if !bls.VerifyOne(si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
-		cs.Logger.Error("Add vote verify sign error", "vote", vote.ToProto(), "sign", vote.Signature)
+		cs.Logger.Error("Add vote verify sign error", "vote", vote.ToProto().String(), "sign", hex.EncodeToString(vote.Signature))
 		return false, types.ErrVoteInvalidSignature
 	}
 	added, err = votes.AddVote(vote, peerID, extEnabled)
@@ -2310,11 +2464,15 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		_, val := vals.GetByIndex(vote.ValidatorIndex)
 		cs.metrics.MarkVoteReceived(vote.Type, val.VotingPower, vals.TotalVotingPower())
 	}
-
-	if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
-		return added, err
+	if vote.LeaderAddress == nil {
+		vote.LeaderAddress = cs.Validators.GetProposer().Address
 	}
-	cs.evsw.FireEvent(types.EventVote, vote)
+	if vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
+		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
+			return added, err
+		}
+		cs.evsw.FireEvent(types.EventVote, vote)
+	}
 
 	switch vote.Type {
 	case cmtproto.ProposalTimeoutType:
@@ -2440,7 +2598,15 @@ func (cs *State) signAddVote(
 			hasExt, extEnabled, vote.Height, vote.Type))
 	}
 	cs.sendInternalMessage(msgInfo{&VoteMessage{vote}, ""})
-	cs.Logger.Debug("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote)
+	if vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
+		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
+			cs.Logger.Error("signed and pushed vote error", "height", cs.Height, "round", cs.Round, "vote", vote, "publish error", err.Error())
+			return
+		}
+		cs.evsw.FireEvent(types.EventVote, vote)
+	}
+
+	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote)
 }
 
 // updatePrivValidatorPubKey get's the private validator public key and

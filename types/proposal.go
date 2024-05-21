@@ -47,7 +47,7 @@ func NewProposal(height int64, round int32, polRound int32, blockID BlockID) *Pr
 
 // ValidateBasic performs basic validation.
 func (p *Proposal) ValidateBasic() error {
-	if p.Type != cmtproto.ProposalType {
+	if p.Type != cmtproto.ProposalType && p.Type != cmtproto.ProposalTimeoutType {
 		return errors.New("invalid Type")
 	}
 	if p.Height < 0 {

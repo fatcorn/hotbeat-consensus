@@ -701,7 +701,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
 
 	if len(qcSigs) == 1 {
 		sigs[0].Signature = qcSigs[0].ToBytes()
-	} else {
+	} else if len(qcSigs) > 1 {
 		bls := bls12.New()
 		qcAggSig, err := bls.Combine(qcSigs...)
 		if err != nil {
