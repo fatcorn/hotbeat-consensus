@@ -2227,10 +2227,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 	}
 
 	if cs.Step <= cstypes.RoundStepPropose && cs.isProposalComplete() {
-		// Move onto the next step
-		cs.enterPrevote(blockHeight, cs.Round)
-
-		cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
 		defer func() {
 			// Done enterPrevoteWait:
@@ -2283,6 +2279,19 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 			if err != nil {
 				panic(fmt.Sprintf("failed to apply block; error %v", err))
 			}
+			cs.ProposalBlock.AppHash = stateCopy.AppHash
+			cs.ProposalBlock.LastResultsHash = stateCopy.LastResultsHash
+			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
+				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit)
+			} else {
+				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit.ToCommit())
+			}
+
+			// Move onto the next step
+			cs.enterPrevote(blockHeight, cs.Round)
+
+			cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
+
 			cs.updateToState(stateCopy)
 			if cs.CommitTime.IsZero() {
 				// "Now" makes it easier to sync up dev nodes.

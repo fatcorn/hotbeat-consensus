@@ -257,7 +257,7 @@ func (state State) MakeBlock(
 		state.Version.Consensus, state.ChainID,
 		timestamp, state.LastBlockID,
 		state.Validators.Hash(), state.NextValidators.Hash(),
-		state.ConsensusParams.Hash(), state.AppHash, state.LastResultsHash,
+		state.ConsensusParams.Hash(), []byte{}, []byte{},
 		proposerAddress,
 	)
 

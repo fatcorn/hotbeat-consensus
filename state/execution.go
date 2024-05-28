@@ -271,6 +271,10 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		blockExec.metrics.ConsensusParamUpdates.Add(1)
 	}
 
+	block.AppHash = abciResponse.AppHash
+	block.LastResultsHash = TxResultsHash(abciResponse.TxResults)
+	blockID.Hash = block.Hash()
+
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 	if err != nil {
@@ -290,22 +294,18 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	fail.Fail() // XXX
 
-	if block.Height > state.InitialHeight+2 {
+	if block.Height > state.InitialHeight+1 {
 		parentBlock1 := blockExec.blockStore.LoadBlockByHash(block.LastCommit.BlockID.Hash)
 		if parentBlock1 == nil {
-			return state, fmt.Errorf("commit failed,get parent block1 is null %v", block.LastCommit.Hash())
+			return state, fmt.Errorf("commit failed,get parent block1 is null %v", block.LastCommit.BlockID.Hash)
 		}
 		parentBlock2 := blockExec.blockStore.LoadBlockByHash(parentBlock1.LastCommit.BlockID.Hash)
 		if parentBlock2 == nil {
-			return state, fmt.Errorf("commit failed,get parent block2 is null %v", parentBlock1.LastCommit.Hash())
+			return state, fmt.Errorf("commit failed,get parent block2 is null %v", parentBlock1.LastCommit.BlockID.Hash)
 		}
 
-		parentBlock3 := blockExec.blockStore.LoadBlockByHash(parentBlock2.LastCommit.BlockID.Hash)
-		if parentBlock3 == nil {
-			return state, fmt.Errorf("commit failed,get parent block3 is null %v", parentBlock3.LastCommit.Hash())
-		}
 		// Lock mempool, commit app state, update mempoool.
-		retainHeight, err := blockExec.Commit(state, parentBlock3, abciResponse)
+		retainHeight, err := blockExec.Commit(state, parentBlock2, abciResponse)
 		if err != nil {
 			return state, fmt.Errorf("commit failed for application: %v", err)
 		}

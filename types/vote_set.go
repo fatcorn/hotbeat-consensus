@@ -709,6 +709,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
 				voteSet.GetHeight(), err))
 		}
 		sigs[0].Signature = qcAggSig.ToBytes()
+		sigs[0].BlockIDFlag = BlockIDFlagCommit
 	}
 
 	ec := &ExtendedCommit{
