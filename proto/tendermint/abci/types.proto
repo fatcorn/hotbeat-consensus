@@ -91,6 +91,7 @@ message RequestQuery {
   string path   = 2;
   int64  height = 3;
   bool   prove  = 4;
+  uint64 namespaceId = 5;
 }
 
 enum CheckTxType {
