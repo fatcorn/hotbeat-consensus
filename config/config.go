@@ -438,6 +438,7 @@ type (
 		Port        int                   `mapstructure:"port"`
 		Protocol    NamespacePortProtocol `mapstructure:"protocol"`
 		Module      NamespacePortModule   `mapstructure:"module"`
+		ChainId     string                `mapstructure:"chainId"`
 	}
 )
 
@@ -456,6 +457,7 @@ func GetDefualtNamespacePorts() []NamespacePort {
 		Port:        8545,
 		Protocol:    JsonRPC,
 		Module:      EVM,
+		ChainId:     "8000",
 	}
 	ports[1] = NamespacePort{
 		NamespaceId: 9000,
@@ -472,13 +474,13 @@ func GetDefualtNamespacePorts() []NamespacePort {
 
 	ports[3] = NamespacePort{
 		NamespaceId: 8900,
-		Port:        36657,
+		Port:        36656,
 		Protocol:    JsonRPC,
 		Module:      WASM,
 	}
 	ports[4] = NamespacePort{
 		NamespaceId: 8901,
-		Port:        36658,
+		Port:        36657,
 		Protocol:    JsonRPC,
 		Module:      WASM,
 	}
