@@ -648,6 +648,21 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (
 	wg.Wait()
 	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
 }
+
+func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
+
+	txs := make([]types.Tx, 0, len(txKeys))
+	for _, txKey := range txKeys {
+		if elem, ok := mem.getCElement(txKey); ok {
+			tx := elem.Value.(*mempoolTx)
+			txs = append(txs, tx.tx)
+		}
+
+	}
+	return txs
+}
 func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
 	var (
 		totalGas    int64

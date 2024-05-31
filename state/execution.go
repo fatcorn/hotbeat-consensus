@@ -161,6 +161,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
+	return blockExec.mempool.GetTxsForKeys(txKeys)
+}
 func (blockExec *BlockExecutor) ProcessProposal(
 	block *types.Block,
 	state State,

@@ -47,6 +47,8 @@ type Mempool interface {
 
 	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable)
 
+	GetTxsForKeys(txKeys []types.TxKey) types.Txs
+
 	// ReapMaxTxs reaps up to max transactions from the mempool. If max is
 	// negative, there is no cap on the size of all returned transactions
 	// (~ all available transactions).

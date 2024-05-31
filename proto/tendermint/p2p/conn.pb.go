@@ -308,6 +308,13 @@ func (m *AuthSigMessage) GetSig() []byte {
 	return nil
 }
 
+func (m *AuthSigMessage) GetValidatorAddress() []byte {
+	if m != nil {
+		return m.ValidatorAddress
+	}
+	return nil
+}
+
 func init() {
 	proto.RegisterType((*PacketPing)(nil), "tendermint.p2p.PacketPing")
 	proto.RegisterType((*PacketPong)(nil), "tendermint.p2p.PacketPong")

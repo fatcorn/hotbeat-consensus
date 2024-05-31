@@ -7,9 +7,20 @@ import "gogoproto/gogo.proto";
 import "tendermint/types/types.proto";
 import "tendermint/types/evidence.proto";
 
+message TxKey {
+  bytes tx_key = 1;
+}
+
 message Block {
   Header                        header      = 1 [(gogoproto.nullable) = false];
   Data                          data        = 2 [(gogoproto.nullable) = false];
+  tendermint.types.EvidenceList evidence    = 3 [(gogoproto.nullable) = false];
+  Commit                        last_commit = 4;
+}
+
+message BlockTxKeys {
+  Header                        header      = 1 [(gogoproto.nullable) = false];
+  repeated TxKey tx_keys = 2 ;
   tendermint.types.EvidenceList evidence    = 3 [(gogoproto.nullable) = false];
   Commit                        last_commit = 4;
 }

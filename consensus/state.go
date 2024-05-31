@@ -1403,8 +1403,13 @@ func (cs *State) defaultDecideProposal(height int64, round int32) {
 			cs.scheduleTimeout(cs.config.TimeoutProposeDelta, height, round, cstypes.RoundStepNewHeight)
 			return
 		}
+		blockTxKeys, err := block.ToTxKeys()
+		if err != nil {
+			cs.Logger.Error("unable to create block tx keys", "error", err)
+			return
+		}
 		cs.metrics.ProposalCreateCount.Add(1)
-		blockParts, err = block.MakePartSet(types.BlockPartSizeBytes)
+		blockParts, err = blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
 		if err != nil {
 			cs.Logger.Error("unable to create proposal block part set", "error", err)
 			return
@@ -2140,7 +2145,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		cs.metrics.BlockGossipPartsReceived.With("matches_current", "false").Add(1)
 		// NOTE: this can happen when we've gone to a higher round and
 		// then receive parts from the previous round - not necessarily a bad peer.
-		cs.Logger.Debug(
+		cs.Logger.Error(
 			"received a block part when we are not expecting any",
 			"height", height,
 			"round", round,
@@ -2180,25 +2185,41 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			return added, err
 		}
 
-		pbb := new(cmtproto.Block)
+		pbb := new(cmtproto.BlockTxKeys)
 		err = proto.Unmarshal(bz, pbb)
 		if err != nil {
 			return added, err
 		}
 
-		block, err := types.BlockFromProto(pbb)
+		blockTxKeys, err := types.BlockTxKeysFromProto(pbb)
 		if err != nil {
 			return added, err
 		}
+		txs := types.Txs{}
+		for {
+			txs = cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys)
+			if txs.Len() == len(blockTxKeys.TxKeys) {
+				data := types.Data{
+					Txs: txs,
+				}
+				cs.ProposalBlock = blockTxKeys.ToBlock(data)
+				blockParts, err := cs.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
+				if err != nil {
+					cs.Logger.Error("unable to create proposal block tx part set", "error", err)
+					return false, err
+				}
+				cs.ProposalBlockTxsParts = blockParts
+				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
+				cs.Logger.Info("received complete proposal block", "height", cs.ProposalBlock.Height, "hash", cs.ProposalBlock.Hash())
 
-		cs.ProposalBlock = block
-
-		// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
-		cs.Logger.Info("received complete proposal block", "height", cs.ProposalBlock.Height, "hash", cs.ProposalBlock.Hash())
-
-		if err := cs.eventBus.PublishEventCompleteProposal(cs.CompleteProposalEvent()); err != nil {
-			cs.Logger.Error("failed publishing event complete proposal", "err", err)
+				if err := cs.eventBus.PublishEventCompleteProposal(cs.CompleteProposalEvent()); err != nil {
+					cs.Logger.Error("failed publishing event complete proposal", "err", err)
+				}
+				return added, nil
+			}
+			time.Sleep(cs.config.TransactionNotExistSleepTime)
 		}
+
 	}
 	return added, nil
 }
@@ -2241,9 +2262,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 			seenExtendedCommit := cs.Votes.Prevotes(cs.Round).MakeExtendedCommit(cs.state.ConsensusParams.ABCI)
 			seenExtendedCommit.BlockID = cs.state.LastBlockID
 			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
-				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit)
+				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockTxsParts, seenExtendedCommit)
 			} else {
-				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit.ToCommit())
+				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 			}
 
 			// Wait for some more prevotes; enterPrecommit
@@ -2282,9 +2303,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64) {
 			cs.ProposalBlock.AppHash = stateCopy.AppHash
 			cs.ProposalBlock.LastResultsHash = stateCopy.LastResultsHash
 			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
-				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit)
+				cs.blockStore.SaveBlockWithExtendedCommit(cs.ProposalBlock, cs.ProposalBlockTxsParts, seenExtendedCommit)
 			} else {
-				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockParts, seenExtendedCommit.ToCommit())
+				cs.blockStore.SaveBlock(cs.ProposalBlock, cs.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 			}
 
 			// Move onto the next step

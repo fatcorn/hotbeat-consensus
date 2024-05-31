@@ -2,6 +2,7 @@ package types
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
@@ -47,6 +48,73 @@ type Block struct {
 	Data       `json:"data"`
 	Evidence   EvidenceData `json:"evidence"`
 	LastCommit *Commit      `json:"last_commit"`
+}
+
+// BlockTxKeys defines the atomic unit of a CometBFT blockchain.Only including transaction hash.
+type BlockTxKeys struct {
+	mtx cmtsync.Mutex
+
+	Header     `json:"header"`
+	TxKeys     []TxKey      `json:"tx_keys"`
+	Evidence   EvidenceData `json:"evidence"`
+	LastCommit *Commit      `json:"last_commit"`
+}
+
+// MakePartSet returns a PartSet containing parts of a serialized block tx keys.
+// This is the form in which the block not tx is gossipped to peers.
+// CONTRACT: partSize is greater than zero.
+func (b *BlockTxKeys) MakePartSet(partSize uint32) (*PartSet, error) {
+	if b == nil {
+		return nil, errors.New("nil block")
+	}
+	b.mtx.Lock()
+	defer b.mtx.Unlock()
+
+	pbb, err := b.ToProto()
+	if err != nil {
+		return nil, err
+	}
+	bz, err := proto.Marshal(pbb)
+	if err != nil {
+		return nil, err
+	}
+	return NewPartSetFromData(bz, partSize), nil
+}
+
+// ToBlock converts BlockTxKeys to Block
+func (b *BlockTxKeys) ToBlock(data Data) *Block {
+	block := Block{
+		Header:     b.Header,
+		Data:       data,
+		Evidence:   b.Evidence,
+		LastCommit: b.LastCommit,
+	}
+	return &block
+}
+
+// ToProto converts BlockTxKeys to protobuf
+func (b *BlockTxKeys) ToProto() (*cmtproto.BlockTxKeys, error) {
+	if b == nil {
+		return nil, errors.New("nil Block")
+	}
+
+	pb := new(cmtproto.BlockTxKeys)
+
+	pb.Header = *b.Header.ToProto()
+	pb.LastCommit = b.LastCommit.ToProto()
+	txKeys := make([]*cmtproto.TxKey, 0, len(b.TxKeys))
+	for _, txKey := range b.TxKeys {
+		txKeys = append(txKeys, txKey.ToProto())
+	}
+	pb.TxKeys = txKeys
+
+	protoEvidence, err := b.Evidence.ToProto()
+	if err != nil {
+		return nil, err
+	}
+	pb.Evidence = *protoEvidence
+
+	return pb, nil
 }
 
 // ValidateBasic performs basic validation that doesn't involve state data.
@@ -141,6 +209,29 @@ func (b *Block) Hash() cmtbytes.HexBytes {
 	}
 	b.fillHeader()
 	return b.Header.Hash()
+}
+func (b *Block) GetTxKeys() []TxKey {
+	txKeys := make([]TxKey, len(b.Data.Txs))
+	for i := range b.Data.Txs {
+		txKeys[i] = b.Data.Txs[i].Key()
+	}
+	return txKeys
+}
+
+// ToTxKeys Block to BlockTxKeys
+func (b *Block) ToTxKeys() (*BlockTxKeys, error) {
+	if b == nil {
+		return nil, errors.New("nil block")
+	}
+	b.mtx.Lock()
+	defer b.mtx.Unlock()
+	blockTxKeys := BlockTxKeys{
+		Header:     b.Header,
+		TxKeys:     b.GetTxKeys(),
+		Evidence:   b.Evidence,
+		LastCommit: b.LastCommit,
+	}
+	return &blockTxKeys, nil
 }
 
 // MakePartSet returns a PartSet containing parts of a serialized block.
@@ -301,6 +392,63 @@ func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
 	}
 
 	return b, b.ValidateBasic()
+}
+
+// FromProto sets a protobuf BlockTxKeys to the given pointer.
+// It returns an error if the block is invalid.
+func BlockTxKeysFromProto(bp *cmtproto.BlockTxKeys) (*BlockTxKeys, error) {
+	if bp == nil {
+		return nil, errors.New("nil block")
+	}
+
+	b := new(BlockTxKeys)
+	h, err := HeaderFromProto(&bp.Header)
+	if err != nil {
+		return nil, err
+	}
+	b.Header = h
+	txKeys, err := TxKeysListFromProto(bp.TxKeys)
+	if err != nil {
+		return nil, err
+	}
+	b.TxKeys = txKeys
+	if err := b.Evidence.FromProto(&bp.Evidence); err != nil {
+		return nil, err
+	}
+
+	if bp.LastCommit != nil {
+		lc, err := CommitFromProto(bp.LastCommit)
+		if err != nil {
+			return nil, err
+		}
+		b.LastCommit = lc
+	}
+
+	return b, nil
+}
+func TxKeysListFromProto(dps []*cmtproto.TxKey) ([]TxKey, error) {
+	var txKeys []TxKey
+	for _, txKey := range dps {
+		txKey, err := TxKeyFromProto(txKey)
+		if err != nil {
+			return nil, err
+		}
+		txKeys = append(txKeys, txKey)
+	}
+	return txKeys, nil
+}
+
+// TxKeyFromProto takes a protobuf representation of TxKey &
+// returns the native type.
+func TxKeyFromProto(dp *cmtproto.TxKey) (TxKey, error) {
+	if dp == nil {
+		return TxKey{}, errors.New("nil data")
+	}
+	var txBzs [sha256.Size]byte
+	for i := range dp.TxKey {
+		txBzs[i] = dp.TxKey[i]
+	}
+	return txBzs, nil
 }
 
 //-----------------------------------------------------------------------------

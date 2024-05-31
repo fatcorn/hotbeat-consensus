@@ -995,25 +995,28 @@ type ConsensusConfig struct {
 	DoubleSignCheckHeight int64 `mapstructure:"double_sign_check_height"`
 	ShouldUseAggQC        bool  `mapstructure:"should_use_agg_qc"`
 	ShouldVerifyVotesSync bool  `mapstructure:"should_verify_votes_sync"`
+
+	TransactionNotExistSleepTime time.Duration `mapstructure:"transaction_not_exist_sleep_time"`
 }
 
 // DefaultConsensusConfig returns a default configuration for the consensus service
 func DefaultConsensusConfig() *ConsensusConfig {
 	return &ConsensusConfig{
-		WalPath:                     filepath.Join(DefaultDataDir, "cs.wal", "wal"),
-		TimeoutPropose:              3000 * time.Millisecond,
-		TimeoutProposeDelta:         500 * time.Millisecond,
-		TimeoutPrevote:              1000 * time.Millisecond,
-		TimeoutPrevoteDelta:         500 * time.Millisecond,
-		TimeoutPrecommit:            1000 * time.Millisecond,
-		TimeoutPrecommitDelta:       500 * time.Millisecond,
-		TimeoutCommit:               1000 * time.Millisecond,
-		SkipTimeoutCommit:           false,
-		CreateEmptyBlocks:           true,
-		CreateEmptyBlocksInterval:   0 * time.Second,
-		PeerGossipSleepDuration:     100 * time.Millisecond,
-		PeerQueryMaj23SleepDuration: 2000 * time.Millisecond,
-		DoubleSignCheckHeight:       int64(0),
+		WalPath:                      filepath.Join(DefaultDataDir, "cs.wal", "wal"),
+		TimeoutPropose:               3000 * time.Millisecond,
+		TimeoutProposeDelta:          500 * time.Millisecond,
+		TimeoutPrevote:               1000 * time.Millisecond,
+		TimeoutPrevoteDelta:          500 * time.Millisecond,
+		TimeoutPrecommit:             1000 * time.Millisecond,
+		TimeoutPrecommitDelta:        500 * time.Millisecond,
+		TimeoutCommit:                1000 * time.Millisecond,
+		SkipTimeoutCommit:            false,
+		CreateEmptyBlocks:            true,
+		CreateEmptyBlocksInterval:    0 * time.Second,
+		PeerGossipSleepDuration:      100 * time.Millisecond,
+		PeerQueryMaj23SleepDuration:  2000 * time.Millisecond,
+		DoubleSignCheckHeight:        int64(0),
+		TransactionNotExistSleepTime: 50 * time.Millisecond,
 	}
 }
 

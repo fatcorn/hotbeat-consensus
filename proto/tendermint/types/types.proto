@@ -21,6 +21,7 @@ enum SignedMsgType {
 
   // Proposals
   SIGNED_MSG_TYPE_PROPOSAL = 32 [(gogoproto.enumvalue_customname) = "ProposalType"];
+  SIGNED_MSG_TYPE_PROPOSAL_TIMEOUT = 33 [(gogoproto.enumvalue_customname) = "ProposalTimeoutType"];
 }
 
 // PartsetHeader

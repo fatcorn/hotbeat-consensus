@@ -494,6 +494,8 @@ create_empty_blocks_interval = "{{ .Consensus.CreateEmptyBlocksInterval }}"
 peer_gossip_sleep_duration = "{{ .Consensus.PeerGossipSleepDuration }}"
 peer_query_maj23_sleep_duration = "{{ .Consensus.PeerQueryMaj23SleepDuration }}"
 
+# Gossip transaction key only
+transaction_not_exist_sleep_time = "{{ .Consensus.TransactionNotExistSleepTime }}"
 #######################################################
 ###         Storage Configuration Options           ###
 #######################################################

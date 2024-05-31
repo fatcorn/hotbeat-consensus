@@ -28,7 +28,12 @@ func (_m *Mempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs,
 		}
 	}
 
-	return r0,types.NamespaceTable{}
+	return r0, types.NamespaceTable{}
+}
+
+func (mem *Mempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
+	txs := make([]types.Tx, 0, len(txKeys))
+	return txs
 }
 
 // CheckTx provides a mock function with given fields: tx, callback, txInfo

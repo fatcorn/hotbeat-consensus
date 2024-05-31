@@ -220,3 +220,18 @@ func ComputeProtoSizeForTxs(txs []Tx) int64 {
 	pdData := data.ToProto()
 	return int64(pdData.Size())
 }
+
+// ToProto converts Data to protobuf
+func (txKey *TxKey) ToProto() *cmtproto.TxKey {
+	tp := new(cmtproto.TxKey)
+
+	txBzs := make([]byte, len(txKey))
+	if len(txKey) > 0 {
+		for i := range txKey {
+			txBzs[i] = txKey[i]
+		}
+		tp.TxKey = txBzs
+	}
+
+	return tp
+}
