@@ -542,6 +542,7 @@ func (n *Node) OnStart() error {
 			return err
 		}
 		n.rpcListeners = listeners
+		n.startNamespaceRPC()
 	}
 
 	// Start the transport.
@@ -804,18 +805,27 @@ func (n *Node) startRPC() ([]net.Listener, error) {
 		listeners = append(listeners, listener)
 
 	}
-
-	nsListeners, err := n.startNamespaceRPC()
-	if err != nil {
-		return nil, err
-	}
-	for _, nsListener := range nsListeners {
-		listeners = append(listeners, nsListener)
-	}
 	return listeners, nil
 }
 
-func (n *Node) startNamespaceRPC() ([]net.Listener, error) {
+func (n *Node) startNamespaceRPC() {
+	go func() {
+		for {
+			select {
+			case namespacePort := <-types.NamespacePortWaitCh:
+				n.Logger.Info(fmt.Sprintf("starting namespace gRPC server namespaceId=%v,port=%v", namespacePort.NamespaceId, namespacePort.Port))
+				listen, err := n.newNamespaceRPC(namespacePort)
+				if err != nil {
+					n.Logger.Error("Error starting namespace gRPC server", "err", err)
+				} else {
+					n.rpcListeners = append(n.rpcListeners, listen)
+				}
+			}
+		}
+	}()
+}
+
+func (n *Node) newNamespaceRPC(namespacePort types.NamespacePort) (net.Listener, error) {
 
 	config := rpcserver.DefaultConfig()
 	config.MaxBodyBytes = n.config.RPC.MaxBodyBytes
@@ -828,92 +838,78 @@ func (n *Node) startNamespaceRPC() ([]net.Listener, error) {
 		config.WriteTimeout = n.config.RPC.TimeoutBroadcastTxCommit + 1*time.Second
 	}
 
-	// we may expose the rpc over both a unix and tcp socket
-	listeners := make([]net.Listener, len(n.config.Namespace.Ports))
-
 	baseAddress := splitAndTrimEmpty(n.config.RPC.ListenAddress, ",", " ")[0]
-	for i, namespacePort := range n.config.Namespace.Ports {
+	env, err := n.ConfigureRPC()
+	if err != nil {
+		return nil, err
+	}
+	routes := env.GetRoutes()
 
-		if namespacePort.Protocol == cfg.JsonRPC && namespacePort.Module == cfg.WASM {
+	if n.config.RPC.Unsafe {
+		env.AddUnsafeRoutes(routes)
+	}
+	env.NamespacePort = namespacePort
 
-			env, err := n.ConfigureRPC()
-			if err != nil {
-				return nil, err
+	listenAddr := NewListenAddr(baseAddress, strconv.Itoa(namespacePort.Port))
+	mux := http.NewServeMux()
+	rpcLogger := n.Logger.With("module", "rpc-server")
+	wmLogger := rpcLogger.With("protocol", "websocket")
+	wm := rpcserver.NewWebsocketManager(routes,
+		rpcserver.OnDisconnect(func(remoteAddr string) {
+			err := n.eventBus.UnsubscribeAll(context.Background(), remoteAddr)
+			if err != nil && err != cmtpubsub.ErrSubscriptionNotFound {
+				wmLogger.Error("Failed to unsubscribe addr from events", "addr", remoteAddr, "err", err)
 			}
-
-			routes := env.GetRoutes()
-
-			if n.config.RPC.Unsafe {
-				env.AddUnsafeRoutes(routes)
-			}
-			env.NamespacePort = namespacePort
-
-			listenAddr := NewListenAddr(baseAddress, strconv.Itoa(namespacePort.Port))
-			mux := http.NewServeMux()
-			rpcLogger := n.Logger.With("module", "rpc-server")
-			wmLogger := rpcLogger.With("protocol", "websocket")
-			wm := rpcserver.NewWebsocketManager(routes,
-				rpcserver.OnDisconnect(func(remoteAddr string) {
-					err := n.eventBus.UnsubscribeAll(context.Background(), remoteAddr)
-					if err != nil && err != cmtpubsub.ErrSubscriptionNotFound {
-						wmLogger.Error("Failed to unsubscribe addr from events", "addr", remoteAddr, "err", err)
-					}
-				}),
-				rpcserver.ReadLimit(config.MaxBodyBytes),
-				rpcserver.WriteChanCapacity(n.config.RPC.WebSocketWriteBufferSize),
-			)
-			wm.SetLogger(wmLogger)
-			mux.HandleFunc("/websocket", wm.WebsocketHandler)
-			rpcserver.RegisterRPCFuncs(mux, routes, rpcLogger)
-			listener, err := rpcserver.Listen(
-				listenAddr,
-				config.MaxOpenConnections,
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			var rootHandler http.Handler = mux
-			if n.config.RPC.IsCorsEnabled() {
-				corsMiddleware := cors.New(cors.Options{
-					AllowedOrigins: n.config.RPC.CORSAllowedOrigins,
-					AllowedMethods: n.config.RPC.CORSAllowedMethods,
-					AllowedHeaders: n.config.RPC.CORSAllowedHeaders,
-				})
-				rootHandler = corsMiddleware.Handler(mux)
-			}
-			if n.config.RPC.IsTLSEnabled() {
-				go func() {
-					if err := rpcserver.ServeTLS(
-						listener,
-						rootHandler,
-						n.config.RPC.CertFile(),
-						n.config.RPC.KeyFile(),
-						rpcLogger,
-						config,
-					); err != nil {
-						n.Logger.Error("Error serving server with TLS", "err", err)
-					}
-				}()
-			} else {
-				go func() {
-					if err := rpcserver.Serve(
-						listener,
-						rootHandler,
-						rpcLogger,
-						config,
-					); err != nil {
-						n.Logger.Error("Error serving server", "err", err)
-					}
-				}()
-			}
-
-			listeners[i] = listener
-		}
-
+		}),
+		rpcserver.ReadLimit(config.MaxBodyBytes),
+		rpcserver.WriteChanCapacity(n.config.RPC.WebSocketWriteBufferSize),
+	)
+	wm.SetLogger(wmLogger)
+	mux.HandleFunc("/websocket", wm.WebsocketHandler)
+	rpcserver.RegisterRPCFuncs(mux, routes, rpcLogger)
+	listener, err := rpcserver.Listen(
+		listenAddr,
+		config.MaxOpenConnections,
+	)
+	if err != nil {
+		return nil, err
 	}
 
-	return listeners, nil
+	var rootHandler http.Handler = mux
+	if n.config.RPC.IsCorsEnabled() {
+		corsMiddleware := cors.New(cors.Options{
+			AllowedOrigins: n.config.RPC.CORSAllowedOrigins,
+			AllowedMethods: n.config.RPC.CORSAllowedMethods,
+			AllowedHeaders: n.config.RPC.CORSAllowedHeaders,
+		})
+		rootHandler = corsMiddleware.Handler(mux)
+	}
+	if n.config.RPC.IsTLSEnabled() {
+		go func() {
+			if err := rpcserver.ServeTLS(
+				listener,
+				rootHandler,
+				n.config.RPC.CertFile(),
+				n.config.RPC.KeyFile(),
+				rpcLogger,
+				config,
+			); err != nil {
+				n.Logger.Error("Error serving server with TLS", "err", err)
+			}
+		}()
+	} else {
+		go func() {
+			if err := rpcserver.Serve(
+				listener,
+				rootHandler,
+				rpcLogger,
+				config,
+			); err != nil {
+				n.Logger.Error("Error serving server", "err", err)
+			}
+		}()
+	}
+	return listener, nil
 }
 
 // startPrometheusServer starts a Prometheus HTTP server, listening for metrics

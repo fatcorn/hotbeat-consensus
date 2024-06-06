@@ -548,16 +548,4 @@ max_open_connections = {{ .Instrumentation.MaxOpenConnections }}
 
 # Instrumentation namespace
 namespace = "{{ .Instrumentation.Namespace }}"
-
-#######################################################
-###       Namespace Configuration  Options          ###
-#######################################################
-[namespace]
-
-# Namespace ports set the namespace and port mappings.
-ports = [
-{{ range $index, $port :=.Namespace.Ports }}
-{namespace = "{{ $port.NamespaceId }}", port = "{{ $port.Port }}", module = "{{ $port.Module }}", protocol = "{{ $port.Protocol }}", chainId = "{{ $port.ChainId }}"},
-{{ end }}
-]
 `

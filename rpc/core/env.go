@@ -93,7 +93,7 @@ type Environment struct {
 	// cache of chunked genesis data.
 	genChunks []string
 
-	NamespacePort cfg.NamespacePort
+	NamespacePort types.NamespacePort
 }
 
 //----------------------------------------------
