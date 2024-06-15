@@ -200,7 +200,7 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		if next == nil {
 
 			select {
-			case <-memR.mempool.txs[namespaceId].txs.WaitChan(): // Wait until a tx is available
+			case <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
 				memR.Logger.Info("received mempool new tx from namespace", "namespaceId", namespaceId)
 				if next = memR.mempool.TxsFront(namespaceId); next == nil {
 					memR.Logger.Info("received mempool next is nil continue from namespace", "namespaceId", namespaceId)
