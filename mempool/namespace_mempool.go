@@ -58,7 +58,6 @@ type NamespaceMempool struct {
 	metrics *Metrics
 
 	txs      map[types.Namespace]*NamespaceTxs
-	waitCh   chan types.Namespace
 	nsWaitCh chan types.Namespace
 }
 
@@ -109,7 +108,6 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-	mp.waitCh = make(chan types.Namespace)
 	mp.nsWaitCh = make(chan types.Namespace)
 	return mp
 }
@@ -240,8 +238,8 @@ func (mem *NamespaceMempool) TxsFront(namespaceId types.Namespace) *clist.CEleme
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
-	return mem.waitCh
+func (mem *NamespaceMempool) TxsWaitChan(namespaceId types.Namespace) <-chan struct{} {
+	return mem.txs[namespaceId].txs.WaitChan()
 }
 
 // It blocks if we're waiting on Update() or Reap().
