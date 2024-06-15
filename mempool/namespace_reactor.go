@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	cfg "github.com/cometbft/cometbft/config"
@@ -125,17 +124,15 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 			memR.mempool.metrics.ActiveOutboundConnections.Add(1)
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
 			go func() {
-				var wg sync.WaitGroup
-				select {
-				case namespaceId := <-memR.mempool.nsWaitCh:
-					wg.Add(1)
-					memR.mempool.logger.Info("Received new namespace to broadcast tx routine", "namespaceId", namespaceId)
-					go func(namespaceId types.Namespace) {
-						defer wg.Done()
-						memR.broadcastNamespaceTxRoutine(namespaceId, peer)
-					}(namespaceId)
+				for {
+					select {
+					case namespaceId := <-memR.mempool.nsWaitCh:
+						memR.mempool.logger.Info("Received new namespace to broadcast tx routine", "namespaceId", namespaceId)
+						go func(namespaceId types.Namespace) {
+							memR.broadcastNamespaceTxRoutine(namespaceId, peer)
+						}(namespaceId)
+					}
 				}
-				wg.Wait()
 			}()
 		}()
 	}
@@ -198,12 +195,9 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// collected (removed). That is, .NextWait() returned nil. Go ahead and
 		// start from the beginning.
 		if next == nil {
-
 			select {
 			case <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
-				memR.Logger.Info("received mempool new tx from namespace", "namespaceId", namespaceId)
 				if next = memR.mempool.TxsFront(namespaceId); next == nil {
-					memR.Logger.Info("received mempool next is nil continue from namespace", "namespaceId", namespaceId)
 					continue
 				}
 			case <-peer.Quit():
@@ -235,6 +229,7 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// https://github.com/tendermint/tendermint/issues/5796
 
 		if !memTx.isSender(peerID) {
+			memR.Logger.Info("received tx from mempool send to p2p", "peerID", peerID, "namespaceId", namespaceId)
 			success := peer.Send(p2p.Envelope{
 				ChannelID: MempoolChannel,
 				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
