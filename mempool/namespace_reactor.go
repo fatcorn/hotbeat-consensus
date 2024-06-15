@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sysLog "log"
+	"sync"
 	"time"
 
 	cfg "github.com/cometbft/cometbft/config"
@@ -124,7 +124,19 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 
 			memR.mempool.metrics.ActiveOutboundConnections.Add(1)
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
-			memR.broadcastTxRoutine(peer)
+			go func() {
+				var wg sync.WaitGroup
+				select {
+				case namespaceId := <-memR.mempool.nsWaitCh:
+					wg.Add(1)
+					memR.mempool.logger.Info("Received new namespace to broadcast tx routine", "namespaceId", namespaceId)
+					go func(namespaceId types.Namespace) {
+						defer wg.Done()
+						memR.broadcastNamespaceTxRoutine(namespaceId, peer)
+					}(namespaceId)
+				}
+				wg.Wait()
+			}()
 		}()
 	}
 }
@@ -138,7 +150,7 @@ func (memR *NamespaceReactor) RemovePeer(peer p2p.Peer, _ interface{}) {
 // Receive implements Reactor.
 // It adds any received transactions to the mempool.
 func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
-	memR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
+	memR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 	switch msg := e.Message.(type) {
 	case *protomem.Txs:
 		protoTxs := msg.GetTxs()
@@ -172,7 +184,7 @@ func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
 }
 
 // Send new mempool txs to peer.
-func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
+func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Namespace, peer p2p.Peer) {
 	peerID := memR.ids.GetForPeer(peer)
 	var next *clist.CElement
 
@@ -186,11 +198,12 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		// collected (removed). That is, .NextWait() returned nil. Go ahead and
 		// start from the beginning.
 		if next == nil {
+
 			select {
-			case namespaceId := <-memR.mempool.TxsWaitChan(): // Wait until a tx is available
-				sysLog.Println("memR.mempool.TxsWaitChan->start========>namespaceId=", namespaceId)
+			case <-memR.mempool.txs[namespaceId].txs.WaitChan(): // Wait until a tx is available
+				memR.Logger.Info("received mempool new tx from namespace", "namespaceId", namespaceId)
 				if next = memR.mempool.TxsFront(namespaceId); next == nil {
-					sysLog.Println("memR.mempool.TxsWaitChan->next==nil========>namespaceId=", namespaceId)
+					memR.Logger.Info("received mempool next is nil continue from namespace", "namespaceId", namespaceId)
 					continue
 				}
 			case <-peer.Quit():
