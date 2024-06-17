@@ -9,6 +9,7 @@ import (
 	"github.com/cometbft/cometbft/libs/log"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/cometbft/cometbft/proxy"
 	"github.com/cometbft/cometbft/types"
 	"math"
@@ -57,8 +58,9 @@ type NamespaceMempool struct {
 	logger  log.Logger
 	metrics *Metrics
 
-	txs      map[types.Namespace]*NamespaceTxs
-	nsWaitCh chan types.Namespace
+	txs     map[types.Namespace]*NamespaceTxs
+	nsCond  sync.Cond
+	nsPeers map[p2p.ID]map[types.Namespace]struct{}
 }
 
 type NamespaceTxs struct {
@@ -108,7 +110,8 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-	mp.nsWaitCh = make(chan types.Namespace)
+	mp.nsCond.L = &sync.Mutex{}
+	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
 	return mp
 }
 
@@ -373,7 +376,9 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		}
 		mem.txs[memTx.namespaceId] = tx
 		go func() {
-			mem.nsWaitCh <- memTx.namespaceId
+			mem.nsCond.L.Lock()
+			defer mem.nsCond.L.Unlock()
+			mem.nsCond.Broadcast()
 		}()
 	}
 
