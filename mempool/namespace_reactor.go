@@ -125,6 +125,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
 			for {
 				if !memR.IsRunning() || !peer.IsRunning() {
+					memR.mempool.logger.Info("Quit p2p peer", "p2pID", peer.ID())
 					return
 				}
 				select {
@@ -157,9 +158,10 @@ func (memR *NamespaceReactor) AddBroadcastNamespaceTxRoutine(peer p2p.Peer) {
 		}
 		memR.mempool.nsPeers[peer.ID()][namespaceId] = struct{}{}
 		memR.mempool.Unlock()
-		memR.mempool.logger.Info("Received new namespace to broadcast tx routine", "namespaceId", namespaceId)
+		memR.mempool.logger.Info("Add p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
 		go func(namespaceId types.Namespace) {
 			defer func() {
+				memR.mempool.logger.Info("Remove p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
 				memR.mempool.Lock()
 				defer memR.mempool.Unlock()
 				delete(memR.mempool.nsPeers[peer.ID()], namespaceId)
