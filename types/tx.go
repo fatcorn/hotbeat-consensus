@@ -39,10 +39,11 @@ type (
 )
 
 type NamespacePort struct {
-	NamespaceId Namespace
-	Port        int
-	Module      string
-	ChainId     *big.Int
+	NamespaceId              Namespace
+	Port                     int
+	Module                   string
+	ChainId                  *big.Int
+	VMModuleDependentModules []string
 }
 
 // NamespacePortWaitCh Define the namespace port for channel
