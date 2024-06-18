@@ -9,9 +9,9 @@ import (
 	"github.com/cometbft/cometbft/libs/log"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/cometbft/cometbft/proxy"
 	"github.com/cometbft/cometbft/types"
-	sysLog "log"
 	"math"
 	"sort"
 	"sync"
@@ -58,8 +58,9 @@ type NamespaceMempool struct {
 	logger  log.Logger
 	metrics *Metrics
 
-	txs    map[types.Namespace]*NamespaceTxs
-	waitCh chan types.Namespace
+	txs     map[types.Namespace]*NamespaceTxs
+	nsCond  sync.Cond
+	nsPeers map[p2p.ID]map[types.Namespace]struct{}
 }
 
 type NamespaceTxs struct {
@@ -109,7 +110,8 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-	mp.waitCh = make(chan types.Namespace)
+	mp.nsCond.L = &sync.Mutex{}
+	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
 	return mp
 }
 
@@ -239,28 +241,8 @@ func (mem *NamespaceMempool) TxsFront(namespaceId types.Namespace) *clist.CEleme
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan() <-chan types.Namespace {
-
-	// Start a goroutine that listens to all WaitChan() of each namespace
-	go func() {
-		var wg sync.WaitGroup
-		for namespaceId, tx := range mem.txs {
-			sysLog.Println("TxsWaitChan->start========>namespace=", namespaceId)
-			wg.Add(1)
-			go func(namespaceId types.Namespace, tx *NamespaceTxs) {
-				defer wg.Done()
-				select {
-				case <-tx.txs.WaitChan():
-					sysLog.Println("TxsWaitChan->wait========>namespace=", namespaceId)
-					// Signal the waitChan when any transaction is available
-					mem.waitCh <- namespaceId
-				}
-			}(namespaceId, tx)
-		}
-		wg.Wait() // Wait for all goroutines to finish
-	}()
-
-	return mem.waitCh
+func (mem *NamespaceMempool) TxsWaitChan(namespaceId types.Namespace) <-chan struct{} {
+	return mem.txs[namespaceId].txs.WaitChan()
 }
 
 // It blocks if we're waiting on Update() or Reap().
@@ -387,19 +369,23 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
-		sysLog.Println("addTx->new Mempool======>namespaceId=", memTx.namespaceId)
+		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
 		// If the namespaceId does not exist, initialize it
 		tx = &NamespaceTxs{
 			txs: clist.New(),
 		}
 		mem.txs[memTx.namespaceId] = tx
+		go func() {
+			mem.nsCond.L.Lock()
+			defer mem.nsCond.L.Unlock()
+			mem.nsCond.Broadcast()
+		}()
 	}
 
 	e := tx.txs.PushBack(memTx)
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	sysLog.Println("addTx->end======>namespaceId=", memTx.namespaceId, ",size=", tx.txs.Len())
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.

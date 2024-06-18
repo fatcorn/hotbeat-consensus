@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sysLog "log"
 	"time"
 
 	cfg "github.com/cometbft/cometbft/config"
@@ -124,8 +123,55 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 
 			memR.mempool.metrics.ActiveOutboundConnections.Add(1)
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
-			memR.broadcastTxRoutine(peer)
+			for {
+				if !memR.IsRunning() || !peer.IsRunning() {
+					memR.mempool.logger.Info("Quit p2p peer", "p2pID", peer.ID())
+					return
+				}
+				select {
+				case <-peer.Quit():
+					return
+				case <-memR.Quit():
+					return
+				default:
+					memR.AddBroadcastNamespaceTxRoutine(peer)
+					memR.mempool.nsCond.L.Lock()
+					memR.mempool.nsCond.Wait()
+					memR.mempool.nsCond.L.Unlock()
+				}
+			}
 		}()
+	}
+}
+func (memR *NamespaceReactor) AddBroadcastNamespaceTxRoutine(peer p2p.Peer) {
+	for namespaceId, _ := range memR.mempool.txs {
+		memR.mempool.Lock()
+		nsPeers := memR.mempool.nsPeers[peer.ID()]
+		if nsPeers != nil {
+			_, hasInit := nsPeers[namespaceId]
+			if hasInit {
+				memR.mempool.Unlock()
+				continue
+			}
+		} else {
+			memR.mempool.nsPeers[peer.ID()] = make(map[types.Namespace]struct{})
+		}
+		memR.mempool.nsPeers[peer.ID()][namespaceId] = struct{}{}
+		memR.mempool.Unlock()
+		memR.mempool.logger.Info("Add p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
+		go func(namespaceId types.Namespace) {
+			defer func() {
+				memR.mempool.logger.Info("Remove p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
+				memR.mempool.Lock()
+				defer memR.mempool.Unlock()
+				delete(memR.mempool.nsPeers[peer.ID()], namespaceId)
+				//notify nsCond.Wait finish with defer
+				memR.mempool.nsCond.L.Lock()
+				defer memR.mempool.nsCond.L.Unlock()
+				memR.mempool.nsCond.Broadcast()
+			}()
+			memR.broadcastNamespaceTxRoutine(namespaceId, peer)
+		}(namespaceId)
 	}
 }
 
@@ -138,7 +184,7 @@ func (memR *NamespaceReactor) RemovePeer(peer p2p.Peer, _ interface{}) {
 // Receive implements Reactor.
 // It adds any received transactions to the mempool.
 func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
-	memR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
+	memR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 	switch msg := e.Message.(type) {
 	case *protomem.Txs:
 		protoTxs := msg.GetTxs()
@@ -172,7 +218,7 @@ func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
 }
 
 // Send new mempool txs to peer.
-func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
+func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Namespace, peer p2p.Peer) {
 	peerID := memR.ids.GetForPeer(peer)
 	var next *clist.CElement
 
@@ -187,10 +233,8 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		// start from the beginning.
 		if next == nil {
 			select {
-			case namespaceId := <-memR.mempool.TxsWaitChan(): // Wait until a tx is available
-				sysLog.Println("memR.mempool.TxsWaitChan->start========>namespaceId=", namespaceId)
+			case <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
 				if next = memR.mempool.TxsFront(namespaceId); next == nil {
-					sysLog.Println("memR.mempool.TxsWaitChan->next==nil========>namespaceId=", namespaceId)
 					continue
 				}
 			case <-peer.Quit():
@@ -222,6 +266,7 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		// https://github.com/tendermint/tendermint/issues/5796
 
 		if !memTx.isSender(peerID) {
+			memR.Logger.Info("received tx from mempool send to p2p", "peerID", peerID, "namespaceId", namespaceId)
 			success := peer.Send(p2p.Envelope{
 				ChannelID: MempoolChannel,
 				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
