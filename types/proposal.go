@@ -159,3 +159,16 @@ func ProposalFromProto(pp *cmtproto.Proposal) (*Proposal, error) {
 
 	return p, p.ValidateBasic()
 }
+
+// Proposal defines a block proposal for the consensus.
+// It refers to the block by BlockID field.
+// It must be signed by the correct proposer for the given Height/Round
+// to be considered valid. It may depend on votes from a previous round,
+// a so-called Proof-of-Lock (POL) round, as noted in the POLRound.
+// If POLRound >= 0, then BlockID corresponds to the block that is locked in POLRound.
+type ProposalBlockPart struct {
+	Proposal              *Proposal `json:"proposal"`
+	ProposalBlock         *Block    `json:"proposal_block"`
+	ProposalBlockParts    *PartSet  `json:"proposal_block_parts"`
+	ProposalBlockTxsParts *PartSet  `json:"proposal_block_txs_parts"`
+}

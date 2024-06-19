@@ -178,7 +178,7 @@ func TestByzantinePrevoteEquivocation(t *testing.T) {
 	// proposed will have a valid timestamp
 	lazyProposer := css[1]
 
-	lazyProposer.decideProposal = func(height int64, round int32) {
+	lazyProposer.decideProposal = func(height int64, round int32, retries int32) {
 		lazyProposer.Logger.Info("Lazy Proposer proposing condensed commit")
 		if lazyProposer.privValidator == nil {
 			panic("entered createProposalBlock with privValidator being nil")
@@ -337,7 +337,7 @@ func TestByzantineConflictingProposalsWithPartition(t *testing.T) {
 			// do any safety checks.
 			css[i].privValidator.(types.MockPV).DisableChecks()
 			j := i
-			css[i].decideProposal = func(height int64, round int32) {
+			css[i].decideProposal = func(height int64, round int32, retries int32) {
 				byzantineDecideProposalFunc(ctx, t, height, round, css[j], switches[j])
 			}
 			// We are setting the prevote function to do nothing because the prevoting

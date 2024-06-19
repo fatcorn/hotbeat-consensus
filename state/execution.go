@@ -297,28 +297,17 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	fail.Fail() // XXX
 
-	if block.Height > state.InitialHeight+1 {
-		parentBlock1 := blockExec.blockStore.LoadBlockByHash(block.LastCommit.BlockID.Hash)
-		if parentBlock1 == nil {
-			return state, fmt.Errorf("commit failed,get parent block1 is null %v", block.LastCommit.BlockID.Hash)
-		}
-		parentBlock2 := blockExec.blockStore.LoadBlockByHash(parentBlock1.LastCommit.BlockID.Hash)
-		if parentBlock2 == nil {
-			return state, fmt.Errorf("commit failed,get parent block2 is null %v", parentBlock1.LastCommit.BlockID.Hash)
-		}
-
-		// Lock mempool, commit app state, update mempoool.
-		retainHeight, err := blockExec.Commit(state, parentBlock2, abciResponse)
+	// Lock mempool, commit app state, update mempoool.
+	retainHeight, err := blockExec.Commit(state, block, abciResponse)
+	if err != nil {
+		return state, fmt.Errorf("commit failed for application: %v", err)
+	}
+	if retainHeight > 0 {
+		pruned, err := blockExec.pruneBlocks(retainHeight, state)
 		if err != nil {
-			return state, fmt.Errorf("commit failed for application: %v", err)
-		}
-		if retainHeight > 0 {
-			pruned, err := blockExec.pruneBlocks(retainHeight, state)
-			if err != nil {
-				blockExec.logger.Error("failed to prune blocks", "retain_height", retainHeight, "err", err)
-			} else {
-				blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
-			}
+			blockExec.logger.Error("failed to prune blocks", "retain_height", retainHeight, "err", err)
+		} else {
+			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
 		}
 	}
 	// Update mempool.

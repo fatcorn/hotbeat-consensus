@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/json"
 	"fmt"
+	cmtsync "github.com/cometbft/cometbft/libs/sync"
 	"time"
 
 	"github.com/cometbft/cometbft/libs/bytes"
@@ -97,14 +98,16 @@ type RoundState struct {
 	ValidBlock *types.Block `json:"valid_block"` // Last known block of POL mentioned above.
 
 	// Last known block parts of POL mentioned above.
-	ValidBlockParts           *types.PartSet          `json:"valid_block_parts"`
-	Votes                     *HeightVoteSet          `json:"votes"`
-	CommitRound               int32                   `json:"commit_round"` //
-	LastCommit                *types.VoteSet          `json:"last_commit"`  // Last precommits at Height-1
-	LastValidators            *types.ValidatorSet     `json:"last_validators"`
-	TriggeredTimeoutPrecommit bool                    `json:"triggered_timeout_precommit"`
-	ProtoMsg                  proto.Message           `json:"proto_msg"`
-	VoteMap                   map[int64]HeightVoteSet `json:"votes"`
+	ValidBlockParts           *types.PartSet                              `json:"valid_block_parts"`
+	Votes                     *HeightVoteSet                              `json:"votes"`
+	CommitRound               int32                                       `json:"commit_round"` //
+	LastCommit                *types.VoteSet                              `json:"last_commit"`  // Last precommits at Height-1
+	LastValidators            *types.ValidatorSet                         `json:"last_validators"`
+	TriggeredTimeoutPrecommit bool                                        `json:"triggered_timeout_precommit"`
+	ProtoMsg                  proto.Message                               `json:"proto_msg"`
+	VoteMap                   map[int64]HeightVoteSet                     `json:"votes"`
+	Proposals                 map[int64]map[int32]types.ProposalBlockPart `json:"votes"`
+	ptx                       cmtsync.Mutex
 }
 
 // Compressed version of the RoundState for use in RPC
@@ -226,4 +229,24 @@ func (rs *RoundState) StringIndented(indent string) string {
 func (rs *RoundState) StringShort() string {
 	return fmt.Sprintf(`RoundState{H:%v R:%v S:%v ST:%v}`,
 		rs.Height, rs.Round, rs.Step, rs.StartTime)
+}
+
+func (cs *RoundState) GetProposalBlockPart(height int64, round int32) types.ProposalBlockPart {
+	cs.ptx.Lock()
+	defer cs.ptx.Unlock()
+	return cs.Proposals[height][round]
+}
+
+func (cs *RoundState) SetProposalBlockPart(height int64, round int32, proposal types.ProposalBlockPart) {
+
+	cs.ptx.Lock()
+	defer cs.ptx.Unlock()
+	if cs.Proposals == nil {
+		cs.Proposals = make(map[int64]map[int32]types.ProposalBlockPart)
+	}
+	if cs.Proposals[height] == nil {
+		cs.Proposals[height] = make(map[int32]types.ProposalBlockPart)
+	}
+	cs.Proposals[height][round] = proposal
+
 }

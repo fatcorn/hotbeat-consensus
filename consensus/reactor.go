@@ -601,30 +601,37 @@ OUTER_LOOP:
 		// Now consider sending other things, like the Proposal itself.
 
 		// Send Proposal && ProposalPOL BitArray?
-		if rs.Proposal != nil && rs.Proposal.Height == prs.Height && !prs.Proposal {
+		proposals := types.ProposalBlockPart{
+			rs.Proposal,
+			rs.ProposalBlock,
+			rs.ProposalBlockParts,
+			rs.ProposalBlockTxsParts,
+		}
+		if (proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && !prs.Proposal) ||
+			(proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && rs.Round > prs.Round) {
 			// Proposal: share the proposal metadata with peer.
 			{
-				logger.Debug("Sending proposal", "height", prs.Height, "round", prs.Round)
+				logger.Info("Sending proposal", "height", prs.Height, "round", prs.Round)
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
-					Message:   &cmtcons.Proposal{Proposal: *rs.Proposal.ToProto()},
+					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto()},
 				}) {
 					// NOTE[ZM]: A peer might have received different proposal msg so this Proposal msg will be rejected!
-					ps.SetHasProposal(rs.Proposal)
+					ps.SetHasProposal(proposals.Proposal)
 				}
 			}
 			// ProposalPOL: lets peer know which POL votes we have so far.
 			// Peer must receive ProposalMessage first.
 			// rs.Proposal was validated, so rs.Proposal.POLRound <= rs.Round,
 			// so we definitely have rs.Votes.Prevotes(rs.Proposal.POLRound).
-			if 0 <= rs.Proposal.POLRound {
+			if 0 <= proposals.Proposal.POLRound {
 				logger.Debug("Sending POL", "height", prs.Height, "round", prs.Round)
 				peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
 					Message: &cmtcons.ProposalPOL{
 						Height:           rs.Height,
-						ProposalPolRound: rs.Proposal.POLRound,
-						ProposalPol:      *rs.Votes.Prevotes(rs.Proposal.POLRound).BitArray().ToProto(),
+						ProposalPolRound: proposals.Proposal.POLRound,
+						ProposalPol:      *rs.Votes.Prevotes(proposals.Proposal.POLRound).BitArray().ToProto(),
 					},
 				})
 			}
@@ -632,9 +639,9 @@ OUTER_LOOP:
 		}
 
 		// Send proposal Block parts?
-		if rs.ProposalBlockParts.HasHeader(prs.ProposalBlockPartSetHeader) {
-			if index, ok := rs.ProposalBlockParts.BitArray().Sub(prs.ProposalBlockParts.Copy()).PickRandom(); ok {
-				part := rs.ProposalBlockParts.GetPart(index)
+		if proposals.ProposalBlockParts != nil && proposals.ProposalBlockParts.HasHeader(prs.ProposalBlockPartSetHeader) {
+			if index, ok := proposals.ProposalBlockParts.BitArray().Sub(prs.ProposalBlockParts.Copy()).PickRandom(); ok {
+				part := proposals.ProposalBlockParts.GetPart(index)
 				parts, err := part.ToProto()
 				if err != nil {
 					panic(err)
@@ -643,8 +650,8 @@ OUTER_LOOP:
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
 					Message: &cmtcons.BlockPart{
-						Height: rs.Height, // This tells peer that this part applies to us.
-						Round:  rs.Round,  // This tells peer that this part applies to us.
+						Height: prs.Height, // This tells peer that this part applies to us.
+						Round:  prs.Round,  // This tells peer that this part applies to us.
 						Part:   *parts,
 					},
 				}) {
@@ -1154,18 +1161,18 @@ func (ps *PeerState) SetHasProposal(proposal *types.Proposal) {
 	ps.mtx.Lock()
 	defer ps.mtx.Unlock()
 
-	if ps.PRS.Height != proposal.Height || ps.PRS.Round != proposal.Round {
+	if ps.PRS.Height != proposal.Height {
 		return
 	}
 
-	if ps.PRS.Proposal {
+	if ps.PRS.Proposal && proposal.Round == ps.PRS.Round {
 		return
 	}
 
 	ps.PRS.Proposal = true
 
 	// ps.PRS.ProposalBlockParts is set due to NewValidBlockMessage
-	if ps.PRS.ProposalBlockParts != nil {
+	if ps.PRS.ProposalBlockParts != nil && proposal.Round == ps.PRS.Round {
 		return
 	}
 
@@ -1173,6 +1180,10 @@ func (ps *PeerState) SetHasProposal(proposal *types.Proposal) {
 	ps.PRS.ProposalBlockParts = bits.NewBitArray(int(proposal.BlockID.PartSetHeader.Total))
 	ps.PRS.ProposalPOLRound = proposal.POLRound
 	ps.PRS.ProposalPOL = nil // Nil until ProposalPOLMessage received.
+
+	if proposal.Round > ps.PRS.Round {
+		ps.PRS.Round = proposal.Round
+	}
 }
 
 // InitProposalBlockParts initializes the peer's proposal block parts header and bit array.
@@ -1193,7 +1204,7 @@ func (ps *PeerState) SetHasProposalBlockPart(height int64, round int32, index in
 	ps.mtx.Lock()
 	defer ps.mtx.Unlock()
 
-	if ps.PRS.Height != height || ps.PRS.Round != round {
+	if ps.PRS.Height != height {
 		return
 	}
 

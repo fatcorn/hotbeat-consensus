@@ -3,6 +3,7 @@ package consensus
 import (
 	"context"
 	"fmt"
+	cmtcons "github.com/cometbft/cometbft/proto/tendermint/consensus"
 	"os"
 	"path"
 	"sync"
@@ -29,8 +30,6 @@ import (
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
 	mempl "github.com/cometbft/cometbft/mempool"
 	"github.com/cometbft/cometbft/p2p"
-	p2pmock "github.com/cometbft/cometbft/p2p/mock"
-	cmtcons "github.com/cometbft/cometbft/proto/tendermint/consensus"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"github.com/cometbft/cometbft/proxy"
 	sm "github.com/cometbft/cometbft/state"
@@ -189,7 +188,7 @@ func TestReactorWithEvidence(t *testing.T) {
 
 		// Make State
 		blockExec := sm.NewBlockExecutor(stateStore, log.TestingLogger(), proxyAppConnCon, mempool, evpool, blockStore)
-		cs := NewState(thisConfig.Consensus, state, blockExec, blockStore, mempool, evpool2)
+		cs := NewState(thisConfig.Consensus, state, blockExec, blockStore, mempool, evpool2, nil)
 		cs.SetLogger(log.TestingLogger().With("module", "consensus"))
 		cs.SetPrivValidator(pv)
 
@@ -253,16 +252,15 @@ func TestReactorReceiveDoesNotPanicIfAddPeerHasntBeenCalledYet(t *testing.T) {
 
 	var (
 		reactor = reactors[0]
-		peer    = p2pmock.NewPeer(nil)
 	)
 
-	reactor.InitPeer(peer)
+	reactor.InitPeer(nil)
 
 	// simulate switch calling Receive before AddPeer
 	assert.NotPanics(t, func() {
 		reactor.Receive(p2p.Envelope{
 			ChannelID: StateChannel,
-			Src:       peer,
+			Src:       nil,
 			Message: &cmtcons.HasVote{
 				Height: 1,
 				Round:  1,
@@ -270,7 +268,7 @@ func TestReactorReceiveDoesNotPanicIfAddPeerHasntBeenCalledYet(t *testing.T) {
 				Type:   cmtproto.PrevoteType,
 			},
 		})
-		reactor.AddPeer(peer)
+		reactor.AddPeer(nil)
 	})
 }
 
@@ -283,7 +281,6 @@ func TestReactorReceivePanicsIfInitPeerHasntBeenCalledYet(t *testing.T) {
 
 	var (
 		reactor = reactors[0]
-		peer    = p2pmock.NewPeer(nil)
 	)
 
 	// we should call InitPeer here
@@ -292,7 +289,7 @@ func TestReactorReceivePanicsIfInitPeerHasntBeenCalledYet(t *testing.T) {
 	assert.Panics(t, func() {
 		reactor.Receive(p2p.Envelope{
 			ChannelID: StateChannel,
-			Src:       peer,
+			Src:       nil,
 			Message: &cmtcons.HasVote{
 				Height: 1,
 				Round:  1,

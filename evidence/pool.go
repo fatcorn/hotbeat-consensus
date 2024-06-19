@@ -103,14 +103,7 @@ func (evpool *Pool) PendingEvidence(maxBytes int64) ([]types.Evidence, int64) {
 //  3. Moves pending evidence that has now been committed into the committed pool.
 //  4. Removes any expired evidence based on both height and time.
 func (evpool *Pool) Update(state sm.State, ev types.EvidenceList) {
-	// sanity check
-	if state.LastBlockHeight <= evpool.state.LastBlockHeight {
-		panic(fmt.Sprintf(
-			"failed EvidencePool.Update new state height is less than or equal to previous state height: %d <= %d",
-			state.LastBlockHeight,
-			evpool.state.LastBlockHeight,
-		))
-	}
+
 	evpool.logger.Debug("Updating evidence pool", "last_block_height", state.LastBlockHeight,
 		"last_block_time", state.LastBlockTime)
 
