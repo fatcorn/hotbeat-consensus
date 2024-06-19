@@ -692,7 +692,7 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 
 // ReapSortTxs execute sort txs
 func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int, sortType string) []*mempoolTx {
-
+	mem.logger.Info("execute reap sort txs", "namespaceId", namespaceId, "sort", sortType)
 	tx := mem.txs[namespaceId]
 	if tx.txs.Len() == 0 {
 		return nil
@@ -743,7 +743,7 @@ func (mem *NamespaceMempool) GetNamespaceSortType(namespaceId types.Namespace, s
 	sortTypes := make(map[string]string)
 	err := json.Unmarshal([]byte(sort), &sortTypes)
 	if err != nil {
-		mem.logger.Error("Parsing sort failed", "namespaceId", namespaceId, "sort", sort)
+		mem.logger.Error("parsing sort failed", "namespaceId", namespaceId, "sort", sort)
 		return ""
 	}
 	sortType, ok := sortTypes[strconv.FormatUint(uint64(namespaceId), 10)]
