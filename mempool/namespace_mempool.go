@@ -6,6 +6,7 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
+	"github.com/cometbft/cometbft/libs/json"
 	"github.com/cometbft/cometbft/libs/log"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/cometbft/cometbft/types"
 	"math"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -300,7 +302,7 @@ func (mem *NamespaceMempool) CheckTx(
 		return ErrTxInCache
 	}
 
-	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx})
+	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId)})
 	if err != nil {
 		mem.logger.Error("RequestCheckTx", "err", err)
 		return ErrCheckTxAsync{Err: err}
@@ -591,14 +593,14 @@ func (mem *NamespaceMempool) notifyTxsAvailable() {
 	}
 }
 
-// Safe for concurrent use by multiple goroutines.
+// ReapMaxBytesMaxGas Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
-	txs, _ := mem.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas)
+	txs, _ := mem.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, "queue")
 	return txs
 }
 
-// Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+// ReapMaxBytesMaxGasNsTable Safe for concurrent use by multiple goroutines.
+func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, sort string) (types.Txs, types.NamespaceTable) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -619,10 +621,13 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (
 		go func(namespaceId types.Namespace, tx *NamespaceTxs) {
 			defer wg.Done()
 			limit := tx.txs.Len()
+			if limit == 0 {
+				return
+			}
 			if overflow {
 				limit = int(math.Ceil(overflowRatio * float64(tx.txs.Len())))
 			}
-			sortedTxs := mem.ReapSortTxs(namespaceId, limit)
+			sortedTxs := mem.ReapSortTxs(namespaceId, limit, mem.GetNamespaceSortType(namespaceId, sort))
 			if sortedTxs != nil {
 				nsTxs = append(nsTxs, NamespaceMempoolTxs{
 					namespaceId: namespaceId,

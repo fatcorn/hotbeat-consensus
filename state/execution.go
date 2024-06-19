@@ -3,7 +3,6 @@ package state
 import (
 	"context"
 	"fmt"
-	sysLog "log"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -123,9 +122,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 
-	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas)
-	sysLog.Println("ReapMaxBytesMaxGasNsTable========>", nsTable)
-	fmt.Printf("nstable %v", nsTable)
+	sort := state.ConsensusParams.Mempool.Sort
+
+	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, sort)
+	if txs.Len() > 0 {
+		blockExec.logger.Info("Reap txs and namespace table from mem pool", "txsSize", txs.Len(), "nsTable", nsTable, "maxReapBytes", maxReapBytes, "maxGas", maxGas, "sort", sort)
+	}
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
@@ -139,6 +141,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			Time:               block.Time,
 			NextValidatorsHash: block.NextValidatorsHash,
 			ProposerAddress:    block.ProposerAddress,
+			NsTable:            block.Header.NsTable,
 		},
 	)
 	if err != nil {
@@ -177,6 +180,7 @@ func (blockExec *BlockExecutor) ProcessProposal(
 		Misbehavior:        block.Evidence.Evidence.ToABCI(),
 		ProposerAddress:    block.ProposerAddress,
 		NextValidatorsHash: block.NextValidatorsHash,
+		NsTable:            block.NsTable,
 	})
 	if err != nil {
 		return false, err
@@ -224,6 +228,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		DecidedLastCommit:  buildLastCommitInfoFromStore(block, blockExec.store, state.InitialHeight),
 		Misbehavior:        block.Evidence.Evidence.ToABCI(),
 		Txs:                block.Txs.ToSliceOfBytes(),
+		NsTable:            block.NsTable,
 	})
 	endTime := time.Now().UnixNano()
 	blockExec.metrics.BlockProcessingTime.Observe(float64(endTime-startTime) / 1000000)
@@ -740,6 +745,7 @@ func ExecCommitBlock(
 		DecidedLastCommit:  commitInfo,
 		Misbehavior:        block.Evidence.Evidence.ToABCI(),
 		Txs:                block.Txs.ToSliceOfBytes(),
+		NsTable:            block.NsTable,
 	})
 	if err != nil {
 		logger.Error("error in proxyAppConn.FinalizeBlock", "err", err)

@@ -20,7 +20,12 @@ import (
 // CheckTx nor transaction results.
 // More: https://docs.cometbft.com/v0.38.x/rpc/#/Tx/broadcast_tx_async
 func (env *Environment) BroadcastTxAsync(_ *rpctypes.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTx, error) {
-	err := env.Mempool.CheckTx(tx, nil, mempl.TxInfo{NamespaceId: namespace})
+	namespaceId, err := GetTxNamespaceId(env.NamespacePort.NamespaceId, namespace)
+	if err != nil {
+		return nil, err
+	}
+
+	err = env.Mempool.CheckTx(tx, nil, mempl.TxInfo{NamespaceId: namespaceId})
 	if err != nil {
 		return nil, err
 	}
@@ -32,13 +37,16 @@ func (env *Environment) BroadcastTxAsync(_ *rpctypes.Context, tx types.Tx, names
 // More: https://docs.cometbft.com/v0.38.x/rpc/#/Tx/broadcast_tx_sync
 func (env *Environment) BroadcastTxSync(ctx *rpctypes.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTx, error) {
 	resCh := make(chan *abci.ResponseCheckTx, 1)
-	fmt.Printf("Input namespace %v", namespace)
-	err := env.Mempool.CheckTx(tx, func(res *abci.ResponseCheckTx) {
+	namespaceId, err := GetTxNamespaceId(env.NamespacePort.NamespaceId, namespace)
+	if err != nil {
+		return nil, err
+	}
+	err = env.Mempool.CheckTx(tx, func(res *abci.ResponseCheckTx) {
 		select {
 		case <-ctx.Context().Done():
 		case resCh <- res:
 		}
-	}, mempl.TxInfo{NamespaceId: namespace})
+	}, mempl.TxInfo{NamespaceId: namespaceId})
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +69,10 @@ func (env *Environment) BroadcastTxSync(ctx *rpctypes.Context, tx types.Tx, name
 // More: https://docs.cometbft.com/v0.38.x/rpc/#/Tx/broadcast_tx_commit
 func (env *Environment) BroadcastTxCommit(ctx *rpctypes.Context, tx types.Tx, namespace types.Namespace) (*ctypes.ResultBroadcastTxCommit, error) {
 	subscriber := ctx.RemoteAddr()
+	namespaceId, err := GetTxNamespaceId(env.NamespacePort.NamespaceId, namespace)
+	if err != nil {
+		return nil, err
+	}
 
 	if env.EventBus.NumClients() >= env.Config.MaxSubscriptionClients {
 		return nil, fmt.Errorf("max_subscription_clients %d reached", env.Config.MaxSubscriptionClients)
@@ -91,7 +103,7 @@ func (env *Environment) BroadcastTxCommit(ctx *rpctypes.Context, tx types.Tx, na
 		case <-ctx.Context().Done():
 		case checkTxResCh <- res:
 		}
-	}, mempl.TxInfo{NamespaceId: namespace})
+	}, mempl.TxInfo{NamespaceId: namespaceId})
 	if err != nil {
 		env.Logger.Error("Error on broadcastTxCommit", "err", err)
 		return nil, fmt.Errorf("error on broadcastTxCommit: %v", err)
@@ -179,4 +191,17 @@ func (env *Environment) CheckTx(_ *rpctypes.Context, tx types.Tx) (*ctypes.Resul
 		return nil, err
 	}
 	return &ctypes.ResultCheckTx{ResponseCheckTx: *res}, nil
+}
+
+func GetTxNamespaceId(innerNamespaceId types.Namespace, outerNamespaceId types.Namespace) (types.Namespace, error) {
+	if innerNamespaceId == 0 {
+		return outerNamespaceId, nil
+	}
+	if outerNamespaceId == 0 {
+		return innerNamespaceId, nil
+	}
+	if innerNamespaceId != outerNamespaceId {
+		return outerNamespaceId, fmt.Errorf("namespace mismatch")
+	}
+	return innerNamespaceId, nil
 }

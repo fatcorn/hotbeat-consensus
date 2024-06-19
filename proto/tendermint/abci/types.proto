@@ -9,8 +9,10 @@ import "tendermint/crypto/proof.proto";
 import "tendermint/crypto/keys.proto";
 import "tendermint/types/params.proto";
 import "tendermint/types/validator.proto";
+import "tendermint/types/types.proto";
 import "google/protobuf/timestamp.proto";
 import "gogoproto/gogo.proto";
+
 
 // NOTE: When using custom types, mind the warnings.
 // https://github.com/cosmos/gogoproto/blob/master/custom_types.md#warnings-and-issues
@@ -89,6 +91,7 @@ message RequestQuery {
   string path   = 2;
   int64  height = 3;
   bool   prove  = 4;
+  uint64 namespaceId = 5;
 }
 
 enum CheckTxType {
@@ -99,6 +102,7 @@ enum CheckTxType {
 message RequestCheckTx {
   bytes       tx   = 1;
   CheckTxType type = 2;
+  uint64      namespace_id = 3;
 }
 
 message RequestCommit {}
@@ -139,6 +143,9 @@ message RequestPrepareProposal {
   bytes                     next_validators_hash = 7;
   // address of the public key of the validator proposing the block.
   bytes proposer_address = 8;
+  // namespace table info
+  repeated types.NamespaceTableEntries ns_table = 9;
+
 }
 
 message RequestProcessProposal {
@@ -152,6 +159,8 @@ message RequestProcessProposal {
   bytes                     next_validators_hash = 7;
   // address of the public key of the original proposer of the block.
   bytes proposer_address = 8;
+  // namespace table info
+  repeated types.NamespaceTableEntries ns_table = 9;
 }
 
 // Extends a vote with application-injected data
@@ -191,6 +200,8 @@ message RequestFinalizeBlock {
   bytes                     next_validators_hash = 7;
   // proposer_address is the address of the public key of the original proposer of the block.
   bytes proposer_address = 8;
+  // namespace table info
+  repeated types.NamespaceTableEntries ns_table = 9;
 }
 
 //----------------------------------------

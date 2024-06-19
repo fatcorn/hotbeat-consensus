@@ -11,6 +11,7 @@ import (
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	"math/big"
 )
 
 // TxKeySize is the size of the transaction key index
@@ -36,6 +37,17 @@ type NamespaceTable struct {
 type (
 	Namespace uint64
 )
+
+type NamespacePort struct {
+	NamespaceId              Namespace
+	Port                     int
+	Module                   string
+	ChainId                  *big.Int
+	VMModuleDependentModules []string
+}
+
+// NamespacePortWaitCh Define the namespace port for channel
+var NamespacePortWaitCh = make(chan NamespacePort)
 
 func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTableEntries) {
 	for _, entry := range table.Entries {

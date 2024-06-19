@@ -125,7 +125,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
 			for {
 				if !memR.IsRunning() || !peer.IsRunning() {
-					memR.mempool.logger.Info("Quit p2p peer", "p2pID", peer.ID())
+					memR.mempool.logger.Info("Stop p2p peer", "p2pID", peer.ID())
 					return
 				}
 				select {

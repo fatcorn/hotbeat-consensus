@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -532,6 +534,7 @@ func (n *Node) OnStart() error {
 			return err
 		}
 		n.rpcListeners = listeners
+		n.startNamespaceRPC()
 	}
 
 	// Start the transport.
@@ -794,8 +797,110 @@ func (n *Node) startRPC() ([]net.Listener, error) {
 		listeners = append(listeners, listener)
 
 	}
-
 	return listeners, nil
+}
+
+func (n *Node) startNamespaceRPC() {
+	go func() {
+		for {
+			select {
+			case namespacePort := <-types.NamespacePortWaitCh:
+				listen, err := n.newNamespaceRPC(namespacePort)
+				if err != nil {
+					n.Logger.Error("Error starting namespace gRPC server", "err", err)
+				} else {
+					n.rpcListeners = append(n.rpcListeners, listen)
+				}
+			}
+		}
+	}()
+}
+
+func (n *Node) newNamespaceRPC(namespacePort types.NamespacePort) (net.Listener, error) {
+
+	config := rpcserver.DefaultConfig()
+	config.MaxBodyBytes = n.config.RPC.MaxBodyBytes
+	config.MaxHeaderBytes = n.config.RPC.MaxHeaderBytes
+	config.MaxOpenConnections = n.config.RPC.MaxOpenConnections
+	// If necessary adjust global WriteTimeout to ensure it's greater than
+	// TimeoutBroadcastTxCommit.
+	// See https://github.com/tendermint/tendermint/issues/3435
+	if config.WriteTimeout <= n.config.RPC.TimeoutBroadcastTxCommit {
+		config.WriteTimeout = n.config.RPC.TimeoutBroadcastTxCommit + 1*time.Second
+	}
+
+	baseAddress := splitAndTrimEmpty(n.config.RPC.ListenAddress, ",", " ")[0]
+	env, err := n.ConfigureRPC()
+	if err != nil {
+		return nil, err
+	}
+	routes := env.GetRoutes()
+
+	if n.config.RPC.Unsafe {
+		env.AddUnsafeRoutes(routes)
+	}
+	env.NamespacePort = namespacePort
+
+	listenAddr := NewListenAddr(baseAddress, strconv.Itoa(namespacePort.Port))
+	mux := http.NewServeMux()
+	rpcLogger := n.Logger.With("module", "rpc-server")
+	wmLogger := rpcLogger.With("protocol", "websocket")
+	wm := rpcserver.NewWebsocketManager(routes,
+		rpcserver.OnDisconnect(func(remoteAddr string) {
+			err := n.eventBus.UnsubscribeAll(context.Background(), remoteAddr)
+			if err != nil && err != cmtpubsub.ErrSubscriptionNotFound {
+				wmLogger.Error("Failed to unsubscribe addr from events", "addr", remoteAddr, "err", err)
+			}
+		}),
+		rpcserver.ReadLimit(config.MaxBodyBytes),
+		rpcserver.WriteChanCapacity(n.config.RPC.WebSocketWriteBufferSize),
+	)
+	wm.SetLogger(wmLogger)
+	mux.HandleFunc("/websocket", wm.WebsocketHandler)
+	rpcserver.RegisterRPCFuncs(mux, routes, rpcLogger)
+	listener, err := rpcserver.Listen(
+		listenAddr,
+		config.MaxOpenConnections,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var rootHandler http.Handler = mux
+	if n.config.RPC.IsCorsEnabled() {
+		corsMiddleware := cors.New(cors.Options{
+			AllowedOrigins: n.config.RPC.CORSAllowedOrigins,
+			AllowedMethods: n.config.RPC.CORSAllowedMethods,
+			AllowedHeaders: n.config.RPC.CORSAllowedHeaders,
+		})
+		rootHandler = corsMiddleware.Handler(mux)
+	}
+	if n.config.RPC.IsTLSEnabled() {
+		go func() {
+			if err := rpcserver.ServeTLS(
+				listener,
+				rootHandler,
+				n.config.RPC.CertFile(),
+				n.config.RPC.KeyFile(),
+				rpcLogger,
+				config,
+			); err != nil {
+				n.Logger.Error("Error serving server with TLS", "err", err)
+			}
+		}()
+	} else {
+		go func() {
+			if err := rpcserver.Serve(
+				listener,
+				rootHandler,
+				rpcLogger,
+				config,
+			); err != nil {
+				n.Logger.Error("Error serving server", "err", err)
+			}
+		}()
+	}
+	return listener, nil
 }
 
 // startPrometheusServer starts a Prometheus HTTP server, listening for metrics
@@ -912,6 +1017,12 @@ func (n *Node) IsListening() bool {
 // NodeInfo returns the Node's Info from the Switch.
 func (n *Node) NodeInfo() p2p.NodeInfo {
 	return n.nodeInfo
+}
+
+func NewListenAddr(listenAddr string, newPort string) string {
+	re := regexp.MustCompile(`:\d+$`)
+	newListenAddr := re.ReplaceAllString(listenAddr, ":"+newPort)
+	return newListenAddr
 }
 
 func makeNodeInfo(
