@@ -2371,29 +2371,27 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.ProposalBlock = proposalBlockPart.ProposalBlock
 			cs.ProposalBlockParts = proposalBlockPart.ProposalBlockParts
 			cs.ProposalBlockTxsParts = proposalBlockPart.ProposalBlockTxsParts
-			if block.Txs.Len() != 2 {
-				// Move onto the next step
-				cs.enterPrevote(blockHeight, round)
+			// Move onto the next step
+			cs.enterPrevote(blockHeight, round)
 
-				cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
+			cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
-				cs.updateToState(stateCopy)
+			cs.updateToState(stateCopy)
 
-				if cs.CommitTime.IsZero() {
-					// "Now" makes it easier to sync up dev nodes.
-					// We add timeoutCommit to allow transactions
-					// to be gathered for the first block.
-					// And alternative solution that relies on clocks:
-					//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
+			if cs.CommitTime.IsZero() {
+				// "Now" makes it easier to sync up dev nodes.
+				// We add timeoutCommit to allow transactions
+				// to be gathered for the first block.
+				// And alternative solution that relies on clocks:
+				//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
 
-					cs.StartTime = cs.config.Commit(proposalBlockPart.Proposal.Timestamp)
-				} else {
-					cs.StartTime = cs.config.Commit(cs.config.Commit(cs.CommitTime))
-				}
-				sleepDuration := cs.StartTime.Sub(cmttime.Now())
-
-				cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
+				cs.StartTime = cs.config.Commit(proposalBlockPart.Proposal.Timestamp)
+			} else {
+				cs.StartTime = cs.config.Commit(cs.config.Commit(cs.CommitTime))
 			}
+			sleepDuration := cs.StartTime.Sub(cmttime.Now())
+
+			cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
 
 		} else {
 			// Happens during replay if we already saved the block but didn't commit

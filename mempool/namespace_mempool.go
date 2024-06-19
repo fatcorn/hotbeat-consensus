@@ -654,6 +654,8 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 	}
 	return txs
 }
+
+// sortNsTxs sort namespace txs result
 func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
 	var (
 		totalGas    int64
@@ -702,7 +704,9 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 
 	return txs, nsTable
 }
-func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int) []*mempoolTx {
+
+// ReapSortTxs execute sort txs
+func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int, sortType string) []*mempoolTx {
 
 	tx := mem.txs[namespaceId]
 	if tx.txs.Len() == 0 {
@@ -713,17 +717,20 @@ func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int)
 		memTx := e.Value.(*mempoolTx)
 		sortTxs = append(sortTxs, memTx)
 	}
-	//这里根据gas排序
-	//sort.Slice(sortTxs, func(i, j int) bool {
-	//	return sortTxs[i].gasWanted > sortTxs[j].gasWanted
-	//})
+	switch sortType {
+	case "gas":
+		sort.Slice(sortTxs, func(i, j int) bool {
+			return sortTxs[i].gasWanted > sortTxs[j].gasWanted
+		})
+	}
+
 	if limit > 0 && len(sortTxs) > limit {
 		sortTxs = sortTxs[:limit]
 	}
 	return sortTxs
 }
 
-// Safe for concurrent use by multiple goroutines.
+// ReapMaxTxs Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
@@ -741,6 +748,24 @@ func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 	}
 
 	return txs
+}
+
+// GetNamespaceSortType parse sort type from config
+func (mem *NamespaceMempool) GetNamespaceSortType(namespaceId types.Namespace, sort string) string {
+	if len(sort) == 0 {
+		return ""
+	}
+	sortTypes := make(map[string]string)
+	err := json.Unmarshal([]byte(sort), &sortTypes)
+	if err != nil {
+		mem.logger.Error("Parsing sort failed", "namespaceId", namespaceId, "sort", sort)
+		return ""
+	}
+	sortType, ok := sortTypes[strconv.FormatUint(uint64(namespaceId), 10)]
+	if ok {
+		return sortType
+	}
+	return ""
 }
 
 // Lock() must be help by the caller during execution.
@@ -823,8 +848,9 @@ func (mem *NamespaceMempool) recheckTxs() {
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
 			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-				Tx:   memTx.tx,
-				Type: abci.CheckTxType_Recheck,
+				Tx:          memTx.tx,
+				Type:        abci.CheckTxType_Recheck,
+				NamespaceId: uint64(memTx.namespaceId),
 			})
 			if err != nil {
 				mem.logger.Error("recheckTx", err, "err")
