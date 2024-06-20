@@ -2309,6 +2309,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			if err != nil {
 				panic(fmt.Sprintf("failed to apply block; error %v", err))
 			}
+			blockParts, err = proposalBlockPart.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
+			if err != nil {
+				cs.Logger.Error("unable to create proposal block tx part set", "error", err)
+			}
+			proposalBlockPart.ProposalBlockTxsParts = blockParts
 			proposalBlockPart.ProposalBlock.AppHash = stateCopy.AppHash
 			proposalBlockPart.ProposalBlock.LastResultsHash = stateCopy.LastResultsHash
 			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
