@@ -1,8 +1,4 @@
-package crypto
-
-import (
-	"github.com/cometbft/cometbft/hotstuff"
-)
+package bls12
 
 // Bitfield is an IDSet implemented by a bitfield. To check if an ID 'i' is present in the set, we simply check
 // if the bit at i-1 is set (because IDs start at 1). This scales poorly if IDs are not sequential.
@@ -29,15 +25,15 @@ func (bf Bitfield) isSet(byteIdx, bitIdx int) bool {
 }
 
 // index returns the byte index and the bit index to use based on the id.
-func index(id hotstuff.ID) (byteIdx, bitIdx int) {
+func index(id ID) (byteIdx, bitIdx int) {
 	i := int(id)
 	byteIdx = i / 8
 	bitIdx = i % 8
 	return
 }
 
-func id(byteIdx, bitIdx int) hotstuff.ID {
-	return hotstuff.ID(1 + (byteIdx * 8) + bitIdx)
+func id(byteIdx, bitIdx int) ID {
+	return ID(1 + (byteIdx * 8) + bitIdx)
 }
 
 // BitfieldFromBytes creates a bitfield from the given byte slice.
@@ -47,7 +43,7 @@ func BitfieldFromBytes(b []byte) Bitfield {
 		len:  0,
 	}
 	l := 0
-	bf.ForEach(func(_ hotstuff.ID) {
+	bf.ForEach(func(_ ID) {
 		l++
 	})
 	bf.len = l
@@ -60,7 +56,7 @@ func (bf Bitfield) Bytes() []byte {
 }
 
 // Add adds an ID to the set.
-func (bf *Bitfield) Add(id hotstuff.ID) {
+func (bf *Bitfield) Add(id ID) {
 	byteIdx, bitIdx := index(id)
 	if len(bf.data) <= byteIdx {
 		bf.extend(byteIdx + 1 - len(bf.data))
@@ -69,7 +65,7 @@ func (bf *Bitfield) Add(id hotstuff.ID) {
 }
 
 // Contains returns true if the set contains the ID.
-func (bf Bitfield) Contains(id hotstuff.ID) bool {
+func (bf Bitfield) Contains(id ID) bool {
 	byteIdx, bitIdx := index(id)
 	if len(bf.data) <= byteIdx {
 		return false
@@ -78,15 +74,15 @@ func (bf Bitfield) Contains(id hotstuff.ID) bool {
 }
 
 // ForEach calls f for each ID in the set.
-func (bf Bitfield) ForEach(f func(hotstuff.ID)) {
-	bf.RangeWhile(func(i hotstuff.ID) bool {
+func (bf Bitfield) ForEach(f func(ID)) {
+	bf.RangeWhile(func(i ID) bool {
 		f(i)
 		return true
 	})
 }
 
 // RangeWhile calls f for each ID in the set until f returns false.
-func (bf Bitfield) RangeWhile(f func(hotstuff.ID) bool) {
+func (bf Bitfield) RangeWhile(f func(ID) bool) {
 	for byteIdx := range bf.data {
 		for bitIdx := 0; bitIdx < 8; bitIdx++ {
 			if bf.isSet(byteIdx, bitIdx) {
@@ -104,5 +100,5 @@ func (bf Bitfield) Len() int {
 }
 
 func (bf Bitfield) String() string {
-	return hotstuff.IDSetToString(&bf)
+	return IDSetToString(&bf)
 }

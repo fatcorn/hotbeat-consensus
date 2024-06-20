@@ -3,8 +3,7 @@ package types
 import (
 	"bytes"
 	"fmt"
-	"github.com/cometbft/cometbft/hotstuff"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	"strings"
 
 	"github.com/cometbft/cometbft/libs/bits"
@@ -676,7 +675,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
 
 	// For every validator, get the precommit with extensions
 	sigs := make([]ExtendedCommitSig, len(voteSet.votes))
-	qcSigs := make([]hotstuff.QuorumSignature, 0, len(voteSet.votes))
+	qcSigs := make([]bls12.AggregateSignature, 0, len(voteSet.votes))
 
 	for i, v := range voteSet.votes {
 		if v != nil {
@@ -695,7 +694,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
 				panic(fmt.Errorf("create agg sign of height %d; %w",
 					v.Height, err))
 			}
-			qcSigs = append(qcSigs, aggSign)
+			qcSigs = append(qcSigs, *aggSign)
 		}
 	}
 

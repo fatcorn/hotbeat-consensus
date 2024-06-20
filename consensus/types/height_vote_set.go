@@ -100,6 +100,7 @@ func (hvs *HeightVoteSet) SetRound(round int32) {
 	defer hvs.mtx.Unlock()
 	newRound := cmtmath.SafeSubInt32(hvs.round, 1)
 	if hvs.round != 0 && (round < newRound) {
+		fmt.Println("SetRound() error ", "round", round, "newRound", newRound, "hvs.round", hvs.round)
 		panic("SetRound() must increment hvs.round")
 	}
 	for r := newRound; r <= round; r++ {

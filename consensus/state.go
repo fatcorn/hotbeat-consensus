@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	hotstuffConsensus "github.com/cometbft/cometbft/hotstuff/consensus"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	"io"
 	"os"
 	"runtime/debug"
@@ -18,17 +18,6 @@ import (
 	cfg "github.com/cometbft/cometbft/config"
 	cstypes "github.com/cometbft/cometbft/consensus/types"
 	"github.com/cometbft/cometbft/crypto"
-	"github.com/cometbft/cometbft/hotstuff"
-	"github.com/cometbft/cometbft/hotstuff/backend"
-	"github.com/cometbft/cometbft/hotstuff/blockchain"
-	"github.com/cometbft/cometbft/hotstuff/consensus/chainedhotstuff"
-	hotstuffCrypto "github.com/cometbft/cometbft/hotstuff/crypto"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
-	"github.com/cometbft/cometbft/hotstuff/crypto/keygen"
-	"github.com/cometbft/cometbft/hotstuff/eventloop"
-	"github.com/cometbft/cometbft/hotstuff/logging"
-	"github.com/cometbft/cometbft/hotstuff/modules"
-	"github.com/cometbft/cometbft/hotstuff/synchronizer"
 	cmtevents "github.com/cometbft/cometbft/libs/events"
 	"github.com/cometbft/cometbft/libs/fail"
 	cmtjson "github.com/cometbft/cometbft/libs/json"
@@ -160,9 +149,6 @@ type State struct {
 
 	// offline state sync height indicating to which height the node synced offline
 	offlineStateSyncHeight int64
-
-	s         modules.Synchronizer
-	consensus modules.Consensus
 }
 
 // StateOption sets an optional parameter on the State.
@@ -223,38 +209,6 @@ func NewState(
 	// NOTE: we do not call scheduleRound0 yet, we do that upon Start()
 
 	cs.BaseService = *service.NewBaseService(nil, "State", cs)
-
-	sync := synchronizer.New(synchronizer.NewViewDuration(
-		1000*10,
-		float64(1000*10),
-		float64(1000*10),
-		float64(1000*10),
-	))
-	loggingModule := logging.New("hotstuff")
-	configModule, _ := backend.NewSubConfig(loggingModule)
-	chainedHotstuff := hotstuffConsensus.New(chainedhotstuff.New(), blockExec, cs.state)
-	// get private key and certificates
-	priKey, _ := privValidator.GetPrivKey()
-	blsPrivateKey := bls12.PrivateKey{}
-	blsPrivateKey.FromBytes(priKey.Bytes())
-	privateKeyPEM, _ := keygen.PrivateKeyToPEM(hotstuff.PrivateKey(&blsPrivateKey))
-	privKey, _ := keygen.ParsePrivateKey(privateKeyPEM)
-	opt := modules.NewOptions(0, config.ShouldUseAggQC, config.ShouldVerifyVotesSync, privKey)
-	builder := modules.NewBuilder(0, privKey)
-	builder.Add(
-		loggingModule,
-		eventloop.New(1000),
-		blockchain.New(),
-		chainedHotstuff,
-		NewVotingMachine(),
-		hotstuffCrypto.NewCache(bls12.New(), 100),
-		sync,
-		configModule,
-		opt,
-	)
-	builder.Build()
-	cs.s = sync
-	cs.consensus = chainedHotstuff
 	cs.updateToState(state)
 
 	return cs
@@ -344,14 +298,6 @@ func (cs *State) SetPrivValidator(priv types.PrivValidator) {
 	if err := cs.updatePrivValidatorPubKey(); err != nil {
 		cs.Logger.Error("failed to get private validator pubkey", "err", err)
 	}
-}
-
-// SetHotstuffOpts sets the hotstuff opts
-func (cs *State) SetHotstuffOpts(opts *modules.Options) {
-	valIdx, _ := cs.Validators.GetByAddress(cs.privValidatorPubKey.Address())
-	opt := modules.NewOptions(hotstuff.ID(valIdx),
-		opts.ShouldUseAggQC(), opts.ShouldVerifyVotesSync(), opts.PrivateKey())
-	cs.consensus.SetOpts(&opt)
 }
 
 // SetTimeoutTicker sets the local timer. It may be useful to overwrite for
@@ -1155,6 +1101,9 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	case cstypes.RoundStepNewHeight:
 		// NewRound event fired from enterNewRound.
 		// XXX: should we fire timeout here (for timeout commit)?
+		if cs.privValidatorPubKey == nil {
+			return
+		}
 		address := cs.privValidatorPubKey.Address()
 
 		// if not a validator, we're done
@@ -1182,6 +1131,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			}
 			vls := cs.state.Validators.CopyIncrementProposerPriority(round)
 			timeoutVote.LeaderAddress = vls.GetProposer().Address
+			cs.Logger.Info("new round message ", "height", ti.Height, "round", round, "leader", timeoutVote.LeaderAddress.String())
 			cs.sendInternalMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
 			if timeoutVote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
 				if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
@@ -1399,10 +1349,10 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 			panic("Method createProposalBlock should not provide a nil block without errors")
 		}
 		if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
-			cs.Logger.Error("unable to create proposal block,Last commit block is null ", "block", block.LastBlockID)
+			cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height)
 			if retries < 3 {
 				time.Sleep(cs.config.TimeoutPropose / 3)
-				cs.decideProposal(height, round, retries+1)
+				go cs.decideProposal(height, round, retries+1)
 			}
 
 			return
@@ -2458,7 +2408,7 @@ func (cs *State) tryAddVote(vote *types.Vote, peerID p2p.ID) (bool, error) {
 }
 
 func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error) {
-	cs.Logger.Debug(
+	cs.Logger.Info(
 		"adding vote",
 		"vote_height", vote.Height,
 		"vote_type", vote.Type,
@@ -2466,6 +2416,9 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"val_address", vote.ValidatorAddress.String(),
 		"cs_height", cs.Height-1,
 		"extLen", len(vote.Extension),
+		"round", vote.Round,
+		"vote_time", vote.Timestamp.String(),
+		"now time", cmttime.Now().String(),
 		"extSigLen", len(vote.ExtensionSignature),
 	)
 
@@ -2536,7 +2489,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 
 	publicKeyList := [][]byte{}
 	publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
-	if !bls.VerifyOne(si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
+	if !bls.VerifyOne(*si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
 		cs.Logger.Error("Add vote verify sign error", "vote", vote.ToProto().String(), "sign", hex.EncodeToString(vote.Signature))
 		return false, types.ErrVoteInvalidSignature
 	}
@@ -2627,12 +2580,16 @@ func (cs *State) signVote(
 		}
 	}
 	v := vote.ToProto()
-
-	err := cs.consensus.SignVote(cs.state.ChainID, v, valIdx)
+	signBytes := types.VoteSignBytes(cs.state.ChainID, v)
+	blsPrivateKey := bls12.PrivateKey{}
+	pk, _ := cs.privValidator.GetPrivKey()
+	blsPrivateKey.FromBytes(pk.Bytes())
+	bls := bls12.New()
+	sig, err := bls.Sign(signBytes, bls12.ID(valIdx), &blsPrivateKey)
 	if err != nil {
 		panic(fmt.Sprintf("non-recoverable error when signing vote %v: %v", vote, err))
 	}
-	vote.Signature = v.Signature
+	vote.Signature = sig.ToBytes()
 
 	return vote, err
 }

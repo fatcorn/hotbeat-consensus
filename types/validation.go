@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/batch"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	"github.com/cometbft/cometbft/crypto/tmhash"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 )
 
@@ -292,7 +292,7 @@ func verifyCommitBatch(
 	if err != nil {
 		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
 	}
-	if !bls.VerifyOne(agg, voteSignBytes, publicKeyList) {
+	if !bls.VerifyOne(*agg, voteSignBytes, publicKeyList) {
 		return err
 	}
 

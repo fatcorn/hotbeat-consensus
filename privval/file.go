@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	"os"
 	"time"
 
@@ -164,7 +164,7 @@ type FilePV struct {
 func NewFilePV(privKey crypto.PrivKey, keyFilePath, stateFilePath string) *FilePV {
 	blsPrivateKey := bls12.PrivateKey{}
 	blsPrivateKey.FromBytes(privKey.Bytes())
-	publicKey := blsPrivateKey.Public().(*bls12.PublicKey)
+	publicKey := blsPrivateKey.Public()
 	return &FilePV{
 		Key: FilePVKey{
 			Address:    privKey.PubKey().Address(),

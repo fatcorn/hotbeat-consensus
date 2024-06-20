@@ -3,8 +3,8 @@ package types
 import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/crypto"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	cryptoenc "github.com/cometbft/cometbft/crypto/encoding"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
 

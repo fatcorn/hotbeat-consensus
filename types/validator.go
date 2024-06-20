@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/cometbft/cometbft/crypto"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	ce "github.com/cometbft/cometbft/crypto/encoding"
-	"github.com/cometbft/cometbft/hotstuff/crypto/bls12"
 	cmtrand "github.com/cometbft/cometbft/libs/rand"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 )
