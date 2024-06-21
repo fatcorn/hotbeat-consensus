@@ -95,13 +95,13 @@ func (hvs *HeightVoteSet) Round() int32 {
 }
 
 // Create more RoundVoteSets up to round.
-func (hvs *HeightVoteSet) SetRound(round int32) {
+func (hvs *HeightVoteSet) SetRound(round int32) bool {
 	hvs.mtx.Lock()
 	defer hvs.mtx.Unlock()
 	newRound := cmtmath.SafeSubInt32(hvs.round, 1)
 	if hvs.round != 0 && (round < newRound) {
 		fmt.Println("SetRound() error ", "round", round, "newRound", newRound, "hvs.round", hvs.round)
-		panic("SetRound() must increment hvs.round")
+		return false
 	}
 	for r := newRound; r <= round; r++ {
 		if _, ok := hvs.roundVoteSets[r]; ok {
@@ -110,6 +110,7 @@ func (hvs *HeightVoteSet) SetRound(round int32) {
 		hvs.addRound(r)
 	}
 	hvs.round = round
+	return true
 }
 
 func (hvs *HeightVoteSet) addRound(round int32) {

@@ -1516,21 +1516,11 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 		return
 	}
 
-	// Validate proposal block, from consensus' perspective
-	err := cs.blockExec.ValidateBlock(cs.state, proposalBlockPart.ProposalBlock)
-	if err != nil {
-		// ProposalBlock is invalid, prevote nil.
-		logger.Error("prevote step: consensus deems this block invalid; prevoting nil",
-			"err", err)
-		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
-		return
-	}
-
 	// Prevote cs.ProposalBlock
 	// NOTE: the proposal signature is validated when it is received,
 	// and the proposal block parts are validated as they are received (against the merkle hash in the proposal)
 	logger.Debug("prevote step: ProposalBlock is valid")
-	cs.signAddVote(cmtproto.PrevoteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil)
+	cs.signAddVote(cmtproto.PrevoteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockTxsParts.Header(), nil)
 }
 
 // Enter: any +2/3 prevotes at next round.
@@ -2316,6 +2306,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			proposalBlockPart.ProposalBlockTxsParts = blockParts
 			proposalBlockPart.ProposalBlock.AppHash = stateCopy.AppHash
 			proposalBlockPart.ProposalBlock.LastResultsHash = stateCopy.LastResultsHash
+			stateCopy.LastBlockID.PartSetHeader = blockParts.Header()
 			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
 				cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
 			} else {
@@ -2508,7 +2499,9 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		}
 		return added, err
 	}
-	votes.SetRound(vote.Round)
+	if !votes.SetRound(vote.Round) {
+		return false, types.ErrVoteInvalidRound
+	}
 	cs.VoteMap[vote.Height] = votes
 	if vote.Round == cs.Round {
 		vals := cs.state.Validators

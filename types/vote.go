@@ -28,6 +28,8 @@ var (
 	ErrVoteNil                       = errors.New("nil vote")
 	ErrVoteExtensionAbsent           = errors.New("vote extension absent")
 	ErrInvalidVoteExtension          = errors.New("invalid vote extension")
+
+	ErrVoteInvalidRound = errors.New("invalid round")
 )
 
 type ErrVoteConflictingVotes struct {
