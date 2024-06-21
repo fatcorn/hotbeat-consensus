@@ -3,6 +3,7 @@ package mempool
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
@@ -655,7 +656,9 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
 	sort.Slice(nsTxs, func(i, j int) bool {
-		return nsTxs[i].namespaceId < nsTxs[j].namespaceId
+		iBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[i].namespaceId))
+		jBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[j].namespaceId))
+		return bytes.Compare(iBytes, jBytes) < 0
 	})
 	offset := 0
 	for _, nsTx := range nsTxs {
@@ -686,7 +689,6 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 			Offset:      offset,
 		})
 	}
-
 	return txs, nsTable
 }
 
