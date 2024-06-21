@@ -266,7 +266,6 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// https://github.com/tendermint/tendermint/issues/5796
 
 		if !memTx.isSender(peerID) {
-			memR.Logger.Info("received tx from mempool send to p2p", "peerID", peerID, "namespaceId", namespaceId)
 			success := peer.Send(p2p.Envelope{
 				ChannelID: MempoolChannel,
 				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
