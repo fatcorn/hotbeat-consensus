@@ -501,6 +501,7 @@ func (r *Reactor) ensurePeers() {
 				case errMaxAttemptsToDial, errTooEarlyToDial:
 					r.Logger.Debug(err.Error(), "addr", addr)
 				default:
+					r.book.RemoveAddress(addr)
 					r.Logger.Debug(err.Error(), "addr", addr)
 				}
 			}
