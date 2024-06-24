@@ -483,6 +483,7 @@ FOR_LOOP:
 
 			if err == nil {
 				// validate the block before we persist it
+				state.LastBlockID = first.LastBlockID
 				err = bcR.blockExec.ValidateBlock(state, first)
 			}
 			if err == nil {
@@ -534,6 +535,19 @@ FOR_LOOP:
 				// TODO This is bad, are we zombie?
 				panic(fmt.Sprintf("Failed to process committed block (%d:%X): %v", first.Height, first.Hash(), err))
 			}
+
+			if first.Height > 1 {
+				if first.LastCommit.Round > 0 && state.LastValidators.GetProposer().Address.String() != first.ProposerAddress.String() {
+					nValSet := state.Validators.Copy()
+					nValSet.IncrementProposerPriority(first.LastCommit.Round)
+					state.Validators = nValSet
+
+					nextValSet := state.Validators.Copy()
+					nextValSet.IncrementProposerPriority(1)
+					state.NextValidators = nextValSet
+				}
+			}
+
 			bcR.metrics.recordBlockMetrics(first)
 			blocksSynced++
 

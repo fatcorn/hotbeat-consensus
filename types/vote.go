@@ -200,6 +200,8 @@ func (vote *Vote) String() string {
 		typeString = "Prevote"
 	case cmtproto.PrecommitType:
 		typeString = "Precommit"
+	case cmtproto.ProposalTimeoutType:
+		typeString = "ProposalTimeoutType"
 	default:
 		panic("Unknown vote type")
 	}

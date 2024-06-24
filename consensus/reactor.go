@@ -602,6 +602,18 @@ OUTER_LOOP:
 			rs.ProposalBlockParts,
 			rs.ProposalBlockTxsParts,
 		}
+
+		if rs.Height > prs.Height && prs.Height > 1 {
+			loadBlock := conR.conS.blockStore.LoadBlock(prs.Height + 1)
+			if loadBlock != nil && loadBlock.LastCommit != nil {
+				rs := conR.conS.GetRoundState()
+
+				proposals = rs.GetProposalBlockPart(loadBlock.Height-1, loadBlock.LastCommit.Round)
+				if proposals.Proposal == nil {
+					logger.Info("Get proposal block part nil", "height", prs.Height, "round", loadBlock.LastCommit.Round, "loadBlock.Height", loadBlock.Height)
+				}
+			}
+		}
 		if (proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && !prs.Proposal) ||
 			(proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && rs.Round > prs.Round) {
 			// Proposal: share the proposal metadata with peer.
