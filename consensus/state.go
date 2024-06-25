@@ -1355,7 +1355,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 				cs.Logger.Info("last commit block nil", "sign", sign.Signature, "validator", sign.String())
 			}
 
-			cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round)
+			cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round, "block id", block.LastCommit.BlockID.String())
 			if retries < 3 {
 				time.Sleep(cs.config.TimeoutPropose / 3)
 				go cs.decideProposal(height, round, retries+1)
@@ -2422,6 +2422,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"vote_time", vote.Timestamp.String(),
 		"now time", cmttime.Now().String(),
 		"extSigLen", len(vote.ExtensionSignature),
+		"block id", vote.BlockID.String(),
 	)
 
 	if vote.Height < cs.Height-1 || (vote.Height == cs.Height-1 && vote.Round < cs.Round) {
