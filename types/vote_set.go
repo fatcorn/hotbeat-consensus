@@ -310,10 +310,12 @@ func (voteSet *VoteSet) addVerifiedVote(
 	votesByBlock.addVerifiedVote(vote, votingPower)
 
 	// If we just crossed the quorum threshold and have 2/3 majority...
+	println("vote set add vote", "origSum", origSum, "quorum", quorum, "votesByBlock.sum", votesByBlock.sum, "vote.BlockID", vote.BlockID.String(), "voteSet.maj23 ", voteSet.maj23, "round", voteSet.round)
 	if origSum < quorum && quorum <= votesByBlock.sum {
 		// Only consider the first quorum reached
 		if voteSet.maj23 == nil {
 			maj23BlockID := vote.BlockID
+			println("set maj23", maj23BlockID, "round", voteSet.round)
 			voteSet.maj23 = &maj23BlockID
 			// And also copy votes over to voteSet.votes
 			for i, vote := range votesByBlock.votes {
