@@ -315,7 +315,7 @@ func (voteSet *VoteSet) addVerifiedVote(
 		// Only consider the first quorum reached
 		if voteSet.maj23 == nil {
 			maj23BlockID := vote.BlockID
-			println("set maj23", maj23BlockID, "round", voteSet.round)
+			println("set maj23", maj23BlockID.String(), "round", voteSet.round)
 			voteSet.maj23 = &maj23BlockID
 			// And also copy votes over to voteSet.votes
 			for i, vote := range votesByBlock.votes {
