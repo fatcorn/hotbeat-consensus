@@ -281,7 +281,12 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	block.AppHash = abciResponse.AppHash
 	block.LastResultsHash = TxResultsHash(abciResponse.TxResults)
+	proposalBlockTxsParts, err := block.MakePartSet(types.BlockPartSizeBytes)
+	if err != nil {
+		return state, err
+	}
 	blockID.Hash = block.Hash()
+	blockID.PartSetHeader = proposalBlockTxsParts.Header()
 
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
@@ -294,19 +299,25 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	fail.Fail() // XXX
 
+	// Lock mempool, commit app state, update mempoool.
+	retainHeight, err := blockExec.Commit(state, block, abciResponse)
+	if err != nil {
+		return state, fmt.Errorf("commit failed for application: %v", err)
+	}
 	// Update the app hash and save the state.
 	state.AppHash = abciResponse.AppHash
 	if err := blockExec.store.Save(state); err != nil {
 		return state, err
 	}
 
+	seenExtendedCommit := block.LastCommit.WrappedExtendedCommit()
+	seenExtendedCommit.BlockID = blockID
+	seenExtendedCommit.Height = block.Height
+
+	blockExec.blockStore.SaveBlock(block, proposalBlockTxsParts, seenExtendedCommit.ToCommit())
+
 	fail.Fail() // XXX
 
-	// Lock mempool, commit app state, update mempoool.
-	retainHeight, err := blockExec.Commit(state, block, abciResponse)
-	if err != nil {
-		return state, fmt.Errorf("commit failed for application: %v", err)
-	}
 	if retainHeight > 0 {
 		pruned, err := blockExec.pruneBlocks(retainHeight, state)
 		if err != nil {

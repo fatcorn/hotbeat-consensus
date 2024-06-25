@@ -2313,11 +2313,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			proposalBlockPart.ProposalBlock.AppHash = stateCopy.AppHash
 			proposalBlockPart.ProposalBlock.LastResultsHash = stateCopy.LastResultsHash
 			stateCopy.LastBlockID.PartSetHeader = blockParts.Header()
-			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
-				cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
-			} else {
-				cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
-			}
 			cs.RoundState.SetProposalBlockPart(blockHeight, round, proposalBlockPart)
 			cs.Proposal = proposalBlockPart.Proposal
 			cs.ProposalBlock = proposalBlockPart.ProposalBlock
