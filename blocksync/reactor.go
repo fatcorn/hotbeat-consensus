@@ -435,20 +435,23 @@ FOR_LOOP:
 
 			// See if there are any blocks to sync.
 			first, second, extCommit := bcR.pool.PeekTwoBlocks()
-			if first == nil || second == nil {
+			if first == nil {
 				// we need to have fetched two consecutive blocks in order to
 				// perform blocksync verification
 				continue FOR_LOOP
+			}
+			if first != nil && second != nil {
+				if first.Height+1 != second.Height {
+					// Panicking because this is an obvious bug in the block pool, which is totally under our control
+					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
+				}
 			}
 			// Some sanity checks on heights
 			if state.LastBlockHeight > 0 && state.LastBlockHeight+1 != first.Height {
 				// Panicking because the block pool's height  MUST keep consistent with the state; the block pool is totally under our control
 				panic(fmt.Errorf("peeked first block has unexpected height; expected %d, got %d", state.LastBlockHeight+1, first.Height))
 			}
-			if first.Height+1 != second.Height {
-				// Panicking because this is an obvious bug in the block pool, which is totally under our control
-				panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
-			}
+
 			if extCommit == nil && state.ConsensusParams.ABCI.VoteExtensionsEnabled(first.Height) {
 				// See https://github.com/tendermint/tendermint/pull/8433#discussion_r866790631
 				panic(fmt.Errorf("peeked first block without extended commit at height %d - possible node store corruption", first.Height))
@@ -478,8 +481,10 @@ FOR_LOOP:
 			// first.Hash() doesn't verify the tx contents, so MakePartSet() is
 			// currently necessary.
 			// TODO(sergio): Should we also validate against the extended commit?
-			err = state.Validators.VerifyCommitLight(
-				chainID, firstID, first.Height, second.LastCommit)
+			if first != nil && second != nil {
+				err = state.Validators.VerifyCommitLight(
+					chainID, firstID, first.Height, second.LastCommit)
+			}
 
 			if err == nil {
 				// validate the block before we persist it
@@ -505,12 +510,14 @@ FOR_LOOP:
 					// still need to clean up the rest.
 					bcR.Switch.StopPeerForError(peer, ErrReactorValidation{Err: err})
 				}
-				peerID2 := bcR.pool.RemovePeerAndRedoAllPeerRequests(second.Height)
-				peer2 := bcR.Switch.Peers().Get(peerID2)
-				if peer2 != nil && peer2 != peer {
-					// NOTE: we've already removed the peer's request, but we
-					// still need to clean up the rest.
-					bcR.Switch.StopPeerForError(peer2, ErrReactorValidation{Err: err})
+				if first != nil && second != nil {
+					peerID2 := bcR.pool.RemovePeerAndRedoAllPeerRequests(second.Height)
+					peer2 := bcR.Switch.Peers().Get(peerID2)
+					if peer2 != nil && peer2 != peer {
+						// NOTE: we've already removed the peer's request, but we
+						// still need to clean up the rest.
+						bcR.Switch.StopPeerForError(peer2, ErrReactorValidation{Err: err})
+					}
 				}
 				continue FOR_LOOP
 			}
@@ -525,7 +532,17 @@ FOR_LOOP:
 				// guaranteed to be populated by the peer if extensions are not enabled.
 				// Currently, the peer should provide an extCommit even if the vote extension data are absent
 				// but this may change so using second.LastCommit is safer.
-				bcR.store.SaveBlock(first, firstParts, second.LastCommit)
+				var commit *types.Commit
+				if second == nil {
+					seenExtendedCommit := first.LastCommit.WrappedExtendedCommit()
+					seenExtendedCommit.BlockID = state.LastBlockID
+					seenExtendedCommit.Height = first.Height
+					commit = seenExtendedCommit.ToCommit()
+				} else {
+					commit = second.LastCommit
+				}
+
+				bcR.store.SaveBlock(first, firstParts, commit)
 			}
 
 			// TODO: same thing for app - but we would need a way to

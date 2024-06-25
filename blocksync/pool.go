@@ -209,7 +209,7 @@ func (pool *BlockPool) IsCaughtUp() bool {
 	// Note we use maxPeerHeight - 1 because to sync block H requires block H+1
 	// to verify the LastCommit.
 	receivedBlockOrTimedOut := pool.height > 0 || time.Since(pool.startTime) > 5*time.Second
-	ourChainIsLongestAmongPeers := pool.maxPeerHeight == 0 || pool.height >= (pool.maxPeerHeight-1)
+	ourChainIsLongestAmongPeers := pool.maxPeerHeight == 0 || pool.height > (pool.maxPeerHeight)
 	isCaughtUp := receivedBlockOrTimedOut && ourChainIsLongestAmongPeers
 	return isCaughtUp
 }
