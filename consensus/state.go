@@ -731,9 +731,9 @@ func (cs *State) updateToState(state sm.State) {
 		// to be gathered for the first block.
 		// And alternative solution that relies on clocks:
 		// cs.StartTime = state.LastBlockTime.Add(timeoutCommit)
-		cs.StartTime = cs.config.Commit(cmttime.Now())
+		cs.StartTime = cs.config.ProposeTime(cmttime.Now())
 	} else {
-		cs.StartTime = cs.config.Commit(cs.CommitTime)
+		cs.StartTime = cs.config.ProposeTime(cs.CommitTime)
 	}
 
 	cs.Validators = validators
@@ -2332,9 +2332,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 				// And alternative solution that relies on clocks:
 				//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
 
-				cs.StartTime = cs.config.Commit(proposalBlockPart.Proposal.Timestamp)
+				cs.StartTime = cs.config.ProposeTime(proposalBlockPart.Proposal.Timestamp)
 			} else {
-				cs.StartTime = cs.config.Commit(cs.config.Commit(cs.CommitTime))
+				cs.StartTime = cs.config.ProposeTime(cs.config.ProposeTime(cs.CommitTime))
 			}
 			sleepDuration := cs.StartTime.Sub(cmttime.Now())
 

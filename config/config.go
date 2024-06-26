@@ -1003,8 +1003,8 @@ type ConsensusConfig struct {
 func DefaultConsensusConfig() *ConsensusConfig {
 	return &ConsensusConfig{
 		WalPath:                      filepath.Join(DefaultDataDir, "cs.wal", "wal"),
-		TimeoutPropose:               3000 * time.Millisecond,
-		TimeoutProposeDelta:          500 * time.Millisecond,
+		TimeoutPropose:               300 * time.Millisecond,
+		TimeoutProposeDelta:          2000 * time.Millisecond,
 		TimeoutPrevote:               1000 * time.Millisecond,
 		TimeoutPrevoteDelta:          500 * time.Millisecond,
 		TimeoutPrecommit:             1000 * time.Millisecond,
@@ -1062,6 +1062,11 @@ func (cfg *ConsensusConfig) Precommit(round int32) time.Duration {
 	return time.Duration(
 		cfg.TimeoutPrecommit.Nanoseconds()+cfg.TimeoutPrecommitDelta.Nanoseconds()*int64(round),
 	) * time.Nanosecond
+}
+
+// ProposeTime returns the amount of time to wait for propose
+func (cfg *ConsensusConfig) ProposeTime(t time.Time) time.Time {
+	return t.Add(cfg.TimeoutPropose)
 }
 
 // Commit returns the amount of time to wait for straggler votes after receiving +2/3 precommits
