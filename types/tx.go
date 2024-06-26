@@ -41,6 +41,8 @@ type (
 type NamespacePort struct {
 	NamespaceId              Namespace
 	Port                     int
+	WsPort                   int
+	TmWsPort                 int
 	Module                   string
 	ChainId                  *big.Int
 	VMModuleDependentModules []string
