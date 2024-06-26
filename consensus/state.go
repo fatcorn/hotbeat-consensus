@@ -2418,6 +2418,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"now time", cmttime.Now().String(),
 		"extSigLen", len(vote.ExtensionSignature),
 		"block id", vote.BlockID.String(),
+		"peerID", peerID,
 	)
 
 	if vote.Height < cs.Height-1 || (vote.Height == cs.Height-1 && vote.Round < cs.Round) {
@@ -2500,9 +2501,6 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 			cs.metrics.DuplicateVote.Add(1)
 		}
 		return added, err
-	}
-	if !votes.SetRound(vote.Round) {
-		return false, types.ErrVoteInvalidRound
 	}
 	cs.VoteMap[vote.Height] = votes
 	if vote.Round == cs.Round {

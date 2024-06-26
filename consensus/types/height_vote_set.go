@@ -151,6 +151,11 @@ func (hvs *HeightVoteSet) AddVote(vote *types.Vote, peerID p2p.ID, extEnabled bo
 		voteSet = hvs.getVoteSet(vote.Round, vote.Type)
 	}
 	added, err = voteSet.AddVote(vote)
+	if voteSet.HasTwoThirdsMajority() {
+		if vote.Round > hvs.round {
+			hvs.round = vote.Round
+		}
+	}
 	return
 }
 

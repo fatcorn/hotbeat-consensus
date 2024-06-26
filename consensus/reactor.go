@@ -610,7 +610,7 @@ OUTER_LOOP:
 
 				proposals = rs.GetProposalBlockPart(loadBlock.Height-1, loadBlock.LastCommit.Round)
 				if proposals.Proposal == nil {
-					logger.Info("Get proposal block part nil", "height", prs.Height, "round", loadBlock.LastCommit.Round, "loadBlock.Height", loadBlock.Height)
+					logger.Debug("Get proposal block part nil", "height", prs.Height, "round", loadBlock.LastCommit.Round, "loadBlock.Height", loadBlock.Height)
 				}
 			}
 		}
