@@ -60,6 +60,15 @@ func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTabl
 	return protoTable
 }
 
+func IsNamespaceIdExist(protoTable []*cmtproto.NamespaceTableEntries, namespaceId uint64) bool {
+	for _, entry := range protoTable {
+		if entry.Namespace == namespaceId {
+			return true
+		}
+	}
+	return false
+}
+
 // Hash computes the TMHASH hash of the wire encoded transaction.
 func (tx Tx) Hash() []byte {
 	return tmhash.Sum(tx)
