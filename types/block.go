@@ -396,6 +396,53 @@ func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
 	return b, b.ValidateBasic()
 }
 
+// ListNamespaceIdTxs list every txs with namespaceId
+func (b *Block) ListNamespaceIdTxs(namespaceId uint64) ([][]byte, error) {
+	if b == nil {
+		return nil, errors.New("nil Block")
+	}
+
+	if !b.isIncludeNamespace(namespaceId) {
+		return nil, nil
+	}
+
+	prefixOffset := int32(0)
+	postfixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if entry.Namespace == namespaceId {
+			postfixOffset = entry.Offset
+			break
+		}
+		prefixOffset = entry.Offset
+	}
+
+	return b.Txs.ToSliceOfBytes()[prefixOffset:postfixOffset], nil
+}
+
+func (b *Block) isIncludeNamespace(namespaceId uint64) bool {
+	for _, entries := range b.NsTable {
+		if entries.Namespace == namespaceId {
+			return true
+		}
+	}
+	return false
+}
+
+// GetTxNamespaceIdByIndex get namespaceId by index
+func (b *Block) GetTxNamespaceIdByIndex(index int32) (uint64, error) {
+	if b == nil {
+		return 0, errors.New("nil Block")
+	}
+	prefixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if index < entry.Offset && index >= prefixOffset {
+			return entry.Namespace, nil
+		}
+		prefixOffset = entry.Offset
+	}
+	return 0, nil
+}
+
 //-----------------------------------------------------------------------------
 
 // MaxDataBytes returns the maximum size of block's data.

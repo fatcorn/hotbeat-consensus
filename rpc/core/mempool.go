@@ -194,7 +194,6 @@ func (env *Environment) CheckTx(_ *rpctypes.Context, tx types.Tx) (*ctypes.Resul
 }
 
 func GetTxNamespaceId(innerNamespaceId types.Namespace, outerNamespaceId types.Namespace) (types.Namespace, error) {
-	fmt.Printf("GetTxNamespaceId=============innerNamespaceId=%v,outerNamespaceId=%v,", innerNamespaceId, outerNamespaceId)
 	if innerNamespaceId == 0 {
 		return outerNamespaceId, nil
 	}

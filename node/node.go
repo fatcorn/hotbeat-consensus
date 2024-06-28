@@ -813,7 +813,6 @@ func (n *Node) startNamespaceRPC() {
 		for {
 			select {
 			case namespacePort := <-types.NamespacePortWaitCh:
-				n.Logger.Info(fmt.Sprintf("starting namespace gRPC server namespaceId=%v,port=%v", namespacePort.NamespaceId, namespacePort.Port))
 				listen, err := n.newNamespaceRPC(namespacePort)
 				if err != nil {
 					n.Logger.Error("Error starting namespace gRPC server", "err", err)

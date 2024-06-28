@@ -1,6 +1,7 @@
 package types
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -38,6 +39,7 @@ type ConsensusParams struct {
 	Validator ValidatorParams `json:"validator"`
 	Version   VersionParams   `json:"version"`
 	ABCI      ABCIParams      `json:"abci"`
+	Mempool   MempoolParams   `json:"mempool"`
 }
 
 // BlockParams define limits on the block size and gas plus minimum time
@@ -62,6 +64,10 @@ type ValidatorParams struct {
 
 type VersionParams struct {
 	App uint64 `json:"app"`
+}
+
+type MempoolParams struct {
+	Sort string `json:"sort"`
 }
 
 // ABCIParams configure ABCI functionality specific to the Application Blockchain
@@ -90,6 +96,7 @@ func DefaultConsensusParams() *ConsensusParams {
 		Validator: DefaultValidatorParams(),
 		Version:   DefaultVersionParams(),
 		ABCI:      DefaultABCIParams(),
+		Mempool:   DefaultMempoolParams(),
 	}
 }
 
@@ -98,6 +105,13 @@ func DefaultBlockParams() BlockParams {
 	return BlockParams{
 		MaxBytes: 22020096, // 21MB
 		MaxGas:   -1,
+	}
+}
+
+// DefaultMempoolParams returns a default MempoolParams.
+func DefaultMempoolParams() MempoolParams {
+	return MempoolParams{
+		Sort: "",
 	}
 }
 
@@ -191,6 +205,13 @@ func (params ConsensusParams) ValidateBasic() error {
 
 	if len(params.Validator.PubKeyTypes) == 0 {
 		return errors.New("len(Validator.PubKeyTypes) must be greater than 0")
+	}
+	if len(params.Mempool.Sort) > 0 {
+		newSort := make(map[string]string)
+		err := json.Unmarshal([]byte(params.Mempool.Sort), &newSort)
+		if err != nil {
+			return errors.New("params.Mempool.Sort unmarshal error")
+		}
 	}
 
 	// Check if keyType is a known ABCIPubKeyType
@@ -319,6 +340,9 @@ func (params ConsensusParams) Update(params2 *cmtproto.ConsensusParams) Consensu
 	if params2.Abci != nil {
 		res.ABCI.VoteExtensionsEnableHeight = params2.Abci.GetVoteExtensionsEnableHeight()
 	}
+	if params2.Mempool != nil {
+		res.Mempool.Sort = params2.Mempool.Sort
+	}
 	return res
 }
 
@@ -341,6 +365,9 @@ func (params *ConsensusParams) ToProto() cmtproto.ConsensusParams {
 		},
 		Abci: &cmtproto.ABCIParams{
 			VoteExtensionsEnableHeight: params.ABCI.VoteExtensionsEnableHeight,
+		},
+		Mempool: &cmtproto.MempoolParams{
+			Sort: params.Mempool.Sort,
 		},
 	}
 }
@@ -365,6 +392,11 @@ func ConsensusParamsFromProto(pbParams cmtproto.ConsensusParams) ConsensusParams
 	}
 	if pbParams.Abci != nil {
 		c.ABCI.VoteExtensionsEnableHeight = pbParams.Abci.GetVoteExtensionsEnableHeight()
+	}
+	if pbParams.Mempool != nil {
+		c.Mempool = MempoolParams{
+			Sort: pbParams.Mempool.Sort,
+		}
 	}
 	return c
 }

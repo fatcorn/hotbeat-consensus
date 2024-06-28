@@ -584,7 +584,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
 	return txs
 }
 
-func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ string) (types.Txs, types.NamespaceTable) {
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 

@@ -125,7 +125,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
 			for {
 				if !memR.IsRunning() || !peer.IsRunning() {
-					memR.mempool.logger.Info("Quit p2p peer", "p2pID", peer.ID())
+					memR.mempool.logger.Info("Stop p2p peer", "p2pID", peer.ID())
 					return
 				}
 				select {
@@ -184,7 +184,7 @@ func (memR *NamespaceReactor) RemovePeer(peer p2p.Peer, _ interface{}) {
 // Receive implements Reactor.
 // It adds any received transactions to the mempool.
 func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
-	memR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
+	memR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 	switch msg := e.Message.(type) {
 	case *protomem.Txs:
 		protoTxs := msg.GetTxs()
@@ -266,7 +266,6 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// https://github.com/tendermint/tendermint/issues/5796
 
 		if !memTx.isSender(peerID) {
-			memR.Logger.Info("received tx from mempool send to p2p", "peerID", peerID, "namespaceId", namespaceId)
 			success := peer.Send(p2p.Envelope{
 				ChannelID: MempoolChannel,
 				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},

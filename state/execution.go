@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	sysLog "log"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -124,9 +123,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 
-	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas)
-	sysLog.Println("ReapMaxBytesMaxGasNsTable========>", nsTable)
-	fmt.Printf("nstable %v", nsTable)
+	sort := state.ConsensusParams.Mempool.Sort
+
+	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, sort)
+	if txs.Len() > 0 {
+		blockExec.logger.Info("Reap txs and namespace table from mem pool", "txsSize", txs.Len(), "nsTable", nsTable, "maxReapBytes", maxReapBytes, "maxGas", maxGas, "sort", sort)
+	}
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
@@ -700,7 +702,11 @@ func fireEvents(
 	}
 
 	for i, tx := range block.Data.Txs {
-		if err := eventBus.PublishEventTx(types.EventDataTx{TxResult: abci.TxResult{
+		namespaceId, err := block.GetTxNamespaceIdByIndex(int32(i))
+		if err != nil {
+			logger.Error("failed get tx namespace by index", "err", err)
+		}
+		if err := eventBus.PublishEventTx(types.EventDataTx{NamespaceId: types.Namespace(namespaceId), TxResult: abci.TxResult{
 			Height: block.Height,
 			Index:  uint32(i),
 			Tx:     tx,

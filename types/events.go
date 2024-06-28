@@ -87,6 +87,7 @@ type EventDataNewEvidence struct {
 // All txs fire EventDataTx
 type EventDataTx struct {
 	abci.TxResult
+	NamespaceId Namespace
 }
 
 // NOTE: This goes into the replay WAL
