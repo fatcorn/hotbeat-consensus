@@ -76,6 +76,7 @@ type RoundState struct {
 	CommitTime            time.Time           `json:"commit_time"`
 	Validators            *types.ValidatorSet `json:"validators"`
 	Proposal              *types.Proposal     `json:"proposal"`
+	BlockTxKeys           *types.BlockTxKeys  `json:"block_tx_keys"`
 	ProposalBlock         *types.Block        `json:"proposal_block"`
 	ProposalBlockParts    *types.PartSet      `json:"proposal_block_parts"`
 	ProposalBlockTxsParts *types.PartSet      `json:"proposal_block_txs_parts"`
@@ -235,6 +236,22 @@ func (cs *RoundState) GetProposalBlockPart(height int64, round int32) types.Prop
 	cs.ptx.Lock()
 	defer cs.ptx.Unlock()
 	return cs.Proposals[height][round]
+}
+
+func (cs *RoundState) GetProposalBlockByMaxRound(height int64) types.ProposalBlockPart {
+	cs.ptx.Lock()
+	defer cs.ptx.Unlock()
+	if cs.Proposals[height] == nil {
+		return types.ProposalBlockPart{}
+	}
+	roundBlock := cs.Proposals[height]
+	maxRound := int32(0)
+	for round, _ := range roundBlock {
+		if round > maxRound {
+			maxRound = round
+		}
+	}
+	return cs.Proposals[height][maxRound]
 }
 
 func (cs *RoundState) SetProposalBlockPart(height int64, round int32, proposal types.ProposalBlockPart) {

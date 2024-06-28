@@ -158,9 +158,14 @@ func MsgFromProto(p proto.Message) (Message, error) {
 		if err != nil {
 			return nil, fmt.Errorf("proposal msg to proto error: %w", err)
 		}
+		parts, err := types.PartFromProto(&msg.BlockPart)
+		if err != nil {
+			return nil, fmt.Errorf("blockpart msg to proto error: %w", err)
+		}
 
 		pb = &ProposalMessage{
-			Proposal: pbP,
+			Proposal:  pbP,
+			BlockPart: parts,
 		}
 	case *cmtcons.ProposalPOL:
 		pbBits := new(bits.BitArray)

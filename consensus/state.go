@@ -135,7 +135,7 @@ type State struct {
 	// some functions can be overwritten for testing
 	decideProposal func(height int64, round int32, retries int32)
 	doPrevote      func(height int64, round int32)
-	setProposal    func(proposal *types.Proposal) error
+	setProposal    func(proposal *ProposalMessage, peerID p2p.ID) error
 
 	// closed when we finish shutting down
 	done chan struct{}
@@ -496,18 +496,6 @@ func (cs *State) AddVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 	return false, nil
 }
 
-// SetProposal inputs a proposal.
-func (cs *State) SetProposal(proposal *types.Proposal, peerID p2p.ID) error {
-	if peerID == "" {
-		cs.internalMsgQueue <- msgInfo{&ProposalMessage{proposal}, ""}
-	} else {
-		cs.peerMsgQueue <- msgInfo{&ProposalMessage{proposal}, peerID}
-	}
-
-	// TODO: wait for event?!
-	return nil
-}
-
 // AddProposalBlockPart inputs a part of the proposal block.
 func (cs *State) AddProposalBlockPart(height int64, round int32, part *types.Part, peerID p2p.ID) error {
 	if peerID == "" {
@@ -527,17 +515,6 @@ func (cs *State) SetProposalAndBlock(
 	parts *types.PartSet,
 	peerID p2p.ID,
 ) error {
-	// TODO: Since the block parameter is not used, we should instead expose just a SetProposal method.
-	if err := cs.SetProposal(proposal, peerID); err != nil {
-		return err
-	}
-
-	for i := 0; i < int(parts.Total()); i++ {
-		part := parts.GetPart(i)
-		if err := cs.AddProposalBlockPart(proposal.Height, proposal.Round, part, peerID); err != nil {
-			return err
-		}
-	}
 
 	return nil
 }
@@ -1010,7 +987,7 @@ func (cs *State) handleMsg(mi msgInfo) {
 	case *ProposalMessage:
 		// will not cause transition.
 		// once proposal is set, we can receive block parts
-		err = cs.setProposal(msg.Proposal)
+		err = cs.setProposal(msg, peerID)
 
 	case *BlockPartMessage:
 		// if the proposal is complete, we'll enterPrevote or tryFinalizeCommit
@@ -1027,10 +1004,6 @@ func (cs *State) handleMsg(mi msgInfo) {
 		// of RoundState and only locking when switching out State's copy of
 		// RoundState with the updated copy or by emitting RoundState events in
 		// more places for routines depending on it to listen for.
-		proposalBlockPart := cs.RoundState.GetProposalBlockPart(msg.Height, msg.Round)
-		if added && proposalBlockPart.ProposalBlockParts.IsComplete() {
-			cs.handleCompleteProposal(msg.Height, msg.Round)
-		}
 		if added {
 			cs.statsMsgQueue <- mi
 		}
@@ -1333,6 +1306,7 @@ func (cs *State) isProposer(address []byte) bool {
 func (cs *State) defaultDecideProposal(height int64, round int32, retries int32) {
 	var block *types.Block
 	var blockParts *types.PartSet
+	var blockTxKeys *types.BlockTxKeys
 
 	// Decide on block
 	if cs.ValidBlock != nil {
@@ -1363,7 +1337,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 
 			return
 		}
-		blockTxKeys, err := block.ToTxKeys()
+		blockTxKeys, err = block.ToTxKeys()
 		if err != nil {
 			cs.Logger.Error("unable to create block tx keys", "error", err)
 			return
@@ -1395,9 +1369,9 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
 		// send proposal and block parts on internal msg queue
-		cs.sendInternalMessage(msgInfo{&ProposalMessage{proposal}, ""})
+		cs.sendInternalMessage(msgInfo{&ProposalMessage{proposal, blockParts.GetPart(0)}, ""})
 
-		for i := 0; i < int(blockParts.Total()); i++ {
+		for i := 1; i < int(blockParts.Total()); i++ {
 			part := blockParts.GetPart(i)
 			cs.sendInternalMessage(msgInfo{&BlockPartMessage{cs.Height, round, part}, ""})
 		}
@@ -1481,7 +1455,7 @@ func (cs *State) createProposalBlock(ctx context.Context) (*types.Block, error) 
 func (cs *State) enterPrevote(height int64, round int32) {
 	logger := cs.Logger.With("height", height, "round", round)
 
-	if cs.Height != height || round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevote <= cs.Step) {
+	if round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevote <= cs.Step) {
 		logger.Debug(
 			"entering prevote step with invalid args",
 			"current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step),
@@ -1996,10 +1970,10 @@ func (cs *State) recordMetrics(height int64, block *types.Block) {
 
 //-----------------------------------------------------------------------------
 
-func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
+func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 
+	proposal := proposalMsg.Proposal
 	if cs.Height > proposal.Height {
-		cs.Logger.Info("received less block")
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
 		if proposalBlockPart.Proposal != nil {
 			cs.Logger.Info("received less block", "block execute.")
@@ -2017,6 +1991,16 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 	// Verify signature
 	if proposal.Type == cmtproto.ProposalTimeoutType {
 		vls := cs.state.Validators.CopyIncrementProposerPriority(proposal.Round)
+
+		if cs.Height == proposal.Height+1 {
+			vote := cs.VoteMap[cs.Height-1]
+			round := vote.Round()
+			if round > proposal.Round {
+				cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", round)
+				return nil
+			}
+			vls = cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round - round)
+		}
 
 		pubKey := vls.GetProposer().PubKey
 		if !pubKey.VerifySignature(
@@ -2067,11 +2051,15 @@ func (cs *State) defaultSetProposal(proposal *types.Proposal) error {
 	}
 	cs.RoundState.SetProposalBlockPart(proposal.Height, proposal.Round, proposalBlockPart)
 	cs.Proposal = proposal
-	cs.ProposalBlock = proposalBlockPart.ProposalBlock
-	cs.ProposalBlockParts = proposalBlockPart.ProposalBlockParts
-	cs.ProposalBlockTxsParts = proposalBlockPart.ProposalBlockTxsParts
+
+	partMessage := BlockPartMessage{
+		proposal.Height, proposal.Round, proposalMsg.BlockPart,
+	}
 
 	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
+
+	cs.addProposalBlockPart(&partMessage, peerID)
+
 	return nil
 }
 
@@ -2082,11 +2070,17 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 	height, round, part := msg.Height, msg.Round, msg.Part
 	cs.Logger.Debug("received block part from height", "height", height, "round", round)
 
-	// Blocks might be reused, so round mismatch is OK
-	if cs.Height != height {
-		cs.Logger.Debug("received block part from wrong height", "height", height, "round", round)
-		cs.metrics.BlockGossipPartsReceived.With("matches_current", "false").Add(1)
+	if cs.ValidRound > msg.Round {
+		cs.Logger.Error(
+			"received a block part when round is less",
+			"height", height,
+			"round", round,
+			"index", part.Index,
+			"validRound", cs.ValidRound,
+			"peer", peerID,
+		)
 		return false, nil
+
 	}
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(msg.Height, msg.Round)
 
@@ -2113,6 +2107,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			"round", round,
 			"index", part.Index,
 			"peer", peerID,
+			"err", err,
 		)
 		if errors.Is(err, types.ErrPartSetInvalidProof) || errors.Is(err, types.ErrPartSetUnexpectedIndex) {
 			cs.metrics.BlockGossipPartsReceived.With("matches_current", "false").Add(1)
@@ -2189,12 +2184,14 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				if err := cs.eventBus.PublishEventCompleteProposal(cs.CompleteProposalEvent()); err != nil {
 					cs.Logger.Error("failed publishing event complete proposal", "err", err)
 				}
-				return added, nil
+				break
 			}
 			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys))
 
 			time.Sleep(cs.config.TransactionNotExistSleepTime)
 		}
+
+		cs.handleCompleteProposal(msg.Height, msg.Round)
 
 	}
 	return added, nil
@@ -2293,6 +2290,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			// Execute and commit the block, update and save the state, and update the mempool.
 			// NOTE The block.AppHash wont reflect these txs until the next block.
 			block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
+			if block.Height == stateCopy.LastBlockHeight {
+				stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
+				stateCopy.LastBlockID = block.LastBlockID
+				//cs.Height = block.Height
+			}
 
 			stateCopy, err = cs.blockExec.ApplyBlock(
 				stateCopy,
@@ -2320,6 +2322,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.ProposalBlockTxsParts = proposalBlockPart.ProposalBlockTxsParts
 			// Move onto the next step
 			cs.enterPrevote(blockHeight, round)
+			cs.ValidRound = round
 
 			cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
@@ -2347,9 +2350,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if hasTwoThirds { // this is optimisation as this will be triggered when prevote is added
 			cs.enterPrecommit(blockHeight, cs.Round)
 		}
-	} else if cs.Step == cstypes.RoundStepCommit {
-		// If we're waiting on the proposal block...
-		cs.tryFinalizeCommit(blockHeight)
 	}
 }
 

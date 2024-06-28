@@ -598,50 +598,59 @@ OUTER_LOOP:
 		// Send Proposal && ProposalPOL BitArray?
 		proposals := types.ProposalBlockPart{
 			rs.Proposal,
+			rs.BlockTxKeys,
 			rs.ProposalBlock,
 			rs.ProposalBlockParts,
 			rs.ProposalBlockTxsParts,
 		}
 
 		if rs.Height > prs.Height && prs.Height > 1 {
-			loadBlock := conR.conS.blockStore.LoadBlock(prs.Height + 1)
-			if loadBlock != nil && loadBlock.LastCommit != nil {
-				rs := conR.conS.GetRoundState()
-
-				proposals = rs.GetProposalBlockPart(loadBlock.Height-1, loadBlock.LastCommit.Round)
-				if proposals.Proposal == nil {
-					logger.Debug("Get proposal block part nil", "height", prs.Height, "round", loadBlock.LastCommit.Round, "loadBlock.Height", loadBlock.Height)
-				}
+			rs := conR.conS.GetRoundState()
+			proposals = rs.GetProposalBlockByMaxRound(prs.Height)
+			if proposals.Proposal == nil {
+				logger.Info("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
 			}
 		}
-		if (proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && !prs.Proposal) ||
-			(proposals.Proposal != nil && proposals.Proposal.Height == prs.Height && rs.Round > prs.Round) {
+		if proposals.Proposal != nil && proposals.Proposal.Height == 10 && proposals.Proposal.Round == 1 {
+			//println("prs.LastHeight", prs.LastHeight, "prs.LastRound", prs.LastRound, "prs.LastProposal", prs.LastProposal)
+		}
+		if proposals.Proposal != nil && proposals.Proposal.Height == prs.LastHeight && proposals.Proposal.Round > prs.LastRound && !prs.LastProposal {
+			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total())
+			part := proposals.ProposalBlockParts.GetPart(0)
+			parts, err := part.ToProto()
+			if err != nil {
+				panic(err)
+			}
+			if peer.Send(p2p.Envelope{
+				ChannelID: DataChannel,
+				Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
+			}) {
+				// NOTE[ZM]: A peer might have received different proposal msg so this Proposal msg will be rejected!
+
+				ps.UpdateRound(proposals.Proposal.BlockID.PartSetHeader, proposals.Proposal.Round, proposals.Proposal.Height)
+
+			}
+		}
+		if (proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.Height && !prs.Proposal) ||
+			(proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.Height && rs.Round > prs.Round) {
 			// Proposal: share the proposal metadata with peer.
 			{
+				part := proposals.ProposalBlockParts.GetPart(0)
+				parts, err := part.ToProto()
+				if err != nil {
+					panic(err)
+				}
 				logger.Info("Sending proposal", "height", prs.Height, "round", prs.Round)
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
-					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto()},
+					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
 				}) {
 					// NOTE[ZM]: A peer might have received different proposal msg so this Proposal msg will be rejected!
 					ps.SetHasProposal(proposals.Proposal)
 				}
+				continue OUTER_LOOP
 			}
-			// ProposalPOL: lets peer know which POL votes we have so far.
-			// Peer must receive ProposalMessage first.
-			// rs.Proposal was validated, so rs.Proposal.POLRound <= rs.Round,
-			// so we definitely have rs.Votes.Prevotes(rs.Proposal.POLRound).
-			if 0 <= proposals.Proposal.POLRound {
-				logger.Debug("Sending POL", "height", prs.Height, "round", prs.Round)
-				peer.Send(p2p.Envelope{
-					ChannelID: DataChannel,
-					Message: &cmtcons.ProposalPOL{
-						Height:           rs.Height,
-						ProposalPolRound: proposals.Proposal.POLRound,
-						ProposalPol:      *rs.Votes.Prevotes(proposals.Proposal.POLRound).BitArray().ToProto(),
-					},
-				})
-			}
+
 			continue OUTER_LOOP
 		}
 
@@ -717,7 +726,11 @@ func (conR *Reactor) gossipDataForCatchup(logger log.Logger, rs *cstypes.RoundSt
 			return
 		}
 		// Load the part
-		blockTxKeys, err := conR.conS.blockStore.LoadBlock(prs.Height).ToTxKeys()
+		prsBlock := conR.conS.blockStore.LoadBlock(prs.Height)
+		if prsBlock.LastCommit.Round != prs.Round {
+			return
+		}
+		blockTxKeys, err := prsBlock.ToTxKeys()
 		if err != nil {
 			logger.Error("Could not load block",
 				"blockPartSetHeader", blockMeta.BlockID.PartSetHeader, "peerBlockPartSetHeader", prs.ProposalBlockPartSetHeader)
@@ -1187,6 +1200,7 @@ func (ps *PeerState) SetHasProposal(proposal *types.Proposal) {
 	ps.PRS.ProposalBlockParts = bits.NewBitArray(int(proposal.BlockID.PartSetHeader.Total))
 	ps.PRS.ProposalPOLRound = proposal.POLRound
 	ps.PRS.ProposalPOL = nil // Nil until ProposalPOLMessage received.
+	ps.PRS.ProposalBlockParts.SetIndex(0, true)
 
 	if proposal.Round > ps.PRS.Round {
 		ps.PRS.Round = proposal.Round
@@ -1204,6 +1218,21 @@ func (ps *PeerState) InitProposalBlockParts(partSetHeader types.PartSetHeader) {
 
 	ps.PRS.ProposalBlockPartSetHeader = partSetHeader
 	ps.PRS.ProposalBlockParts = bits.NewBitArray(int(partSetHeader.Total))
+}
+
+// UpdateRound update the peer's round and proposal.
+func (ps *PeerState) UpdateRound(partSetHeader types.PartSetHeader, round int32, height int64) {
+	ps.mtx.Lock()
+	defer ps.mtx.Unlock()
+
+	ps.PRS.ProposalBlockPartSetHeader = partSetHeader
+	ps.PRS.ProposalBlockParts = bits.NewBitArray(int(partSetHeader.Total))
+
+	ps.PRS.LastProposal = true
+	ps.PRS.LastRound = round
+	ps.PRS.Height = height
+	ps.PRS.Round = round
+	ps.PRS.Proposal = true
 }
 
 // SetHasProposalBlockPart sets the given block part index as known for the peer.
@@ -1484,6 +1513,9 @@ func (ps *PeerState) ApplyNewRoundStepMessage(msg *NewRoundStepMessage) {
 		// We'll update the BitArray capacity later.
 		ps.PRS.CatchupCommitRound = -1
 		ps.PRS.CatchupCommit = nil
+		ps.PRS.LastHeight = psHeight
+		ps.PRS.LastRound = psRound
+		ps.PRS.LastProposal = false
 	}
 }
 
@@ -1701,7 +1733,8 @@ func (m *NewValidBlockMessage) String() string {
 
 // ProposalMessage is sent when a new block is proposed.
 type ProposalMessage struct {
-	Proposal *types.Proposal
+	Proposal  *types.Proposal
+	BlockPart *types.Part
 }
 
 // ValidateBasic performs basic validation.

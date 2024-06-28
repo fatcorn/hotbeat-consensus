@@ -31,6 +31,7 @@ message NewValidBlock {
 // Proposal is sent when a new block is proposed.
 message Proposal {
   tendermint.types.Proposal proposal = 1 [(gogoproto.nullable) = false];
+  tendermint.types.Part block_part = 2 [(gogoproto.nullable) = false];
 }
 
 // ProposalPOL is sent when a previous proposal is re-proposed.

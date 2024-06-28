@@ -39,6 +39,9 @@ type PeerRoundState struct {
 
 	// All commit precommits peer has for this height & CatchupCommitRound
 	CatchupCommit *bits.BitArray `json:"catchup_commit"`
+	LastHeight    int64          `json:"last_height"` // LastHeight peer is at
+	LastRound     int32          `json:"last_round"`  // LastRound peer is at, -1 if unknown.
+	LastProposal  bool           `json:"last_proposal"`
 }
 
 // String returns a string representation of the PeerRoundState

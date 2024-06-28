@@ -167,8 +167,9 @@ func ProposalFromProto(pp *cmtproto.Proposal) (*Proposal, error) {
 // a so-called Proof-of-Lock (POL) round, as noted in the POLRound.
 // If POLRound >= 0, then BlockID corresponds to the block that is locked in POLRound.
 type ProposalBlockPart struct {
-	Proposal              *Proposal `json:"proposal"`
-	ProposalBlock         *Block    `json:"proposal_block"`
-	ProposalBlockParts    *PartSet  `json:"proposal_block_parts"`
-	ProposalBlockTxsParts *PartSet  `json:"proposal_block_txs_parts"`
+	Proposal              *Proposal    `json:"proposal"`
+	BlockTxKeys           *BlockTxKeys `json:"block_tx_keys"`
+	ProposalBlock         *Block       `json:"proposal_block"`
+	ProposalBlockParts    *PartSet     `json:"proposal_block_parts"`
+	ProposalBlockTxsParts *PartSet     `json:"proposal_block_txs_parts"`
 }
