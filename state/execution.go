@@ -702,7 +702,11 @@ func fireEvents(
 	}
 
 	for i, tx := range block.Data.Txs {
-		if err := eventBus.PublishEventTx(types.EventDataTx{TxResult: abci.TxResult{
+		namespaceId, err := block.GetTxNamespaceIdByIndex(int32(i))
+		if err != nil {
+			logger.Error("failed get tx namespace by index", "err", err)
+		}
+		if err := eventBus.PublishEventTx(types.EventDataTx{NamespaceId: types.Namespace(namespaceId), TxResult: abci.TxResult{
 			Height: block.Height,
 			Index:  uint32(i),
 			Tx:     tx,

@@ -356,6 +356,21 @@ func (b *Block) isIncludeNamespace(namespaceId uint64) bool {
 	return false
 }
 
+// GetTxNamespaceIdByIndex get namespaceId by index
+func (b *Block) GetTxNamespaceIdByIndex(index int32) (uint64, error) {
+	if b == nil {
+		return 0, errors.New("nil Block")
+	}
+	prefixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if index < entry.Offset && index >= prefixOffset {
+			return entry.Namespace, nil
+		}
+		prefixOffset = entry.Offset
+	}
+	return 0, nil
+}
+
 //-----------------------------------------------------------------------------
 
 // MaxDataBytes returns the maximum size of block's data.
