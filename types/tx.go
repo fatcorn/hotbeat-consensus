@@ -60,6 +60,16 @@ func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTabl
 	return protoTable
 }
 
+func (table NamespaceTable) FromProtoTable(protoTable []*cmtproto.NamespaceTableEntries) {
+	for _, entry := range protoTable {
+		namespace := NamespaceTableEntries{
+			NamespaceId: Namespace(entry.Namespace),
+			Offset:      int(entry.Offset),
+		}
+		table.Entries = append(table.Entries, namespace)
+	}
+}
+
 // Hash computes the TMHASH hash of the wire encoded transaction.
 func (tx Tx) Hash() []byte {
 	return tmhash.Sum(tx)

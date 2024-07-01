@@ -103,6 +103,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	state State,
 	lastExtCommit *types.ExtendedCommit,
 	proposerAddr []byte,
+	txs types.Txs, nsTable types.NamespaceTable,
 ) (*types.Block, error) {
 
 	maxBytes := state.ConsensusParams.Block.MaxBytes
@@ -124,7 +125,10 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 
 	sort := state.ConsensusParams.Mempool.Sort
 
-	txs, nsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, sort)
+	if txs == nil {
+		txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, sort)
+
+	}
 	if txs.Len() > 0 {
 		blockExec.logger.Info("Reap txs and namespace table from mem pool", "txsSize", txs.Len(), "nsTable", nsTable, "maxReapBytes", maxReapBytes, "maxGas", maxGas, "sort", sort)
 	}
@@ -279,15 +283,14 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		blockExec.metrics.ConsensusParamUpdates.Add(1)
 	}
 
-	block.AppHash = abciResponse.AppHash
-	block.LastResultsHash = TxResultsHash(abciResponse.TxResults)
+	state.AppHash = abciResponse.AppHash
+	state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
 	proposalBlockTxsParts, err := block.MakePartSet(types.BlockPartSizeBytes)
 	if err != nil {
 		return state, err
 	}
 	blockID.Hash = block.Hash()
 	blockID.PartSetHeader = proposalBlockTxsParts.Header()
-
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 	if err != nil {
@@ -305,16 +308,9 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		return state, fmt.Errorf("commit failed for application: %v", err)
 	}
 	// Update the app hash and save the state.
-	state.AppHash = abciResponse.AppHash
 	if err := blockExec.store.Save(state); err != nil {
 		return state, err
 	}
-
-	seenExtendedCommit := block.LastCommit.WrappedExtendedCommit()
-	seenExtendedCommit.BlockID = blockID
-	seenExtendedCommit.Height = block.Height
-
-	blockExec.blockStore.SaveBlock(block, proposalBlockTxsParts, seenExtendedCommit.ToCommit())
 
 	fail.Fail() // XXX
 
@@ -339,6 +335,22 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
 
 	return state, nil
+}
+func (blockExec *BlockExecutor) UpdateMempool(
+	blockHeight int64,
+	blockTxs types.Txs,
+	state State,
+) error {
+	deliverTxResponses := []*abci.ExecTxResult{}
+
+	// Update mempool.
+	return blockExec.mempool.Update(
+		blockHeight,
+		blockTxs,
+		deliverTxResponses,
+		TxPreCheck(state),
+		TxPostCheck(state),
+	)
 }
 
 func (blockExec *BlockExecutor) ExtendVote(
@@ -666,7 +678,7 @@ func updateState(
 		ConsensusParams:                  nextParams,
 		LastHeightConsensusParamsChanged: lastHeightParamsChanged,
 		LastResultsHash:                  TxResultsHash(abciResponse.TxResults),
-		AppHash:                          nil,
+		AppHash:                          abciResponse.AppHash,
 	}, nil
 }
 

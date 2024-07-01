@@ -632,7 +632,7 @@ OUTER_LOOP:
 			}
 		}
 		if (proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.Height && !prs.Proposal) ||
-			(proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.Height && rs.Round > prs.Round) {
+			(proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.Height && proposals.Proposal.Round > prs.Round) {
 			// Proposal: share the proposal metadata with peer.
 			{
 				part := proposals.ProposalBlockParts.GetPart(0)
@@ -640,7 +640,7 @@ OUTER_LOOP:
 				if err != nil {
 					panic(err)
 				}
-				logger.Info("Sending proposal", "height", prs.Height, "round", prs.Round)
+				logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
 					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
@@ -891,14 +891,14 @@ func (conR *Reactor) gossipVotesForHeight(
 			}
 		}
 	}
-	// If there are prevotes to send...
-	if prs.Step <= cstypes.RoundStepPrevoteWait && prs.Round != -1 && prs.Round <= rs.Round {
-		lastVote := rs.VoteMap[rs.Height-1]
-		if ps.PickSendVote(lastVote.Prevotes(prs.Round)) {
-			logger.Debug("Picked rs.Prevotes(prs.Round) to send", "round", prs.Round)
-			return true
-		}
-	}
+	//// If there are prevotes to send...
+	//if prs.Step <= cstypes.RoundStepPrevoteWait && prs.Round != -1 && prs.Round <= rs.Round {
+	//	lastVote := rs.VoteMap[rs.Height-1][rs]
+	//	if ps.PickSendVote(lastVote.Prevotes(prs.Round)) {
+	//		logger.Debug("Picked rs.Prevotes(prs.Round) to send", "round", prs.Round)
+	//		return true
+	//	}
+	//}
 	// If there are precommits to send...
 	if prs.Step <= cstypes.RoundStepPrecommitWait && prs.Round != -1 && prs.Round <= rs.Round {
 		if ps.PickSendVote(rs.Votes.Precommits(prs.Round)) {

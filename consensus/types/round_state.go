@@ -106,7 +106,7 @@ type RoundState struct {
 	LastValidators            *types.ValidatorSet                         `json:"last_validators"`
 	TriggeredTimeoutPrecommit bool                                        `json:"triggered_timeout_precommit"`
 	ProtoMsg                  proto.Message                               `json:"proto_msg"`
-	VoteMap                   map[int64]HeightVoteSet                     `json:"votes"`
+	VoteMap                   map[int64]map[string]HeightVoteSet          `json:"votes"`
 	Proposals                 map[int64]map[int32]types.ProposalBlockPart `json:"votes"`
 	ptx                       cmtsync.Mutex
 }
