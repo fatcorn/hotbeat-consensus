@@ -39,6 +39,11 @@ type ResultBlock struct {
 	Block   *types.Block  `json:"block"`
 }
 
+// Single block txs (with meta)
+type ResultBlockTxs struct {
+	Txs types.Txs `json:"txs"`
+}
+
 // ResultHeader represents the response for a Header RPC Client query
 type ResultHeader struct {
 	Header *types.Header `json:"header"`

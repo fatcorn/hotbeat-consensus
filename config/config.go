@@ -126,6 +126,12 @@ func (cfg *Config) SetRoot(root string) *Config {
 	return cfg
 }
 
+// SetRoot sets the RootDir for all Config structs
+func (cfg *Config) AddDBPath(childPath string) *Config {
+	cfg.DBPath = cfg.DBPath + "/" + childPath
+	return cfg
+}
+
 // ValidateBasic performs basic validation (checking param bounds, etc.) and
 // returns an error if any check fails.
 func (cfg *Config) ValidateBasic() error {

@@ -472,6 +472,22 @@ func TxKeyFromProto(dp *cmtproto.TxKey) (TxKey, error) {
 	return txBzs, nil
 }
 
+// GetTxNamespaceIdByIndex get namespaceId by index
+func (b *Block) GetTxNamespaceIdByIndex(index int32) (uint64, error) {
+	if b == nil {
+		return 0, errors.New("nil Block")
+	}
+	prefixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if index < entry.Offset && index >= prefixOffset {
+			return entry.Namespace, nil
+		}
+		prefixOffset = entry.Offset
+	}
+	return 0, nil
+}
+
+
 //-----------------------------------------------------------------------------
 
 // MaxDataBytes returns the maximum size of block's data.
@@ -891,7 +907,16 @@ func (cs CommitSig) ValidateBasic() error {
 			return errors.New("signature is present")
 		}
 	default:
+		if len(cs.ValidatorAddress) != crypto.AddressSize {
+			return fmt.Errorf("expected ValidatorAddress size to be %d bytes, got %d bytes",
+				crypto.AddressSize,
+				len(cs.ValidatorAddress),
+			)
+		}
 		// NOTE: Timestamp validation is subtle and handled elsewhere.
+		if len(cs.Signature) == 0 {
+			return errors.New("signature is missing")
+		}
 		if len(cs.Signature) > MaxSignatureSize {
 			return fmt.Errorf("signature is too big (max: %d)", MaxSignatureSize)
 		}

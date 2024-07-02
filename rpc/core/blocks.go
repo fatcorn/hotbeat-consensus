@@ -135,6 +135,26 @@ func (env *Environment) Block(_ *rpctypes.Context, heightPtr *int64) (*ctypes.Re
 	return &ctypes.ResultBlock{BlockID: blockMeta.BlockID, Block: block}, nil
 }
 
+// BlockTxsByNamespace gets block txs at a given height and namespace.
+// If no height is provided, it will fetch the latest block.
+// More: https://docs.cometbft.com/v0.38.x/rpc/#/Info/block
+func (env *Environment) BlockTxsByNamespace(_ *rpctypes.Context, heightPtr *int64, namespacePtr *uint64) (*ctypes.ResultBlockTxs, error) {
+	height, err := env.getHeight(env.BlockStore.Height(), heightPtr)
+	if err != nil {
+		return nil, err
+	}
+	if namespacePtr == nil {
+		return nil, nil
+	}
+	block := env.BlockStore.LoadBlock(height)
+
+	txsBytes, err := block.ListNamespaceIdTxs(*namespacePtr)
+	if err != nil {
+		return nil, err
+	}
+	return &ctypes.ResultBlockTxs{Txs: types.ToTxs(txsBytes)}, nil
+}
+
 // BlockByHash gets block by hash.
 // More: https://docs.cometbft.com/v0.38.x/rpc/#/Info/block_by_hash
 func (env *Environment) BlockByHash(_ *rpctypes.Context, hash []byte) (*ctypes.ResultBlock, error) {

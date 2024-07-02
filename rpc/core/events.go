@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/types"
 	"time"
 
 	cmtpubsub "github.com/cometbft/cometbft/libs/pubsub"
@@ -58,8 +59,19 @@ func (env *Environment) Subscribe(ctx *rpctypes.Context, query string) (*ctypes.
 					resultEvent = &ctypes.ResultEvent{Query: query, Data: msg.Data(), Events: msg.Events()}
 					resp        = rpctypes.NewRPCSuccessResponse(subscriptionID, resultEvent)
 				)
+				data, ok := msg.Data().(types.EventDataTx)
+
+				if ok {
+					if env.NamespacePort.NamespaceId != data.NamespaceId {
+						env.Logger.Info("skip write response namespace not match",
+							"env.namespaceId", env.NamespacePort.NamespaceId, "tx.namespaceId", data.NamespaceId)
+						continue
+					}
+				}
+
 				writeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
+
 				if err := ctx.WSConn.WriteRPCResponse(writeCtx, resp); err != nil {
 					env.Logger.Info("Can't write response (slow client)",
 						"to", addr, "subscriptionID", subscriptionID, "err", err)

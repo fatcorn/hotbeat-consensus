@@ -159,6 +159,9 @@ func (c *Local) GenesisChunked(_ context.Context, id uint) (*ctypes.ResultGenesi
 func (c *Local) Block(_ context.Context, height *int64) (*ctypes.ResultBlock, error) {
 	return c.env.Block(c.ctx, height)
 }
+func (c *Local) BlockTxsByNamespace(_ context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockTxs, error) {
+	return c.env.BlockTxsByNamespace(c.ctx, height, namespace)
+}
 
 func (c *Local) BlockByHash(_ context.Context, hash []byte) (*ctypes.ResultBlock, error) {
 	return c.env.BlockByHash(c.ctx, hash)
