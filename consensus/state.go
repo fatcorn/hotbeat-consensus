@@ -975,8 +975,6 @@ func (cs *State) receiveVoteRoutine(maxSteps int) {
 // state transitions on complete-proposal, 2/3-any, 2/3-one
 func (cs *State) handleMsg(mi msgInfo) {
 
-	time1 := cmttime.Now().String()
-
 	var (
 		added bool
 		err   error
