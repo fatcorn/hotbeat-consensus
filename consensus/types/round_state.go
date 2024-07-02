@@ -67,23 +67,23 @@ func (rs RoundStepType) String() string {
 // NOTE: Not thread safe. Should only be manipulated by functions downstream
 // of the cs.receiveRoutine
 type RoundState struct {
-	Height    int64         `json:"height"` // Height we are working on
-	Round     int32         `json:"round"`
-	Step      RoundStepType `json:"step"`
-	StartTime time.Time     `json:"start_time"`
+	Height    int64         `json:"height" :"height"` // Height we are working on
+	Round     int32         `json:"round" :"round"`
+	Step      RoundStepType `json:"step" :"step"`
+	StartTime time.Time     `json:"start_time" :"start_time"`
 
 	// Subjective time when +2/3 precommits for Block at Round were found
-	CommitTime            time.Time           `json:"commit_time"`
-	Validators            *types.ValidatorSet `json:"validators"`
-	Proposal              *types.Proposal     `json:"proposal"`
-	BlockTxKeys           *types.BlockTxKeys  `json:"block_tx_keys"`
-	ProposalBlock         *types.Block        `json:"proposal_block"`
-	ProposalBlockParts    *types.PartSet      `json:"proposal_block_parts"`
-	ProposalBlockTxsParts *types.PartSet      `json:"proposal_block_txs_parts"`
+	CommitTime            time.Time           `json:"commit_time" :"commit_time"`
+	Validators            *types.ValidatorSet `json:"validators" :"validators"`
+	Proposal              *types.Proposal     `json:"proposal" :"proposal"`
+	BlockTxKeys           *types.BlockTxKeys  `json:"block_tx_keys" :"block_tx_keys"`
+	ProposalBlock         *types.Block        `json:"proposal_block" :"proposal_block"`
+	ProposalBlockParts    *types.PartSet      `json:"proposal_block_parts" :"proposal_block_parts"`
+	ProposalBlockTxsParts *types.PartSet      `json:"proposal_block_txs_parts" :"proposal_block_txs_parts"`
 
-	LockedRound      int32          `json:"locked_round"`
-	LockedBlock      *types.Block   `json:"locked_block"`
-	LockedBlockParts *types.PartSet `json:"locked_block_parts"`
+	LockedRound      int32          `json:"locked_round" :"locked_round"`
+	LockedBlock      *types.Block   `json:"locked_block" :"locked_block"`
+	LockedBlockParts *types.PartSet `json:"locked_block_parts" :"locked_block_parts"`
 
 	// The variables below starting with "Valid..." derive their name from
 	// the algorithm presented in this paper:
@@ -95,20 +95,22 @@ type RoundState struct {
 	//     response to `ProcessProposal`, or "Reject"
 
 	// Last known round with POL for non-nil valid block.
-	ValidRound int32        `json:"valid_round"`
-	ValidBlock *types.Block `json:"valid_block"` // Last known block of POL mentioned above.
+	ValidRound int32        `json:"valid_round" :"valid_round"`
+	ValidBlock *types.Block `json:"valid_block" :"valid_block"` // Last known block of POL mentioned above.
 
 	// Last known block parts of POL mentioned above.
-	ValidBlockParts           *types.PartSet                              `json:"valid_block_parts"`
-	Votes                     *HeightVoteSet                              `json:"votes"`
-	CommitRound               int32                                       `json:"commit_round"` //
-	LastCommit                *types.VoteSet                              `json:"last_commit"`  // Last precommits at Height-1
-	LastValidators            *types.ValidatorSet                         `json:"last_validators"`
-	TriggeredTimeoutPrecommit bool                                        `json:"triggered_timeout_precommit"`
-	ProtoMsg                  proto.Message                               `json:"proto_msg"`
-	VoteMap                   map[int64]map[string]HeightVoteSet          `json:"votes"`
-	Proposals                 map[int64]map[int32]types.ProposalBlockPart `json:"votes"`
-	ptx                       cmtsync.Mutex
+	ValidBlockParts           *types.PartSet                              `json:"valid_block_parts" :"valid_block_parts"`
+	Votes                     *HeightVoteSet                              `json:"votes" :"votes"`
+	CommitRound               int32                                       `json:"commit_round" :"commit_round"` //
+	LastCommit                *types.VoteSet                              `json:"last_commit" :"last_commit"`   // Last precommits at Height-1
+	LastValidators            *types.ValidatorSet                         `json:"last_validators" :"last_validators"`
+	TriggeredTimeoutPrecommit bool                                        `json:"triggered_timeout_precommit" :"triggered_timeout_precommit"`
+	ProtoMsg                  proto.Message                               `json:"proto_msg" :"proto_msg"`
+	VoteMap                   map[int64]map[string]HeightVoteSet          `json:"votes" :"vote_map"`
+	Proposals                 map[int64]map[int32]types.ProposalBlockPart `json:"votes" :"proposals"`
+	ProposalBlocks            []types.ProposalRoundBlock                  `json:"votes" :"proposal_blocks"`
+	ptx                       cmtsync.Mutex                               `:"ptx"`
+	vmx                       cmtsync.Mutex                               `:"vmx"`
 }
 
 // Compressed version of the RoundState for use in RPC
@@ -266,4 +268,19 @@ func (cs *RoundState) SetProposalBlockPart(height int64, round int32, proposal t
 	}
 	cs.Proposals[height][round] = proposal
 
+}
+
+func (cs *RoundState) GetVoteMap(height int64, blockId string) HeightVoteSet {
+	cs.vmx.Lock()
+	defer cs.vmx.Unlock()
+	return cs.VoteMap[height][blockId]
+}
+
+func (cs *RoundState) SetVoteMap(height int64, blockId string, heightVote HeightVoteSet) {
+	cs.vmx.Lock()
+	defer cs.vmx.Unlock()
+	if cs.VoteMap[height] == nil {
+		cs.VoteMap[height] = make(map[string]HeightVoteSet)
+	}
+	cs.VoteMap[height][blockId] = heightVote
 }

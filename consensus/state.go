@@ -109,11 +109,12 @@ type State struct {
 
 	// state changes may be triggered by: msgs from peers,
 	// msgs from ourself, or by timeouts
-	peerMsgQueue        chan msgInfo
-	peerVoteMsgQueue    chan msgInfo
-	peerProposeMsgQueue chan msgInfo
-	internalMsgQueue    chan msgInfo
-	timeoutTicker       TimeoutTicker
+	peerMsgQueue             chan msgInfo
+	peerVoteMsgQueue         chan msgInfo
+	peerProposeMsgQueue      chan msgInfo
+	internalVoteMsgQueue     chan msgInfo
+	internalProposalMsgQueue chan msgInfo
+	timeoutTicker            TimeoutTicker
 
 	// information about about added votes and block parts are written on this channel
 	// so statistics can be computed by reactor
@@ -167,22 +168,23 @@ func NewState(
 ) *State {
 
 	cs := &State{
-		config:              config,
-		blockExec:           blockExec,
-		blockStore:          blockStore,
-		txNotifier:          txNotifier,
-		peerMsgQueue:        make(chan msgInfo, msgQueueSize),
-		peerProposeMsgQueue: make(chan msgInfo, msgQueueSize),
-		peerVoteMsgQueue:    make(chan msgInfo, msgQueueSize),
-		internalMsgQueue:    make(chan msgInfo, msgQueueSize),
-		timeoutTicker:       NewTimeoutTicker(),
-		statsMsgQueue:       make(chan msgInfo, msgQueueSize),
-		done:                make(chan struct{}),
-		doWALCatchup:        true,
-		wal:                 nilWAL{},
-		evpool:              evpool,
-		evsw:                cmtevents.NewEventSwitch(),
-		metrics:             NopMetrics(),
+		config:                   config,
+		blockExec:                blockExec,
+		blockStore:               blockStore,
+		txNotifier:               txNotifier,
+		peerMsgQueue:             make(chan msgInfo, msgQueueSize),
+		peerProposeMsgQueue:      make(chan msgInfo, msgQueueSize),
+		peerVoteMsgQueue:         make(chan msgInfo, msgQueueSize),
+		internalProposalMsgQueue: make(chan msgInfo, msgQueueSize),
+		internalVoteMsgQueue:     make(chan msgInfo, msgQueueSize),
+		timeoutTicker:            NewTimeoutTicker(),
+		statsMsgQueue:            make(chan msgInfo, msgQueueSize),
+		done:                     make(chan struct{}),
+		doWALCatchup:             true,
+		wal:                      nilWAL{},
+		evpool:                   evpool,
+		evsw:                     cmtevents.NewEventSwitch(),
+		metrics:                  NopMetrics(),
 	}
 	for _, option := range options {
 		option(cs)
@@ -260,9 +262,9 @@ func (cs *State) GetLastHeight() int64 {
 
 // GetRoundState returns a shallow copy of the internal consensus state.
 func (cs *State) GetRoundState() *cstypes.RoundState {
-	cs.mtx.RLock()
+	//cs.mtx.RLock()
 	rs := cs.RoundState // copy
-	cs.mtx.RUnlock()
+	//cs.mtx.RUnlock()
 	return &rs
 }
 
@@ -487,7 +489,7 @@ func (cs *State) OpenWAL(walFile string) (WAL, error) {
 // AddVote inputs a vote.
 func (cs *State) AddVote(vote *types.Vote, peerID p2p.ID) (added bool, err error) {
 	if peerID == "" {
-		cs.internalMsgQueue <- msgInfo{&VoteMessage{vote}, ""}
+		cs.internalVoteMsgQueue <- msgInfo{&VoteMessage{vote}, ""}
 	} else {
 		cs.peerMsgQueue <- msgInfo{&VoteMessage{vote}, peerID}
 	}
@@ -499,7 +501,7 @@ func (cs *State) AddVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 // AddProposalBlockPart inputs a part of the proposal block.
 func (cs *State) AddProposalBlockPart(height int64, round int32, part *types.Part, peerID p2p.ID) error {
 	if peerID == "" {
-		cs.internalMsgQueue <- msgInfo{&BlockPartMessage{height, round, part}, ""}
+		cs.internalProposalMsgQueue <- msgInfo{&BlockPartMessage{height, round, part}, ""}
 	} else {
 		cs.peerMsgQueue <- msgInfo{&BlockPartMessage{height, round, part}, peerID}
 	}
@@ -552,17 +554,31 @@ func (cs *State) scheduleTimeout(duration time.Duration, height int64, round int
 	cs.timeoutTicker.ScheduleTimeout(timeoutInfo{duration, height, round, step})
 }
 
-// send a msg into the receiveRoutine regarding our own proposal, block part, or vote
-func (cs *State) sendInternalMessage(mi msgInfo) {
+// send a msg into the receiveRoutine regarding our own proposal, block part
+func (cs *State) sendInternalProposalMessage(mi msgInfo) {
 	select {
-	case cs.internalMsgQueue <- mi:
+	case cs.internalProposalMsgQueue <- mi:
 	default:
 		// NOTE: using the go-routine means our votes can
 		// be processed out of order.
 		// TODO: use CList here for strict determinism and
 		// attempt push to internalMsgQueue in receiveRoutine
-		cs.Logger.Debug("internal msg queue is full; using a go-routine")
-		go func() { cs.internalMsgQueue <- mi }()
+		cs.Logger.Debug("internal proposal msg queue is full; using a go-routine")
+		go func() { cs.internalProposalMsgQueue <- mi }()
+	}
+}
+
+// send a msg into the receiveRoutine regarding our own  vote
+func (cs *State) sendInternalVoteMessage(mi msgInfo) {
+	select {
+	case cs.internalVoteMsgQueue <- mi:
+	default:
+		// NOTE: using the go-routine means our votes can
+		// be processed out of order.
+		// TODO: use CList here for strict determinism and
+		// attempt push to internalMsgQueue in receiveRoutine
+		cs.Logger.Debug("internal vote msg queue is full; using a go-routine")
+		go func() { cs.internalVoteMsgQueue <- mi }()
 	}
 }
 
@@ -800,40 +816,9 @@ func (cs *State) receiveRoutine(maxSteps int) {
 			}
 		}
 
-		rs := cs.RoundState
-		var mi msgInfo
-
 		select {
 		case <-cs.txNotifier.TxsAvailable():
 			cs.handleTxsAvailable()
-
-		case mi = <-cs.peerMsgQueue:
-			if err := cs.wal.Write(mi); err != nil {
-				cs.Logger.Error("failed writing to WAL", "err", err)
-			}
-			// handles proposals, block parts, votes
-			// may generate internal events (votes, complete proposals, 2/3 majorities)
-			cs.handleMsg(mi)
-
-		case mi = <-cs.internalMsgQueue:
-			err := cs.wal.WriteSync(mi) // NOTE: fsync
-			if err != nil {
-				panic(fmt.Sprintf(
-					"failed to write %v msg to consensus WAL due to %v; check your file system and restart the node",
-					mi, err,
-				))
-			}
-
-			if _, ok := mi.Msg.(*VoteMessage); ok {
-				// we actually want to simulate failing during
-				// the previous WriteSync, but this isn't easy to do.
-				// Equivalent would be to fail here and manually remove
-				// some bytes from the end of the wal.
-				fail.Fail() // XXX
-			}
-
-			// handles proposals, block parts, votes
-			cs.handleMsg(mi)
 
 		case ti := <-cs.timeoutTicker.Chan(): // tockChan:
 			if err := cs.wal.Write(ti); err != nil {
@@ -842,7 +827,7 @@ func (cs *State) receiveRoutine(maxSteps int) {
 
 			// if the timeout is relevant to the rs
 			// go to the next step
-			cs.handleTimeout(ti, rs)
+			cs.handleTimeout(ti, cs.RoundState)
 
 		case <-cs.Quit():
 			onExit(cs)
@@ -902,7 +887,17 @@ func (cs *State) receiveProposeRoutine(maxSteps int) {
 				cs.Logger.Error("failed writing to WAL", "err", err)
 			}
 			// handles proposals, block parts
+			cs.mtx.Lock()
 			cs.handleMsg(mi)
+			cs.mtx.Unlock()
+		case mi = <-cs.internalProposalMsgQueue:
+			if err := cs.wal.Write(mi); err != nil {
+				cs.Logger.Error("failed writing to WAL", "err", err)
+			}
+			// handles proposals, block parts
+			cs.mtx.Lock()
+			cs.handleMsg(mi)
+			cs.mtx.Unlock()
 
 		case <-cs.Quit():
 			onExit(cs)
@@ -963,6 +958,12 @@ func (cs *State) receiveVoteRoutine(maxSteps int) {
 			}
 			// handles proposals, block parts
 			cs.handleMsg(mi)
+		case mi = <-cs.internalVoteMsgQueue:
+			if err := cs.wal.Write(mi); err != nil {
+				cs.Logger.Error("failed writing to WAL", "err", err)
+			}
+			// handles proposals, block parts
+			cs.handleMsg(mi)
 
 		case <-cs.Quit():
 			onExit(cs)
@@ -973,8 +974,9 @@ func (cs *State) receiveVoteRoutine(maxSteps int) {
 
 // state transitions on complete-proposal, 2/3-any, 2/3-one
 func (cs *State) handleMsg(mi msgInfo) {
-	cs.mtx.Lock()
-	defer cs.mtx.Unlock()
+
+	time1 := cmttime.Now().String()
+
 	var (
 		added bool
 		err   error
@@ -1060,7 +1062,7 @@ func (cs *State) handleMsg(mi msgInfo) {
 func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	cs.Logger.Info("received tock", "timeout", ti.Duration, "height", ti.Height, "round", ti.Round, "step", ti.Step)
 	if ti.Height != rs.Height || ti.Round < rs.Round || (ti.Round == rs.Round && ti.Step < rs.Step) {
-		cs.Logger.Debug("ignoring tock because we are ahead", "height", rs.Height, "round", rs.Round, "step", rs.Step)
+		cs.Logger.Info("ignoring tock because we are ahead", "height", rs.Height, "round", rs.Round, "step", rs.Step)
 		return
 	}
 	// timeouts must be for current height, round, step
@@ -1105,7 +1107,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			vls := cs.state.Validators.CopyIncrementProposerPriority(round)
 			timeoutVote.LeaderAddress = vls.GetProposer().Address
 			cs.Logger.Info("new round message ", "height", ti.Height, "round", round, "leader", timeoutVote.LeaderAddress.String())
-			cs.sendInternalMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
+			cs.sendInternalVoteMessage(msgInfo{&VoteMessage{timeoutVote}, ""})
 			if timeoutVote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
 				if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: timeoutVote}); err != nil {
 					cs.Logger.Error("failed publishing vote timeout wait", "err", err)
@@ -1374,7 +1376,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	// Make proposal
 	propBlockID := types.BlockID{Hash: block.Hash(), PartSetHeader: blockParts.Header()}
 	proposal := types.NewProposal(height, round, cs.ValidRound, propBlockID)
-	vote := cs.VoteMap[cs.Height-1][cs.state.LastBlockID.Hash.String()]
+	vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
 
 	if vote.Votes(round).Type() == byte(cmtproto.ProposalTimeoutType) {
 		proposal.Type = cmtproto.ProposalTimeoutType
@@ -1384,11 +1386,11 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
 		// send proposal and block parts on internal msg queue
-		cs.sendInternalMessage(msgInfo{&ProposalMessage{proposal, blockParts.GetPart(0)}, ""})
+		cs.sendInternalProposalMessage(msgInfo{&ProposalMessage{proposal, blockParts.GetPart(0)}, ""})
 
 		for i := 1; i < int(blockParts.Total()); i++ {
 			part := blockParts.GetPart(i)
-			cs.sendInternalMessage(msgInfo{&BlockPartMessage{cs.Height, round, part}, ""})
+			cs.sendInternalProposalMessage(msgInfo{&BlockPartMessage{cs.Height, round, part}, ""})
 		}
 
 		cs.Logger.Debug("signed proposal", "height", height, "round", round, "proposal", proposal)
@@ -1434,7 +1436,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 	case cs.Height > cs.state.InitialHeight:
 		// We're creating a proposal for the first block.
 		// The commit is empty, but not nil.
-		vote := cs.VoteMap[cs.Height-1][cs.state.LastBlockID.Hash.String()]
+		vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
 		if vote.Height() == 0 {
 			return nil, errors.New("propose step;The current block does not have any vote.")
 		}
@@ -1478,11 +1480,12 @@ func (cs *State) enterPrevote(height int64, round int32) {
 		return
 	}
 
-	defer func() {
-		// Done enterPrevote:
-		cs.updateRoundStep(round, cstypes.RoundStepPrevote)
-		cs.newStep()
-	}()
+	//defer func() {
+	//	// Done enterPrevote:
+	//	cs.updateRoundStep(round, cstypes.RoundStepPrevote)
+	//	println("new step================ ", "", cs.RoundState.Height)
+	//	cs.newStep()
+	//}()
 
 	logger.Debug("entering prevote step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
@@ -1517,7 +1520,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 		// ProposalBlock is invalid, prevote nil.
 		logger.Error("prevote step: consensus deems this block invalid; prevoting nil",
 			"err", err)
-		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
+		//cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
 		return
 	}
 
@@ -1539,7 +1542,7 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 		)
 		return
 	}
-	voteHeight := cs.VoteMap[height][cs.state.LastBlockID.Hash.String()]
+	voteHeight := cs.RoundState.GetVoteMap(height, cs.state.LastBlockID.Hash.String())
 	if !voteHeight.Timeouts(round).HasTwoThirdsAny() {
 		return
 	}
@@ -1561,196 +1564,6 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 		cs.decideProposal(height+1, round, 0)
 	}
 
-}
-
-// Enter: `timeoutPrevote` after any +2/3 prevotes.
-// Enter: `timeoutPrecommit` after any +2/3 precommits.
-// Enter: +2/3 precomits for block or nil.
-// Lock & precommit the ProposalBlock if we have enough prevotes for it (a POL in this round)
-// else, unlock an existing lock and precommit nil if +2/3 of prevotes were nil,
-// else, precommit nil otherwise.
-func (cs *State) enterPrecommit(height int64, round int32) {
-	logger := cs.Logger.With("height", height, "round", round)
-
-	if cs.Height != height || round < cs.Round || (cs.Round == round && cstypes.RoundStepPrecommit <= cs.Step) {
-		logger.Debug(
-			"entering precommit step with invalid args",
-			"current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step),
-		)
-		return
-	}
-
-	logger.Debug("entering precommit step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
-	defer func() {
-		// Done enterPrecommit:
-		cs.updateRoundStep(round, cstypes.RoundStepPrecommit)
-		cs.newStep()
-	}()
-
-	// check for a polka
-	blockID, ok := cs.Votes.Prevotes(round).TwoThirdsMajority()
-
-	// If we don't have a polka, we must precommit nil.
-	if !ok {
-		if cs.LockedBlock != nil {
-			logger.Debug("precommit step; no +2/3 prevotes during enterPrecommit while we are locked; precommitting nil")
-		} else {
-			logger.Debug("precommit step; no +2/3 prevotes during enterPrecommit; precommitting nil")
-		}
-
-		cs.signAddVote(cmtproto.PrecommitType, nil, types.PartSetHeader{}, nil)
-		return
-	}
-
-	// At this point +2/3 prevoted for a particular block or nil.
-	if err := cs.eventBus.PublishEventPolka(cs.RoundStateEvent()); err != nil {
-		logger.Error("failed publishing polka", "err", err)
-	}
-
-	// the latest POLRound should be this round.
-	polRound, _ := cs.Votes.POLInfo()
-	if polRound < round {
-		panic(fmt.Sprintf("this POLRound should be %v but got %v", round, polRound))
-	}
-
-	// +2/3 prevoted nil. Unlock and precommit nil.
-	if len(blockID.Hash) == 0 {
-		if cs.LockedBlock == nil {
-			logger.Debug("precommit step; +2/3 prevoted for nil")
-		} else {
-			logger.Debug("precommit step; +2/3 prevoted for nil; unlocking")
-			cs.LockedRound = -1
-			cs.LockedBlock = nil
-			cs.LockedBlockParts = nil
-
-			if err := cs.eventBus.PublishEventUnlock(cs.RoundStateEvent()); err != nil {
-				logger.Error("failed publishing event unlock", "err", err)
-			}
-		}
-
-		cs.signAddVote(cmtproto.PrecommitType, nil, types.PartSetHeader{}, nil)
-		return
-	}
-
-	// At this point, +2/3 prevoted for a particular block.
-
-	// If we're already locked on that block, precommit it, and update the LockedRound
-	if cs.LockedBlock.HashesTo(blockID.Hash) {
-		logger.Debug("precommit step; +2/3 prevoted locked block; relocking")
-		cs.LockedRound = round
-
-		if err := cs.eventBus.PublishEventRelock(cs.RoundStateEvent()); err != nil {
-			logger.Error("failed publishing event relock", "err", err)
-		}
-
-		cs.signAddVote(cmtproto.PrecommitType, blockID.Hash, blockID.PartSetHeader, cs.LockedBlock)
-		return
-	}
-
-	// If +2/3 prevoted for proposal block, stage and precommit it
-	if cs.ProposalBlock.HashesTo(blockID.Hash) {
-		logger.Debug("precommit step; +2/3 prevoted proposal block; locking", "hash", blockID.Hash)
-
-		// Validate the block.
-		if err := cs.blockExec.ValidateBlock(cs.state, cs.ProposalBlock); err != nil {
-			panic(fmt.Sprintf("precommit step; +2/3 prevoted for an invalid block: %v", err))
-		}
-
-		cs.LockedRound = round
-		cs.LockedBlock = cs.ProposalBlock
-		cs.LockedBlockParts = cs.ProposalBlockParts
-
-		if err := cs.eventBus.PublishEventLock(cs.RoundStateEvent()); err != nil {
-			logger.Error("failed publishing event lock", "err", err)
-		}
-
-		cs.signAddVote(cmtproto.PrecommitType, blockID.Hash, blockID.PartSetHeader, cs.ProposalBlock)
-		return
-	}
-
-	// There was a polka in this round for a block we don't have.
-	// Fetch that block, unlock, and precommit nil.
-	// The +2/3 prevotes for this round is the POL for our unlock.
-	logger.Debug("precommit step; +2/3 prevotes for a block we do not have; voting nil", "block_id", blockID)
-
-	cs.LockedRound = -1
-	cs.LockedBlock = nil
-	cs.LockedBlockParts = nil
-
-	if !cs.ProposalBlockParts.HasHeader(blockID.PartSetHeader) {
-		cs.ProposalBlock = nil
-		cs.ProposalBlockParts = types.NewPartSetFromHeader(blockID.PartSetHeader)
-	}
-
-	if err := cs.eventBus.PublishEventUnlock(cs.RoundStateEvent()); err != nil {
-		logger.Error("failed publishing event unlock", "err", err)
-	}
-
-	cs.signAddVote(cmtproto.PrecommitType, nil, types.PartSetHeader{}, nil)
-}
-
-// Enter: +2/3 precommits for block
-func (cs *State) enterCommit(height int64, commitRound int32) {
-	logger := cs.Logger.With("height", height, "commit_round", commitRound)
-
-	if cs.Height != height || cstypes.RoundStepCommit <= cs.Step {
-		logger.Debug(
-			"entering commit step with invalid args",
-			"current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step),
-		)
-		return
-	}
-
-	logger.Debug("entering commit step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
-	defer func() {
-		// Done enterCommit:
-		// keep cs.Round the same, commitRound points to the right Precommits set.
-		cs.updateRoundStep(cs.Round, cstypes.RoundStepCommit)
-		cs.CommitRound = commitRound
-		cs.CommitTime = cmttime.Now()
-		cs.newStep()
-
-		// Maybe finalize immediately.
-		cs.tryFinalizeCommit(height)
-	}()
-
-	blockID, ok := cs.Votes.Precommits(commitRound).TwoThirdsMajority()
-	if !ok {
-		panic("RunActionCommit() expects +2/3 precommits")
-	}
-
-	// The Locked* fields no longer matter.
-	// Move them over to ProposalBlock if they match the commit hash,
-	// otherwise they'll be cleared in updateToState.
-	if cs.LockedBlock.HashesTo(blockID.Hash) {
-		logger.Debug("commit is for a locked block; set ProposalBlock=LockedBlock", "block_hash", blockID.Hash)
-		cs.ProposalBlock = cs.LockedBlock
-		cs.ProposalBlockParts = cs.LockedBlockParts
-	}
-
-	// If we don't have the block being committed, set up to get it.
-	if !cs.ProposalBlock.HashesTo(blockID.Hash) {
-		if !cs.ProposalBlockParts.HasHeader(blockID.PartSetHeader) {
-			logger.Info(
-				"commit is for a block we do not know about; set ProposalBlock=nil",
-				"proposal", log.NewLazyBlockHash(cs.ProposalBlock),
-				"commit", blockID.Hash,
-			)
-
-			// We're getting the wrong block.
-			// Set up ProposalBlockParts and keep waiting.
-			cs.ProposalBlock = nil
-			cs.ProposalBlockParts = types.NewPartSetFromHeader(blockID.PartSetHeader)
-
-			if err := cs.eventBus.PublishEventValidBlock(cs.RoundStateEvent()); err != nil {
-				logger.Error("failed publishing valid block", "err", err)
-			}
-
-			cs.evsw.FireEvent(types.EventValidBlock, &cs.RoundState)
-		}
-	}
 }
 
 // If we have the block AND +2/3 commits for it, finalize.
@@ -2018,7 +1831,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 		vls := cs.state.Validators.CopyIncrementProposerPriority(proposal.Round)
 		nextVls := cs.state.Validators.CopyIncrementProposerPriority(proposal.Round + 1)
 		if cs.Height == proposal.Height+1 {
-			vote := cs.VoteMap[cs.Height-1][cs.state.LastBlockID.Hash.String()]
+			vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
 			round := vote.Round()
 			if round > proposal.Round {
 				cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", round)
@@ -2074,6 +1887,8 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	}
 	cs.RoundState.SetProposalBlockPart(proposal.Height, proposal.Round, proposalBlockPart)
 	cs.Proposal = proposal
+	cs.ProposalBlockParts = nil
+	cs.ProposalBlockTxsParts = nil
 
 	partMessage := BlockPartMessage{
 		proposal.Height, proposal.Round, proposalMsg.BlockPart,
@@ -2224,19 +2039,47 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 
 func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	// Update Valid* if we can.
-	prevotes := cs.Votes.Prevotes(cs.Round)
-	_, hasTwoThirds := prevotes.TwoThirdsMajority()
-
-	defer func() {
-		// Done enterPrevoteWait:
-		cs.updateRoundStep(0, cstypes.RoundStepNewHeight)
-		cs.newStep()
-	}()
+	//
+	//defer func() {
+	//	// Done enterPrevoteWait:
+	//	cs.updateRoundStep(0, cstypes.RoundStepNewHeight)
+	//	cs.newStep()
+	//}()
 
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
 
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
+
+		// Create a copy of the state for staging and an event cache for txs.
+		stateCopy := cs.state.Copy()
+
+		// Execute and commit the block, update and save the state, and update the mempool.
+		// NOTE The block.AppHash wont reflect these txs until the next block.
+		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
+		if block.Height == stateCopy.LastBlockHeight {
+			loadBlock := cs.blockStore.LoadBlockMeta(block.Height)
+			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
+
+			stateCopy.LastBlockID = loadBlock.Header.LastBlockID
+			stateCopy.AppHash = loadBlock.Header.AppHash
+			stateCopy.LastResultsHash = loadBlock.Header.LastResultsHash
+			cs.state.LastBlockHeight = cs.state.LastBlockHeight - 1
+
+			cs.Height = cs.Height - 1
+			cs.state.LastBlockID = loadBlock.Header.LastBlockID
+			cs.state.AppHash = loadBlock.Header.AppHash
+			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
+			if len(cs.ProposalBlocks) >= 1 {
+				lastProposalRound := cs.ProposalBlocks[len(cs.ProposalBlocks)-1]
+				lastProposalRound.Blocks = append(lastProposalRound.Blocks, proposalBlockPart)
+				lastProposalRound.Round = round
+				lastProposalRound.MaxIndex = int32(len(lastProposalRound.Blocks) - 1)
+			}
+		} else {
+			proposalRoundBlock := types.ProposalRoundBlock{round, 0, []types.ProposalBlockPart{proposalBlockPart}}
+			cs.ProposalBlocks = append(cs.ProposalBlocks, proposalRoundBlock)
+		}
 
 		go cs.enterPrevote(blockHeight, round)
 
@@ -2260,6 +2103,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
+			cs.Height = cs.Height + 1
+			cs.state.LastBlockHeight = cs.state.LastBlockHeight + 1
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
 			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
@@ -2278,35 +2123,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 		}
 
-		// Wait for some more prevotes; enterPrecommit
-		//cs.updateHeight(blockHeight + 1)
-		if cs.VoteMap == nil {
-			cs.VoteMap = make(map[int64]map[string]cstypes.HeightVoteSet)
-		}
-		//voteMap := cs.VoteMap[blockHeight][cs.state.LastBlockID.Hash.String()]
-		//if voteMap.Prevotes(0) == nil {
-		//	cs.VoteMap[blockHeight][cs.state.LastBlockID.Hash.String()] = *cs.Votes
-		//}
-
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
 			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
 		} else {
 			cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
-		}
-		// Create a copy of the state for staging and an event cache for txs.
-		stateCopy := cs.state.Copy()
-
-		// Execute and commit the block, update and save the state, and update the mempool.
-		// NOTE The block.AppHash wont reflect these txs until the next block.
-		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
-		if block.Height == stateCopy.LastBlockHeight {
-			loadBlock := cs.blockStore.LoadBlockMeta(block.Height)
-			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
-			cs.Height = cs.Height - 1
-			cs.state.LastBlockHeight = cs.state.LastBlockHeight - 1
-			stateCopy.LastBlockID = loadBlock.Header.LastBlockID
-			stateCopy.AppHash = loadBlock.Header.AppHash
-			stateCopy.LastResultsHash = loadBlock.Header.LastResultsHash
 		}
 
 		// Update mempool.
@@ -2356,9 +2176,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	} else {
 		// Happens during replay if we already saved the block but didn't commit
 		cs.Logger.Info("calling finalizeCommit on already stored block", "height", blockHeight, "cs.blockStore.Height()", cs.blockStore.Height())
-	}
-	if hasTwoThirds { // this is optimisation as this will be triggered when prevote is added
-		cs.enterPrecommit(blockHeight, cs.Round)
 	}
 }
 
@@ -2484,7 +2301,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		}
 	}
 
-	votes := cs.VoteMap[vote.Height][vote.BlockID.Hash.String()]
+	votes := cs.RoundState.GetVoteMap(vote.Height, vote.BlockID.Hash.String())
 	if votes.Height() == 0 {
 		votes = *cstypes.NewHeightVoteSet(cs.state.ChainID, vote.Height, cs.state.Validators)
 	}
@@ -2511,10 +2328,8 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		}
 		return added, err
 	}
-	if cs.VoteMap[vote.Height] == nil {
-		cs.VoteMap[vote.Height] = make(map[string]cstypes.HeightVoteSet)
-	}
-	cs.VoteMap[vote.Height][vote.BlockID.Hash.String()] = votes
+
+	cs.RoundState.SetVoteMap(vote.Height, vote.BlockID.Hash.String(), votes)
 	if vote.Round == cs.Round {
 		vals := cs.state.Validators
 		_, val := vals.GetByIndex(vote.ValidatorIndex)
@@ -2660,7 +2475,7 @@ func (cs *State) signAddVote(
 		panic(fmt.Errorf("vote extension absence/presence does not match extensions enabled %t!=%t, height %d, type %v",
 			hasExt, extEnabled, vote.Height, vote.Type))
 	}
-	cs.sendInternalMessage(msgInfo{&VoteMessage{vote}, ""})
+	cs.sendInternalVoteMessage(msgInfo{&VoteMessage{vote}, ""})
 	if vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
 		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
 			cs.Logger.Error("signed and pushed vote error", "height", cs.Height, "round", cs.Round, "vote", vote, "publish error", err.Error())
@@ -2669,7 +2484,7 @@ func (cs *State) signAddVote(
 		cs.evsw.FireEvent(types.EventVote, vote)
 	}
 
-	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote)
+	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote, "now time", cmttime.Now().String())
 }
 
 // updatePrivValidatorPubKey get's the private validator public key and
