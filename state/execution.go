@@ -343,6 +343,11 @@ func (blockExec *BlockExecutor) UpdateMempool(
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
+	for i := 0; i < blockTxs.Len(); i++ {
+		res := &abci.ExecTxResult{Code: 1}
+		deliverTxResponses = append(deliverTxResponses, res)
+	}
+
 	// Update mempool.
 	return blockExec.mempool.Update(
 		blockHeight,

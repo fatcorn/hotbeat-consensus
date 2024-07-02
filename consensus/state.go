@@ -1324,11 +1324,11 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	var nsTable types.NamespaceTable
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		txs = cs.ValidBlock.Txs
-		nsTable.FromProtoTable(cs.ValidBlock.NsTable)
+		nsTable = nsTable.FromProtoTable(cs.ValidBlock.NsTable)
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
-	block, err = cs.createProposalBlock(context.TODO(), txs, types.NamespaceTable{})
+	block, err = cs.createProposalBlock(context.TODO(), txs, nsTable)
 	if err != nil {
 		cs.Logger.Error("unable to create proposal block", "error", err)
 		return
@@ -2127,7 +2127,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
 		}
 
-		// Update mempool.
+		//Update mempool.
 		err = cs.blockExec.UpdateMempool(
 			block.Height,
 			block.Txs,
@@ -2136,7 +2136,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
-		go cs.createPreProposal(block.Height)
+		go cs.createPreProposal(blockHeight)
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
 			types.BlockID{
