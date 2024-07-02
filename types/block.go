@@ -361,6 +361,61 @@ func (b *Block) ListTxsNamespaceIds() ([]uint64, error) {
 	return txNamespaceIdList, nil
 }
 
+// ListNamespaceIdTxs list every txs with namespaceId
+func (b *Block) ListNamespaceIdTxs(namespaceId uint64) ([][]byte, error) {
+	if b == nil {
+		return nil, errors.New("nil Block")
+	}
+
+	if !b.isIncludeNamespace(namespaceId) {
+		return nil, nil
+	}
+
+	prefixOffset := int32(0)
+	postfixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if entry.Namespace == namespaceId {
+			postfixOffset = entry.Offset
+			break
+		}
+		prefixOffset = entry.Offset
+	}
+
+	return b.Txs.ToSliceOfBytes()[prefixOffset:postfixOffset], nil
+}
+
+// ListNamespaceIdTxs list every txs with namespaceId
+func (b *Block) ListNamespaceIdTxsRange(namespaceId uint64) (int32, int32, error) {
+	if b == nil {
+		return 0, 0, errors.New("nil Block")
+	}
+
+	if b.isIncludeNamespace(namespaceId) {
+		return 0, 0, nil
+	}
+
+	prefixOffset := int32(0)
+	postfixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if entry.Namespace == namespaceId {
+			postfixOffset = entry.Offset
+			break
+		}
+		prefixOffset = entry.Offset
+	}
+
+	return prefixOffset, postfixOffset, nil
+}
+
+func (b *Block) isIncludeNamespace(namespaceId uint64) bool {
+	for _, entries := range b.NsTable {
+		if entries.Namespace == namespaceId {
+			return true
+		}
+	}
+	return false
+}
+
 // ListTxsNamespaceIdsWithTxsAndNSTable list every tx in NSTable related namespaceId
 func ListTxsNamespaceIdsWithTxsAndNSTable(txsLen int, entries []*cmtproto.NamespaceTableEntries) ([]uint64, error) {
 	// every tx in block related namespaceId list
@@ -470,6 +525,21 @@ func TxKeyFromProto(dp *cmtproto.TxKey) (TxKey, error) {
 		txBzs[i] = dp.TxKey[i]
 	}
 	return txBzs, nil
+}
+
+// GetTxNamespaceIdByIndex get namespaceId by index
+func (b *Block) GetTxNamespaceIdByIndex(index int32) (uint64, error) {
+	if b == nil {
+		return 0, errors.New("nil Block")
+	}
+	prefixOffset := int32(0)
+	for _, entry := range b.Header.NsTable {
+		if index < entry.Offset && index >= prefixOffset {
+			return entry.Namespace, nil
+		}
+		prefixOffset = entry.Offset
+	}
+	return 0, nil
 }
 
 //-----------------------------------------------------------------------------

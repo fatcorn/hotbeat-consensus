@@ -126,6 +126,12 @@ func (cfg *Config) SetRoot(root string) *Config {
 	return cfg
 }
 
+// SetRoot sets the RootDir for all Config structs
+func (cfg *Config) AddDBPath(childPath string) *Config {
+	cfg.DBPath = cfg.DBPath + "/" + childPath
+	return cfg
+}
+
 // ValidateBasic performs basic validation (checking param bounds, etc.) and
 // returns an error if any check fails.
 func (cfg *Config) ValidateBasic() error {
@@ -1013,7 +1019,7 @@ func DefaultConsensusConfig() *ConsensusConfig {
 		SkipTimeoutCommit:            false,
 		CreateEmptyBlocks:            true,
 		CreateEmptyBlocksInterval:    0 * time.Second,
-		PeerGossipSleepDuration:      100 * time.Millisecond,
+		PeerGossipSleepDuration:      5 * time.Millisecond,
 		PeerQueryMaj23SleepDuration:  2000 * time.Millisecond,
 		DoubleSignCheckHeight:        int64(0),
 		TransactionNotExistSleepTime: 50 * time.Millisecond,

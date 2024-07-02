@@ -41,6 +41,8 @@ type (
 type NamespacePort struct {
 	NamespaceId              Namespace
 	Port                     int
+	WsPort                   int
+	TmWsPort                 int
 	Module                   string
 	ChainId                  *big.Int
 	VMModuleDependentModules []string
@@ -60,7 +62,7 @@ func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTabl
 	return protoTable
 }
 
-func (table NamespaceTable) FromProtoTable(protoTable []*cmtproto.NamespaceTableEntries) {
+func (table NamespaceTable) FromProtoTable(protoTable []*cmtproto.NamespaceTableEntries) NamespaceTable {
 	for _, entry := range protoTable {
 		namespace := NamespaceTableEntries{
 			NamespaceId: Namespace(entry.Namespace),
@@ -68,6 +70,15 @@ func (table NamespaceTable) FromProtoTable(protoTable []*cmtproto.NamespaceTable
 		}
 		table.Entries = append(table.Entries, namespace)
 	}
+	return table
+}
+func IsNamespaceIdExist(protoTable []*cmtproto.NamespaceTableEntries, namespaceId uint64) bool {
+	for _, entry := range protoTable {
+		if entry.Namespace == namespaceId {
+			return true
+		}
+	}
+	return false
 }
 
 // Hash computes the TMHASH hash of the wire encoded transaction.

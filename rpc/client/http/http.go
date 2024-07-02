@@ -423,6 +423,20 @@ func (c *baseRPCClient) Block(ctx context.Context, height *int64) (*ctypes.Resul
 	return result, nil
 }
 
+func (c *baseRPCClient) BlockTxsByNamespace(ctx context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockTxs, error) {
+	result := new(ctypes.ResultBlockTxs)
+	params := make(map[string]interface{})
+	if height != nil {
+		params["height"] = height
+		params["namespace"] = namespace
+	}
+	_, err := c.caller.Call(ctx, "block_txs_by_namespace", params, result)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (c *baseRPCClient) BlockByHash(ctx context.Context, hash []byte) (*ctypes.ResultBlock, error) {
 	result := new(ctypes.ResultBlock)
 	params := map[string]interface{}{

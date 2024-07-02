@@ -605,16 +605,20 @@ OUTER_LOOP:
 		}
 
 		if rs.Height > prs.Height && prs.Height > 1 {
-			rs := conR.conS.GetRoundState()
-			proposals = rs.GetProposalBlockByMaxRound(prs.Height)
-			if proposals.Proposal == nil {
-				logger.Info("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
+			heightDiff := rs.Height - prs.Height
+			totalBlock := len(rs.ProposalBlocks)
+			if totalBlock >= int(heightDiff) {
+				index := totalBlock - int(heightDiff)
+				proposalBlocks := rs.ProposalBlocks[index]
+				proposals = proposalBlocks.Blocks[proposalBlocks.MaxIndex]
+				if proposals.Proposal == nil {
+					logger.Info("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
+				}
 			}
+
 		}
-		if proposals.Proposal != nil && proposals.Proposal.Height == 10 && proposals.Proposal.Round == 1 {
-			//println("prs.LastHeight", prs.LastHeight, "prs.LastRound", prs.LastRound, "prs.LastProposal", prs.LastProposal)
-		}
-		if proposals.Proposal != nil && proposals.Proposal.Height == prs.LastHeight && proposals.Proposal.Round > prs.LastRound && !prs.LastProposal {
+
+		if proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.LastHeight && proposals.Proposal.Round > prs.LastRound && !prs.LastProposal {
 			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total())
 			part := proposals.ProposalBlockParts.GetPart(0)
 			parts, err := part.ToProto()

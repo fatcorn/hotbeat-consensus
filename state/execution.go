@@ -343,6 +343,11 @@ func (blockExec *BlockExecutor) UpdateMempool(
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
+	for i := 0; i < blockTxs.Len(); i++ {
+		res := &abci.ExecTxResult{Code: 1}
+		deliverTxResponses = append(deliverTxResponses, res)
+	}
+
 	// Update mempool.
 	return blockExec.mempool.Update(
 		blockHeight,
@@ -727,7 +732,11 @@ func fireEvents(
 	}
 
 	for i, tx := range block.Data.Txs {
-		if err := eventBus.PublishEventTx(types.EventDataTx{TxResult: abci.TxResult{
+		namespaceId, err := block.GetTxNamespaceIdByIndex(int32(i))
+		if err != nil {
+			logger.Error("failed get tx namespace by index", "err", err)
+		}
+		if err := eventBus.PublishEventTx(types.EventDataTx{NamespaceId: types.Namespace(namespaceId), TxResult: abci.TxResult{
 			Height: block.Height,
 			Index:  uint32(i),
 			Tx:     tx,
