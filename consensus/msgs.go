@@ -47,8 +47,13 @@ func MsgToProto(msg Message) (proto.Message, error) {
 
 	case *ProposalMessage:
 		pbP := msg.Proposal.ToProto()
+		parts, err := msg.BlockPart.ToProto()
+		if err != nil {
+			return nil, fmt.Errorf("msg to proto error: %w", err)
+		}
 		pb = &cmtcons.Proposal{
-			Proposal: *pbP,
+			Proposal:  *pbP,
+			BlockPart: *parts,
 		}
 	case *ProposalPOLMessage:
 		pbBits := msg.ProposalPOL.ToProto()
