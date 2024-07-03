@@ -777,6 +777,7 @@ func (mem *NamespaceMempool) Update(
 	txResults []*abci.ExecTxResult,
 	preCheck PreCheckFunc,
 	postCheck PostCheckFunc,
+	recheck bool,
 ) error {
 	// Set height
 	mem.height.Store(height)
@@ -818,7 +819,7 @@ func (mem *NamespaceMempool) Update(
 	// Either recheck non-committed txs to see if they became invalid
 	// or just notify there're some txs left.
 	if mem.Size() > 0 {
-		if mem.config.Recheck {
+		if mem.config.Recheck && recheck {
 			mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
 			mem.recheckTxs()
 			// At this point, mem.txs are being rechecked.

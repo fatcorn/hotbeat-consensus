@@ -54,6 +54,7 @@ func (*NopMempool) Update(
 	[]*abci.ExecTxResult,
 	PreCheckFunc,
 	PostCheckFunc,
+	bool,
 ) error {
 	return nil
 }

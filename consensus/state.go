@@ -2133,6 +2133,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			block.Height,
 			block.Txs,
 			stateCopy,
+			false,
 		)
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))

@@ -44,6 +44,7 @@ func (emptyMempool) Update(
 	[]*abci.ExecTxResult,
 	mempl.PreCheckFunc,
 	mempl.PostCheckFunc,
+	bool,
 ) error {
 	return nil
 }

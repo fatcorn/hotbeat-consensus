@@ -322,14 +322,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
 		}
 	}
-	// Update mempool.
-	err = blockExec.mempool.Update(
-		block.Height,
-		block.Txs,
-		abciResponse.TxResults,
-		TxPreCheck(state),
-		TxPostCheck(state),
-	)
+
 	// Events are fired after everything else.
 	// NOTE: if we crash between Commit and Save, events wont be fired during replay
 	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
@@ -340,6 +333,8 @@ func (blockExec *BlockExecutor) UpdateMempool(
 	blockHeight int64,
 	blockTxs types.Txs,
 	state State,
+	recheck bool,
+
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
@@ -355,6 +350,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		deliverTxResponses,
 		TxPreCheck(state),
 		TxPostCheck(state),
+		recheck,
 	)
 }
 
@@ -443,6 +439,17 @@ func (blockExec *BlockExecutor) Commit(
 		return 0, err
 	}
 
+	// Lock mempool, commit app state, update mempoool.
+	//time.Sleep(40 * time.Second)
+	// Update mempool.
+	err = blockExec.mempool.Update(
+		block.Height,
+		types.Txs{},
+		abciResponse.TxResults,
+		TxPreCheck(state),
+		TxPostCheck(state),
+		true,
+	)
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
 		"committed state",
