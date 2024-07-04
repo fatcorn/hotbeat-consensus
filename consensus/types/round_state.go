@@ -290,6 +290,33 @@ func (cs *RoundState) PushProposalBlock(height int64, round int32, proposal type
 		cs.ProposalBlocks = cs.ProposalBlocks[1:]
 	}
 
-	//cs.ProposalBlocks = append(cs.ProposalBlocks, proposalRoundBlock)
+	for _, pb := range cs.ProposalBlocks {
+		if pb.Height == height {
+			pb.Round = round
+			pb.Blocks = append(pb.Blocks, proposal)
+			return
+		}
+	}
 
+	pb := types.ProposalRoundBlock{
+		Round:    round,
+		Height:   height,
+		MaxIndex: 0,
+		Blocks:   []types.ProposalBlockPart{proposal},
+	}
+	cs.ProposalBlocks = append(cs.ProposalBlocks, pb)
+
+}
+
+func (cs *RoundState) GetProposalBlock(height int64) types.ProposalBlockPart {
+	if cs.ProposalBlocks == nil {
+		return types.ProposalBlockPart{}
+	}
+	for _, pb := range cs.ProposalBlocks {
+		if pb.Height == height {
+			part := pb.Blocks[pb.MaxIndex]
+			return part
+		}
+	}
+	return types.ProposalBlockPart{}
 }

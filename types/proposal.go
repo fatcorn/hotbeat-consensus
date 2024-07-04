@@ -172,6 +172,7 @@ type ProposalBlockPart struct {
 // ProposalBlockPart defines a block proposal for the consensus.
 type ProposalRoundBlock struct {
 	Round    int32               `json:"round"`
+	Height   int64               `json:"height"`
 	MaxIndex int32               `json:"max_index"`
 	Blocks   []ProposalBlockPart `json:"blocks"`
 }

@@ -407,18 +407,9 @@ func (cs *State) OnStart() error {
 		}
 		if found && len(pro) > 0 {
 			for _, msg := range pro {
-				if len(cs.ProposalBlocks) == 0 {
-
-				} else {
-					lastProposalRound := cs.ProposalBlocks[len(cs.ProposalBlocks)-1]
-					proposalBlockPart := types.ProposalBlockPart{Proposal: msg.Proposal}
-					lastProposalRound.Blocks = append(lastProposalRound.Blocks, proposalBlockPart)
-					lastProposalRound.Round = msg.Proposal.Round
-					lastProposalRound.MaxIndex = int32(len(lastProposalRound.Blocks) - 1)
-				}
-
+				proposalBlockPart := types.ProposalBlockPart{Proposal: msg.Proposal}
+				cs.RoundState.PushProposalBlock(msg.Proposal.Height, msg.Proposal.Round, proposalBlockPart)
 			}
-
 			println(" ", pro)
 		}
 	}
@@ -2096,15 +2087,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockID = loadBlock.Header.LastBlockID
 			cs.state.AppHash = loadBlock.Header.AppHash
 			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
-			if len(cs.ProposalBlocks) >= 1 {
-				lastProposalRound := cs.ProposalBlocks[len(cs.ProposalBlocks)-1]
-				lastProposalRound.Blocks = append(lastProposalRound.Blocks, proposalBlockPart)
-				lastProposalRound.Round = round
-				lastProposalRound.MaxIndex = int32(len(lastProposalRound.Blocks) - 1)
-			}
+			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		} else {
-			proposalRoundBlock := types.ProposalRoundBlock{round, 0, []types.ProposalBlockPart{proposalBlockPart}}
-			cs.ProposalBlocks = append(cs.ProposalBlocks, proposalRoundBlock)
+			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}
 
 		go cs.enterPrevote(blockHeight, round)

@@ -608,11 +608,23 @@ OUTER_LOOP:
 			heightDiff := rs.Height - prs.Height
 			totalBlock := len(rs.ProposalBlocks)
 			if totalBlock >= int(heightDiff) {
-				index := totalBlock - int(heightDiff)
-				proposalBlocks := rs.ProposalBlocks[index]
-				proposals = proposalBlocks.Blocks[proposalBlocks.MaxIndex]
+				proposals := rs.GetProposalBlock(prs.Height)
 				if proposals.Proposal == nil {
 					logger.Info("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
+				}
+				if proposals.Proposal != nil && proposals.ProposalBlockParts == nil {
+					block := conR.conS.blockStore.LoadBlock(prs.Height)
+					blockTxKeys, err := block.ToTxKeys()
+					if err != nil {
+						logger.Info("unable to create block tx keys", "error", err)
+						continue OUTER_LOOP
+					}
+					blockParts, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
+					if err != nil {
+						logger.Error("unable to create proposal block part set", "error", err)
+						continue OUTER_LOOP
+					}
+					proposals.ProposalBlockParts = blockParts
 				}
 			}
 
