@@ -437,6 +437,23 @@ func ListTxsNamespaceIdsWithTxsAndNSTable(txsLen int, entries []*cmtproto.Namesp
 	return txNamespaceIdList, nil
 }
 
+// ListTxsNamespaceIdsWithTxsAndNSTable list every tx in NSTable related namespaceId
+func ListNamespaceTxsWithNSTable(txs [][]byte, entries []*cmtproto.NamespaceTableEntries) map[uint64][][]byte {
+	// every tx in block related namespaceId list
+	ret := make(map[uint64][][]byte)
+	lastOffset := int32(0)
+
+	for _, entry := range entries {
+		// same namespaceId txs's related namespaceId collection
+
+		namespaceTxs := txs[lastOffset:entry.Offset]
+
+		ret[entry.Namespace] = namespaceTxs
+	}
+
+	return ret
+}
+
 // FromProto sets a protobuf Block to the given pointer.
 // It returns an error if the block is invalid.
 func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
