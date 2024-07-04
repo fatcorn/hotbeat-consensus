@@ -652,6 +652,8 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 		if elem, ok := mem.getCElement(txKey); ok {
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
+		} else {
+			mem.logger.Info("Get tx by hash not find", "tx hash", txKey.ToProto().String())
 		}
 
 	}
