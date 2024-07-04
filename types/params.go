@@ -24,6 +24,8 @@ const (
 
 	ABCIPubKeyTypeEd25519   = ed25519.KeyType
 	ABCIPubKeyTypeSecp256k1 = secp256k1.KeyType
+
+	ProposalCache = int64(30)
 )
 
 var ABCIPubKeyTypesToNames = map[string]string{

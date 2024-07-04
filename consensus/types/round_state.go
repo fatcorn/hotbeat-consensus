@@ -284,3 +284,12 @@ func (cs *RoundState) SetVoteMap(height int64, blockId string, heightVote Height
 	}
 	cs.VoteMap[height][blockId] = heightVote
 }
+
+func (cs *RoundState) PushProposalBlock(height int64, round int32, proposal types.ProposalBlockPart) {
+	if len(cs.ProposalBlocks) >= int(types.ProposalCache) {
+		cs.ProposalBlocks = cs.ProposalBlocks[1:]
+	}
+
+	//cs.ProposalBlocks = append(cs.ProposalBlocks, proposalRoundBlock)
+
+}

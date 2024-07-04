@@ -394,6 +394,35 @@ func (cs *State) OnStart() error {
 		}
 	}
 
+	if cs.Height > cs.state.InitialHeight {
+		cacheHeight := types.ProposalCache
+		endBlock := cs.Height - 1
+		startBlock := int64(1)
+		if cacheHeight < endBlock {
+			startBlock = endBlock - cacheHeight + startBlock
+		}
+		pro, found, err := cs.wal.SearchForProposal(startBlock, endBlock, &WALSearchOptions{IgnoreDataCorruptionErrors: true})
+		if err != nil {
+			cs.Logger.Error("search proposal error", "err", err)
+		}
+		if found && len(pro) > 0 {
+			for _, msg := range pro {
+				if len(cs.ProposalBlocks) == 0 {
+
+				} else {
+					lastProposalRound := cs.ProposalBlocks[len(cs.ProposalBlocks)-1]
+					proposalBlockPart := types.ProposalBlockPart{Proposal: msg.Proposal}
+					lastProposalRound.Blocks = append(lastProposalRound.Blocks, proposalBlockPart)
+					lastProposalRound.Round = msg.Proposal.Round
+					lastProposalRound.MaxIndex = int32(len(lastProposalRound.Blocks) - 1)
+				}
+
+			}
+
+			println(" ", pro)
+		}
+	}
+
 	if err := cs.evsw.Start(); err != nil {
 		return err
 	}
@@ -1433,8 +1462,6 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 		// The commit is empty, but not nil.
 		lastExtCommit = &types.ExtendedCommit{}
 	case cs.Height > cs.state.InitialHeight:
-		// We're creating a proposal for the first block.
-		// The commit is empty, but not nil.
 		vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
 		if vote.Height() == 0 {
 			return nil, errors.New("propose step;The current block does not have any vote.")
@@ -2138,6 +2165,28 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
+
+		// Write EndHeightMessage{} for this height, implying that the blockstore
+		// has saved the block.
+		//
+		// If we crash before writing this EndHeightMessage{}, we will recover by
+		// running ApplyBlock during the ABCI handshake when we restart.  If we
+		// didn't save the block to the blockstore before writing
+		// EndHeightMessage{}, we'd have to change WAL replay -- currently it
+		// complains about replaying for heights where an #ENDHEIGHT entry already
+		// exists.
+		//
+		// Either way, the State should not be resumed until we
+		// successfully call ApplyBlock (ie. later here, or in Handshake after
+		// restart).
+		endMsg := EndHeightMessage{blockHeight}
+		if err := cs.wal.WriteSync(endMsg); err != nil { // NOTE: fsync
+			panic(fmt.Sprintf(
+				"failed to write %v msg to consensus WAL due to %v; check your file system and restart the node",
+				endMsg, err,
+			))
+		}
+
 		go cs.createPreProposal(blockHeight)
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,

@@ -226,3 +226,7 @@ func (w *byteBufferWAL) SearchForEndHeight(
 func (w *byteBufferWAL) Start() error { return nil }
 func (w *byteBufferWAL) Stop() error  { return nil }
 func (w *byteBufferWAL) Wait()        {}
+func (w byteBufferWAL) SearchForProposal(startHeight int64, endHeight int64, options *WALSearchOptions) (pro []ProposalMessage, found bool, err error) {
+	//TODO implement me
+	panic("implement me")
+}
