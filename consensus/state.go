@@ -410,7 +410,6 @@ func (cs *State) OnStart() error {
 				proposalBlockPart := types.ProposalBlockPart{Proposal: msg.Proposal}
 				cs.RoundState.PushProposalBlock(msg.Proposal.Height, msg.Proposal.Round, proposalBlockPart)
 			}
-			println(" ", pro)
 		}
 	}
 
