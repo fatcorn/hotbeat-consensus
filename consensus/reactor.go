@@ -1533,6 +1533,9 @@ func (ps *PeerState) ApplyNewRoundStepMessage(msg *NewRoundStepMessage) {
 		ps.PRS.LastRound = psRound
 		ps.PRS.LastProposal = false
 	}
+
+	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID())
+
 }
 
 // ApplyNewValidBlockMessage updates the peer state for the new valid block.
