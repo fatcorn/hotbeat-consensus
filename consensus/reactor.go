@@ -626,6 +626,22 @@ OUTER_LOOP:
 					}
 					proposals.ProposalBlockParts = blockParts
 				}
+				if proposals.Proposal != nil && proposals.ProposalBlockParts != nil {
+					part := proposals.ProposalBlockParts.GetPart(0)
+					parts, err := part.ToProto()
+					if err != nil {
+						panic(err)
+					}
+					logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+					if peer.Send(p2p.Envelope{
+						ChannelID: DataChannel,
+						Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
+					}) {
+						// NOTE[ZM]: A peer might have received different proposal msg so this Proposal msg will be rejected!
+						ps.SetHasProposal(proposals.Proposal)
+					}
+					continue OUTER_LOOP
+				}
 			}
 
 		}
