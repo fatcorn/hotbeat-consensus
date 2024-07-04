@@ -653,7 +653,7 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
 		} else {
-			mem.logger.Info("Get tx by hash not find", "tx hash", txKey.ToProto().String())
+			mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
 		}
 
 	}
