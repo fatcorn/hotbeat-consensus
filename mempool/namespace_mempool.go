@@ -644,7 +644,7 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, s
 	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
 }
 
-func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
+func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) types.Txs {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -654,6 +654,13 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
 		} else {
+			for _, tx := range oldTxs {
+				if tx.Key() == txKey {
+					txs = append(txs, tx)
+					mem.logger.Info("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
+					continue
+				}
+			}
 			mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
 		}
 	}

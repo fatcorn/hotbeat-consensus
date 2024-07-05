@@ -593,7 +593,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ str
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 
-func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
+func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) types.Txs {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 

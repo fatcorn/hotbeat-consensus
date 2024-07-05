@@ -150,6 +150,7 @@ type State struct {
 
 	// offline state sync height indicating to which height the node synced offline
 	offlineStateSyncHeight int64
+	lastBlockTxs           types.Txs
 }
 
 // StateOption sets an optional parameter on the State.
@@ -2022,7 +2023,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		}
 		txs := types.Txs{}
 		for {
-			txs = cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys)
+			txs = cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, cs.lastBlockTxs)
+
 			if txs.Len() == len(blockTxKeys.TxKeys) {
 				data := types.Data{
 					Txs: txs,
@@ -2079,7 +2081,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		// NOTE The block.AppHash wont reflect these txs until the next block.
 		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
 		if block.Height == stateCopy.LastBlockHeight {
-			loadBlock := cs.blockStore.LoadBlockMeta(block.Height)
+			loadBlock := cs.blockStore.LoadBlock(block.Height)
 			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
 
 			stateCopy.LastBlockID = loadBlock.Header.LastBlockID
@@ -2092,6 +2094,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.AppHash = loadBlock.Header.AppHash
 			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
+			cs.lastBlockTxs = loadBlock.Txs
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}

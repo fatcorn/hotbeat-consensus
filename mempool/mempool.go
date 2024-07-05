@@ -47,7 +47,7 @@ type Mempool interface {
 
 	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, sort string) (types.Txs, types.NamespaceTable)
 
-	GetTxsForKeys(txKeys []types.TxKey) types.Txs
+	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) types.Txs
 
 	//RemoveNotExistTx Check if the transaction is in the mempool
 	RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable)
