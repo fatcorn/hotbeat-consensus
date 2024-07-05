@@ -2022,6 +2022,10 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			return added, err
 		}
 		txs := types.Txs{}
+		if height == cs.state.LastBlockHeight {
+			loadBlock := cs.blockStore.LoadBlock(height)
+			cs.lastBlockTxs = loadBlock.Txs
+		}
 		for {
 			txs = cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, cs.lastBlockTxs)
 
@@ -2094,7 +2098,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.AppHash = loadBlock.Header.AppHash
 			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
-			cs.lastBlockTxs = loadBlock.Txs
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}

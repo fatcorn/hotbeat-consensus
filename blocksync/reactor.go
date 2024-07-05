@@ -485,6 +485,16 @@ FOR_LOOP:
 				err = state.Validators.VerifyCommitLight(
 					chainID, firstID, first.Height, second.LastCommit)
 			}
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
+			if first.Height == state.LastBlockHeight {
+				loadBlock := bcR.store.LoadBlock(first.Height)
+				state.LastBlockHeight = state.LastBlockHeight - 1
+
+				state.LastBlockID = loadBlock.Header.LastBlockID
+				state.AppHash = loadBlock.Header.AppHash
+				state.LastResultsHash = loadBlock.Header.LastResultsHash
+
+			}
 
 			if err == nil {
 				// validate the block before we persist it
