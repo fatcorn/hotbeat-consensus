@@ -49,6 +49,9 @@ type Mempool interface {
 
 	GetTxsForKeys(txKeys []types.TxKey) types.Txs
 
+	//RemoveNotExistTx Check if the transaction is in the mempool
+	RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable)
+
 	// ReapMaxTxs reaps up to max transactions from the mempool. If max is
 	// negative, there is no cap on the size of all returned transactions
 	// (~ all available transactions).

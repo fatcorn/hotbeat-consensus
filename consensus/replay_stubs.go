@@ -14,6 +14,11 @@ import (
 
 type emptyMempool struct{}
 
+func (txmp emptyMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+	//TODO implement me
+	panic("implement me")
+}
+
 var _ mempl.Mempool = emptyMempool{}
 
 func (emptyMempool) Lock()            {}

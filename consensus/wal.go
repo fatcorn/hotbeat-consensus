@@ -341,6 +341,7 @@ func (wal *BaseWAL) SearchForProposal(
 		gr.Close()
 	}
 
+	wal.Logger.Info("Searching for proposal end", "height", startHeight, "min", min, "max", max)
 	return pro, true, nil
 }
 

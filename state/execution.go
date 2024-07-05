@@ -171,6 +171,11 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 	return blockExec.mempool.GetTxsForKeys(txKeys)
 }
+
+func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+	return blockExec.mempool.RemoveNotExistTx(txs)
+}
+
 func (blockExec *BlockExecutor) ProcessProposal(
 	block *types.Block,
 	state State,

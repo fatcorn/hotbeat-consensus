@@ -58,6 +58,11 @@ type CListMempool struct {
 	metrics *Metrics
 }
 
+func (mem *CListMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+	//TODO implement me
+	panic("implement me")
+}
+
 var _ Mempool = &CListMempool{}
 
 // CListMempoolOption sets an optional parameter on the mempool.

@@ -15,6 +15,11 @@ import (
 // See [ADR-111](../docs/architecture/adr-111-nop-mempool.md).
 type NopMempool struct{}
 
+func (mem *NopMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+	//TODO implement me
+	panic("implement me")
+}
+
 // errNotAllowed indicates that the operation is not allowed with `nop` mempool.
 var errNotAllowed = errors.New("not allowed with `nop` mempool")
 

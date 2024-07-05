@@ -550,7 +550,7 @@ func (mem *NamespaceMempool) resCbRecheck(req *abci.Request, res *abci.Response)
 
 		if (r.CheckTx.Code != abci.CodeTypeOK) || postCheckErr != nil {
 			// Tx became invalidated due to newly committed block.
-			mem.logger.Info("tx is no longer valid", "tx", types.Tx(tx).Hash(), "res", r, "err", postCheckErr)
+			mem.logger.Info("tx is no longer valid", "tx", hex.EncodeToString(types.Tx(tx).Hash()), "res", r, "err", postCheckErr)
 			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
 				mem.logger.Debug("Transaction could not be removed from mempool", "err", err)
 			}
@@ -655,9 +655,49 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey) types.Txs {
 		} else {
 			mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
 		}
-
 	}
 	return txs
+}
+
+func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
+	var nsTable types.NamespaceTable
+	nsTable.Entries = make([]types.NamespaceTableEntries, 0)
+
+	var nId types.Namespace
+	offset := 0
+
+	for index, tx := range txs {
+		if elem, ok := mem.getCElement(tx.Key()); ok {
+			tx := elem.Value.(*mempoolTx)
+			if tx.namespaceId != nId && index > 0 {
+				nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+					NamespaceId: nId,
+					Offset:      offset,
+				})
+			}
+			offset++
+			nId = tx.namespaceId
+		} else {
+			txs = append(txs[:index], txs[index+1:]...)
+		}
+	}
+	if len(nsTable.Entries) > 0 {
+		lastEn := nsTable.Entries[len(nsTable.Entries)-1]
+		if lastEn.Offset < offset && lastEn.NamespaceId != nId {
+			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+				NamespaceId: nId,
+				Offset:      offset,
+			})
+		}
+	} else if offset > 0 {
+		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+			NamespaceId: nId,
+			Offset:      offset,
+		})
+	}
+	return txs, nsTable
 }
 
 // sortNsTxs sort namespace txs result

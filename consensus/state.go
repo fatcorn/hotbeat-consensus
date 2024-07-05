@@ -1347,7 +1347,9 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	var nsTable types.NamespaceTable
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		txs = cs.ValidBlock.Txs
-		nsTable = nsTable.FromProtoTable(cs.ValidBlock.NsTable)
+		if txs.Len() > 0 {
+			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs)
+		}
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
