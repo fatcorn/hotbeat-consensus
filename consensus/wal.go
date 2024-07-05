@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/types"
 	"hash/crc32"
 	"io"
 	"path/filepath"
@@ -86,6 +87,8 @@ type BaseWAL struct {
 
 	flushTicker   *time.Ticker
 	flushInterval time.Duration
+
+	pro []ProposalMessage
 }
 
 var _ WAL = &BaseWAL{}
@@ -242,6 +245,13 @@ func (wal *BaseWAL) SearchForEndHeight(
 	)
 	lastHeightFound := int64(-1)
 
+	cache := types.ProposalCache
+	endHeight := height
+	startHeight := int64(1)
+	if endHeight > cache {
+		startHeight = endHeight - cache
+	}
+
 	// NOTE: starting from the last file in the group because we're usually
 	// searching for the last height. See replay.go
 	min, max := wal.group.MinIndex(), wal.group.MaxIndex()
@@ -279,6 +289,18 @@ func (wal *BaseWAL) SearchForEndHeight(
 					wal.Logger.Info("Found", "height", height, "index", index)
 					return gr, true, nil
 				}
+			} else if msgIn, ok := msg.Msg.(msgInfo); ok {
+				switch msgIn := msgIn.Msg.(type) {
+				case *ProposalMessage:
+					if msgIn.Proposal.Height <= endHeight && msgIn.Proposal.Height >= startHeight {
+						if len(wal.pro) >= int(cache) {
+							wal.pro = wal.pro[1:]
+						}
+						wal.pro = append(wal.pro, *msgIn)
+					}
+				default:
+
+				}
 			}
 		}
 		gr.Close()
@@ -293,56 +315,8 @@ func (wal *BaseWAL) SearchForProposal(
 	endHeight int64,
 	options *WALSearchOptions,
 ) (pro []ProposalMessage, found bool, err error) {
-	var (
-		msg *TimedWALMessage
-		gr  *auto.GroupReader
-	)
-	pro = []ProposalMessage{}
 
-	// NOTE: starting from the last file in the group because we're usually
-	// searching for the last height. See replay.go
-	min, max := wal.group.MinIndex(), wal.group.MaxIndex()
-	wal.Logger.Info("Searching for proposal", "height", startHeight, "min", min, "max", max)
-	for index := max; index >= min; index-- {
-		gr, err = wal.group.NewReader(index)
-		if err != nil {
-			return pro, false, err
-		}
-
-		dec := NewWALDecoder(gr)
-		for {
-			msg, err = dec.Decode()
-			if err == io.EOF {
-
-				// check next file
-				break
-			}
-			if options.IgnoreDataCorruptionErrors && IsDataCorruptionError(err) {
-				wal.Logger.Error("Corrupted entry. Skipping...", "err", err)
-				// do nothing
-				continue
-			} else if err != nil {
-				gr.Close()
-				return pro, false, err
-			}
-
-			if msgIn, ok := msg.Msg.(msgInfo); ok {
-				switch msgIn := msgIn.Msg.(type) {
-				case *ProposalMessage:
-					if msgIn.Proposal.Height <= endHeight && msgIn.Proposal.Height >= startHeight {
-						pro = append(pro, *msgIn)
-					}
-				default:
-
-				}
-
-			}
-		}
-		gr.Close()
-	}
-
-	wal.Logger.Info("Searching for proposal end", "height", startHeight, "min", min, "max", max)
-	return pro, true, nil
+	return wal.pro, true, nil
 }
 
 // A WALEncoder writes custom-encoded WAL messages to an output stream.
