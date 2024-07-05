@@ -1830,7 +1830,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	if cs.Height > proposal.Height {
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
 		if proposalBlockPart.Proposal != nil {
-			cs.Logger.Info("received less block", "block execute.")
+			cs.Logger.Debug("received less block", "block execute.")
 			return nil
 		}
 	}

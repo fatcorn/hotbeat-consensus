@@ -626,13 +626,13 @@ OUTER_LOOP:
 					}
 					proposals.ProposalBlockParts = blockParts
 				}
-				if proposals.Proposal != nil && proposals.ProposalBlockParts != nil {
+				if proposals.Proposal != nil && proposals.ProposalBlockParts != nil && !prs.Proposal {
 					part := proposals.ProposalBlockParts.GetPart(0)
 					parts, err := part.ToProto()
 					if err != nil {
 						panic(err)
 					}
-					logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+					logger.Info("Sending histories proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
 					if peer.Send(p2p.Envelope{
 						ChannelID: DataChannel,
 						Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
