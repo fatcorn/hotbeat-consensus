@@ -414,11 +414,13 @@ func (cs *State) OnStart() error {
 	}
 
 	if err := cs.evsw.Start(); err != nil {
+		cs.Logger.Error("Start evsw error", "err", err)
 		return err
 	}
 
 	// Double Signing Risk Reduction
 	if err := cs.checkDoubleSigningRisk(cs.Height); err != nil {
+		cs.Logger.Error("Check double signing rist error", "err", err)
 		return err
 	}
 
@@ -565,6 +567,7 @@ func (cs *State) updateRoundStep(round int32, step cstypes.RoundStepType) {
 func (cs *State) scheduleRound0(rs *cstypes.RoundState) {
 	// cs.Logger.Info("scheduleRound0", "now", cmttime.Now(), "startTime", cs.StartTime)
 	sleepDuration := rs.StartTime.Sub(cmttime.Now())
+	cs.Logger.Info("schedule round0", "heigh", rs.Height, "duration", sleepDuration)
 	cs.scheduleTimeout(sleepDuration, rs.Height, 0, cstypes.RoundStepNewHeight)
 }
 
