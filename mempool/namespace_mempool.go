@@ -404,6 +404,7 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 		elem.DetachPrev()
 		mem.txsMap.Delete(txKey)
 		tx := elem.Value.(*mempoolTx).tx
+		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()))
 		mem.txs[namespaceId].txsBytes.Add(int64(-len(tx)))
 		return nil
 	}
