@@ -93,7 +93,7 @@ func NewReactor(state sm.State, blockExec *sm.BlockExecutor, store *store.BlockS
 	const capacity = 1000                      // must be bigger than peers count
 	errorsCh := make(chan peerError, capacity) // so we don't block in #Receive#pool.AddBlock
 
-	startHeight := storeHeight + 1
+	startHeight := storeHeight
 	if startHeight == 1 {
 		startHeight = state.InitialHeight
 	}
@@ -336,13 +336,16 @@ func (bcR *Reactor) poolRoutine(stateSynced bool) {
 				if peer == nil {
 					continue
 				}
-				queued := peer.TrySend(p2p.Envelope{
-					ChannelID: BlocksyncChannel,
-					Message:   &bcproto.BlockRequest{Height: request.Height},
-				})
-				if !queued {
-					bcR.Logger.Debug("Send queue is full, drop block request", "peer", peer.ID(), "height", request.Height)
+				if request.Height >= bcR.pool.startHeight {
+					queued := peer.TrySend(p2p.Envelope{
+						ChannelID: BlocksyncChannel,
+						Message:   &bcproto.BlockRequest{Height: request.Height},
+					})
+					if !queued {
+						bcR.Logger.Debug("Send queue is full, drop block request", "peer", peer.ID(), "height", request.Height)
+					}
 				}
+
 			case err := <-bcR.errorsCh:
 				peer := bcR.Switch.Peers().Get(err.peerID)
 				if peer != nil {
@@ -446,6 +449,16 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
+			if first.Height == state.LastBlockHeight {
+				if first.Hash().String() == state.LastBlockID.Hash.String() {
+					bcR.pool.PopRequest()
+					continue FOR_LOOP
+				}
+				state.LastBlockHeight = state.LastBlockHeight - 1
+				state.LastBlockID = first.LastBlockID
+				state.AppHash = first.AppHash
+				state.LastResultsHash = first.LastResultsHash
+			}
 			// Some sanity checks on heights
 			if state.LastBlockHeight > 0 && state.LastBlockHeight+1 != first.Height {
 				// Panicking because the block pool's height  MUST keep consistent with the state; the block pool is totally under our control
@@ -486,15 +499,6 @@ FOR_LOOP:
 					chainID, firstID, first.Height, second.LastCommit)
 			}
 			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
-			if first.Height == state.LastBlockHeight {
-				loadBlock := bcR.store.LoadBlock(first.Height)
-				state.LastBlockHeight = state.LastBlockHeight - 1
-
-				state.LastBlockID = loadBlock.Header.LastBlockID
-				state.AppHash = loadBlock.Header.AppHash
-				state.LastResultsHash = loadBlock.Header.LastResultsHash
-
-			}
 
 			if err == nil {
 				// validate the block before we persist it
