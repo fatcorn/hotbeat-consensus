@@ -755,7 +755,7 @@ PICK_PEER_LOOP:
 	bpr.peerID = peer.id
 	bpr.mtx.Unlock()
 
-	bpr.pool.sendRequest(bpr.height, peer.id)
+	bpr.pool.sendRequest(bpr.height-1, peer.id)
 }
 
 // Picks a second peer and sends a request to it. If the second peer is already
