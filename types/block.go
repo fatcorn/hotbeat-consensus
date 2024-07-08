@@ -384,14 +384,14 @@ func (b *Block) ListNamespaceIdTxs(namespaceId uint64) ([][]byte, error) {
 	return b.Txs.ToSliceOfBytes()[prefixOffset:postfixOffset], nil
 }
 
-// ListNamespaceIdTxs list every txs with namespaceId
+// ListNamespaceIdTxsRange list every txs with namespaceId
 func (b *Block) ListNamespaceIdTxsRange(namespaceId uint64) (int32, int32, error) {
 	if b == nil {
-		return 0, 0, errors.New("nil Block")
+		return -1, -1, errors.New("nil Block")
 	}
 
-	if b.isIncludeNamespace(namespaceId) {
-		return 0, 0, nil
+	if !b.isIncludeNamespace(namespaceId) {
+		return -1, -1, nil
 	}
 
 	prefixOffset := int32(0)
