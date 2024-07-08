@@ -561,6 +561,11 @@ FOR_LOOP:
 
 			// TODO: same thing for app - but we would need a way to
 			// get the hash without persisting the state
+			_, err = bcR.blockExec.ProcessProposal(first, state)
+			if err != nil {
+				// TODO This is bad, are we zombie?
+				panic(fmt.Sprintf("Failed to process proposal block (%d:%X): %v", first.Height, first.Hash(), err))
+			}
 			state, err = bcR.blockExec.ApplyBlock(state, firstID, first)
 			if err != nil {
 				// TODO This is bad, are we zombie?

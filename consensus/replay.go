@@ -386,7 +386,7 @@ func (h *Handshaker) ReplayBlocksWithContext(
 		// the app is too far behind truncated store (can be 1 behind since we replay the next)
 		return appHash, sm.ErrAppBlockHeightTooLow{AppHeight: appBlockHeight, StoreBase: storeBlockBase}
 
-	case storeBlockHeight < appBlockHeight:
+	case storeBlockHeight < appBlockHeight-1:
 		// the app should never be ahead of the store (but this is under app's control)
 		return appHash, sm.ErrAppBlockHeightTooHigh{CoreHeight: storeBlockHeight, AppHeight: appBlockHeight}
 
