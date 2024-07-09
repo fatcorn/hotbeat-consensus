@@ -638,10 +638,10 @@ func (bpr *bpRequester) OnStart() error {
 // Returns true if the peer(s) match and block doesn't already exist.
 func (bpr *bpRequester) setBlock(block *types.Block, extCommit *types.ExtendedCommit, peerID p2p.ID) bool {
 	bpr.mtx.Lock()
-	if bpr.peerID != peerID && bpr.secondPeerID != peerID {
-		bpr.mtx.Unlock()
-		return false
-	}
+	//if bpr.peerID != peerID && bpr.secondPeerID != peerID {
+	//	bpr.mtx.Unlock()
+	//	return false
+	//}
 	if bpr.block != nil {
 		bpr.mtx.Unlock()
 		return true // getting a block from both peers is not an error
