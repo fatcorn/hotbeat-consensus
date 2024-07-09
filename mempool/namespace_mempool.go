@@ -676,19 +676,19 @@ func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.N
 	var nId types.Namespace
 	offset := 0
 
+	var newTxs types.Txs
 	for index, tx := range txs {
 		if elem, ok := mem.getCElement(tx.Key()); ok {
-			tx := elem.Value.(*mempoolTx)
-			if tx.namespaceId != nId && index > 0 {
+			mtx := elem.Value.(*mempoolTx)
+			if mtx.namespaceId != nId && index > 0 {
 				nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
 					NamespaceId: nId,
 					Offset:      offset,
 				})
 			}
 			offset++
-			nId = tx.namespaceId
-		} else {
-			txs = append(txs[:index], txs[index+1:]...)
+			nId = mtx.namespaceId
+			newTxs = append(newTxs, tx)
 		}
 	}
 	if len(nsTable.Entries) > 0 {
@@ -705,7 +705,7 @@ func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.N
 			Offset:      offset,
 		})
 	}
-	return txs, nsTable
+	return newTxs, nsTable
 }
 
 // sortNsTxs sort namespace txs result
