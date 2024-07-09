@@ -458,6 +458,8 @@ FOR_LOOP:
 				state.LastBlockID = first.LastBlockID
 				state.AppHash = first.AppHash
 				state.LastResultsHash = first.LastResultsHash
+				loadBlock := bcR.store.LoadBlock(state.LastBlockHeight)
+				state.LastBlockTime = loadBlock.Time
 			}
 			// Some sanity checks on heights
 			if state.LastBlockHeight > 0 && state.LastBlockHeight+1 != first.Height {
