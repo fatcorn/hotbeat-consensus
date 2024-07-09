@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -165,6 +166,15 @@ func RecoverAndLogHandler(handler http.Handler, logger log.Logger) http.Handler 
 		begin := time.Now()
 
 		rww.Header().Set("X-Server-Time", fmt.Sprintf("%v", begin.Unix()))
+
+		queryParams, _ := url.ParseQuery(r.URL.RawQuery)
+		if namespaceID := queryParams.Get("namespace_id"); len(namespaceID) > 0 {
+			r.Header.Set("x-cosmos-namespace-id", namespaceID)
+		} else {
+			if namespaceID = r.Header.Get("X-Namespace-Id"); len(namespaceID) > 0 {
+				r.Header.Set("x-cosmos-namespace-id", namespaceID)
+			}
+		}
 
 		defer func() {
 			// Handle any panics in the panic handler below. Does not use the logger, since we want
