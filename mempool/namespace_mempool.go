@@ -771,13 +771,6 @@ func (mem *NamespaceMempool) ReapSortTxs(namespaceId types.Namespace, limit int,
 		memTx := e.Value.(*mempoolTx)
 		sortTxs = append(sortTxs, memTx)
 	}
-	switch sortType {
-	case "gas":
-		sort.Slice(sortTxs, func(i, j int) bool {
-			return sortTxs[i].gasWanted > sortTxs[j].gasWanted
-		})
-	}
-
 	if limit > 0 && len(sortTxs) > limit {
 		sortTxs = sortTxs[:limit]
 	}
