@@ -1850,7 +1850,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			if !pubKey.VerifySignature(
 				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 			) {
-				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address())
+				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String())
 				return ErrInvalidProposalSignature
 			}
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
@@ -2196,7 +2196,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 		cs.metrics.MarkProposalProcessed(isAppValid)
-
+		cs.Logger.Info("process proposal !", "height", blockHeight)
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
 			cs.Height = cs.Height + 1
@@ -2218,6 +2218,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		} else {
 			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 		}
+		cs.Logger.Info("save block !", "height", blockHeight)
 
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
 			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
@@ -2235,6 +2236,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
+		cs.Logger.Info("update mempool !", "height", blockHeight)
 
 		// Write EndHeightMessage{} for this height, implying that the blockstore
 		// has saved the block.
@@ -2258,6 +2260,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		go cs.createPreProposal(blockHeight)
+		cs.Logger.Info("apply block start !", "height", blockHeight)
+
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
 			types.BlockID{
@@ -2270,6 +2274,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))
 		}
+		cs.Logger.Info("apply block end !", "height", blockHeight)
 
 		cs.ValidRound = round
 
@@ -2355,7 +2360,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"vote_type", vote.Type,
 		"val_index", vote.ValidatorIndex,
 		"val_address", vote.ValidatorAddress.String(),
-		"cs_height", cs.Height-1,
+		"cs_height", cs.Height,
 		"extLen", len(vote.Extension),
 		"round", vote.Round,
 		"vote_time", vote.Timestamp.String(),
