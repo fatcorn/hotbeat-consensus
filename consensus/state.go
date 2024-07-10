@@ -1029,6 +1029,13 @@ func (cs *State) handleMsg(mi msgInfo) {
 		// more places for routines depending on it to listen for.
 		if added {
 			cs.statsMsgQueue <- mi
+		} else {
+			cs.Logger.Info(
+				"received block part add part false",
+				"height", cs.Height,
+				"cs_round", cs.Round,
+				"block_round", msg.Round,
+			)
 		}
 
 		if err != nil {
@@ -1919,6 +1926,8 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 
 	proposal := proposalMsg.Proposal
+	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
+
 	if cs.Height > proposal.Height {
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
 		if proposalBlockPart.Proposal != nil {
@@ -1934,6 +1943,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	if err != nil {
 		return err
 	}
+
 	// Validate the proposed block size, derived from its PartSetHeader
 	maxBytes := cs.state.ConsensusParams.Block.MaxBytes
 	if maxBytes == -1 {
@@ -1962,8 +1972,6 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	partMessage := BlockPartMessage{
 		proposal.Height, proposal.Round, proposalMsg.BlockPart,
 	}
-
-	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
 
 	_, err = cs.addProposalBlockPart(&partMessage, peerID)
 	if err != nil {
@@ -2265,9 +2273,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		cs.ValidRound = round
 
-		cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
 		cs.updateToState(stateCopy)
+		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight)
 
 		if cs.CommitTime.IsZero() {
 			// "Now" makes it easier to sync up dev nodes.
