@@ -451,6 +451,7 @@ FOR_LOOP:
 			}
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
+					state.AppHash = first.AppHash
 					bcR.pool.PopRequest()
 					continue FOR_LOOP
 				}
