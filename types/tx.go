@@ -45,11 +45,19 @@ type NamespacePort struct {
 	TmWsPort                 int
 	Module                   string
 	ChainId                  *big.Int
-	VMModuleDependentModules []string
+	VMModuleDependentModules []DependModuleStoreInfo
 }
 
 // NamespacePortWaitCh Define the namespace port for channel
 var NamespacePortWaitCh = make(chan NamespacePort)
+
+func (np NamespacePort) ListAllDependentMoudlesName() []string {
+	ret := make([]string, 0)
+	for _, info := range np.VMModuleDependentModules {
+		ret = append(ret, info.ModuleName)
+	}
+	return ret
+}
 
 func (table NamespaceTable) ToProtoTable() (protoTable []*cmtproto.NamespaceTableEntries) {
 	for _, entry := range table.Entries {
