@@ -2,6 +2,7 @@ package consensus
 
 import (
 	"context"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/libs/clist"
@@ -37,9 +38,9 @@ func (emptyMempool) ReapMaxBytesMaxGas(int64, int64) types.Txs { return types.Tx
 func (emptyMempool) ReapMaxBytesMaxGasNsTable(int64, int64, string) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
-func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) types.Txs {
+func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
 	txs := make([]types.Tx, 0, len(txKeys))
-	return txs
+	return txs, txs
 }
 
 func (emptyMempool) ReapMaxTxs(int) types.Txs { return types.Txs{} }
@@ -50,6 +51,7 @@ func (emptyMempool) Update(
 	mempl.PreCheckFunc,
 	mempl.PostCheckFunc,
 	bool,
+	[]mempool.Txs,
 ) error {
 	return nil
 }

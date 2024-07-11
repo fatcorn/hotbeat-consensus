@@ -13,8 +13,10 @@ import (
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
 	"github.com/cometbft/cometbft/p2p"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"github.com/cometbft/cometbft/proxy"
 	"github.com/cometbft/cometbft/types"
+	cmttime "github.com/cometbft/cometbft/types/time"
 	"math"
 	"sort"
 	"strconv"
@@ -262,9 +264,9 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
-	mem.updateMtx.RLock()
+	mem.updateMtx.Lock()
 	// use defer to unlock mutex because application (*local client*) might panic
-	defer mem.updateMtx.RUnlock()
+	defer mem.updateMtx.Unlock()
 
 	txSize := len(tx)
 
@@ -404,7 +406,6 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 		elem.DetachPrev()
 		mem.txsMap.Delete(txKey)
 		tx := elem.Value.(*mempoolTx).tx
-		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()))
 		mem.txs[namespaceId].txsBytes.Add(int64(-len(tx)))
 		return nil
 	}
@@ -644,7 +645,7 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, s
 	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
 }
 
-func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) types.Txs {
+func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -654,17 +655,22 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
 		} else {
-			for _, tx := range oldTxs {
+			find := false
+			for i, tx := range oldTxs {
 				if tx.Key() == txKey {
 					txs = append(txs, tx)
-					mem.logger.Info("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
+					oldTxs[i] = []byte{}
+					mem.logger.Info("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "oldTxs length", oldTxs.Len())
+					find = true
 					continue
 				}
 			}
-			mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
+			if !find {
+				mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
+			}
 		}
 	}
-	return txs
+	return txs, oldTxs
 }
 
 func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
@@ -823,6 +829,7 @@ func (mem *NamespaceMempool) Update(
 	preCheck PreCheckFunc,
 	postCheck PostCheckFunc,
 	recheck bool,
+	recheckTxs []mempool.Txs,
 ) error {
 	// Set height
 	mem.height.Store(height)
@@ -854,6 +861,8 @@ func (mem *NamespaceMempool) Update(
 		// Mempool after:
 		//   100
 		// https://github.com/tendermint/tendermint/issues/3322.
+		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height)
+
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
 			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
 				"key", tx.Key(),
@@ -866,7 +875,7 @@ func (mem *NamespaceMempool) Update(
 	if mem.Size() > 0 {
 		if mem.config.Recheck && recheck {
 			mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
-			mem.recheckTxs()
+			mem.recheckTxs(recheckTxs)
 			// At this point, mem.txs are being rechecked.
 			// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
 			// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
@@ -882,9 +891,18 @@ func (mem *NamespaceMempool) Update(
 	return nil
 }
 
-func (mem *NamespaceMempool) recheckTxs() {
+func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 	if mem.Size() == 0 {
 		panic("recheckTxs is called, but the mempool is empty")
+	}
+	for _, tx := range recheckTxs {
+		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
+		err := mem.CheckTx(tx.Txs[0], nil, txInfo)
+		if err != nil {
+			mem.logger.Error("recheckTx list", err, "err")
+			return
+		}
+		mem.logger.Info("re check old tx", "tx hash", hex.EncodeToString(types.Tx(tx.Txs[0]).Hash()), "now time", cmttime.Now().String())
 	}
 
 	for _, tx := range mem.txs {
@@ -895,6 +913,8 @@ func (mem *NamespaceMempool) recheckTxs() {
 		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
+			mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(types.Tx(memTx.tx).Hash()), "now time", cmttime.Now().String())
+
 			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
 				Tx:          memTx.tx,
 				Type:        abci.CheckTxType_Recheck,

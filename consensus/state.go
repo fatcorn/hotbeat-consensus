@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/bls12"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"io"
 	"os"
 	"runtime/debug"
@@ -151,7 +152,6 @@ type State struct {
 
 	// offline state sync height indicating to which height the node synced offline
 	offlineStateSyncHeight int64
-	lastBlockTxs           types.Txs
 }
 
 // StateOption sets an optional parameter on the State.
@@ -2085,13 +2085,23 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		if err != nil {
 			return added, err
 		}
-		txs := types.Txs{}
+		var lastBlockTxs types.Txs
+		var nsTable []*cmtproto.NamespaceTableEntries
+		var reCheckTxs []mempool.Txs
 		if height == cs.state.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(height)
-			cs.lastBlockTxs = loadBlock.Txs
+			lastBlockTxs = loadBlock.Txs
+			nsTable = loadBlock.NsTable
 		}
 		for {
-			txs = cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, cs.lastBlockTxs)
+			txs, oldCheckTxs := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs)
+			for i, oldTx := range oldCheckTxs {
+				if len(oldTx) > 0 {
+					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)
+					reCheckTxs = append(reCheckTxs, mempool.Txs{[][]byte{oldTx}, namespaceId})
+				}
+			}
+			cs.state.LastBlockTxs = reCheckTxs
 
 			if txs.Len() == len(blockTxKeys.TxKeys) {
 				data := types.Data{
@@ -2129,6 +2139,17 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 
 	}
 	return added, nil
+}
+
+func (cs *State) findTxNamespaceId(txIndex int32, nsTable []*cmtproto.NamespaceTableEntries) uint64 {
+	startIndex := int32(0)
+	for _, table := range nsTable {
+		if txIndex >= startIndex && txIndex < table.Offset {
+			return table.Namespace
+		}
+		startIndex = table.Offset
+	}
+	return 0
 }
 
 func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
@@ -2232,6 +2253,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			block.Txs,
 			stateCopy,
 			false,
+			cs.state.LastBlockTxs,
 		)
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
@@ -2270,6 +2292,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			},
 			block,
 		)
+
+		if len(cs.state.LastBlockTxs) > 0 {
+			cs.state.LastBlockTxs = []mempool.Txs{}
+		}
 
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))

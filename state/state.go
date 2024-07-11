@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"os"
 	"time"
 
@@ -78,7 +79,8 @@ type State struct {
 	LastResultsHash []byte
 
 	// the latest AppHash we've received from calling abci.Commit()
-	AppHash []byte
+	AppHash      []byte
+	LastBlockTxs []mempool.Txs
 }
 
 // Copy makes a copy of the State for mutating.

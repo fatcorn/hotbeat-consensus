@@ -3,6 +3,7 @@ package mempool
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"math"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -47,7 +48,7 @@ type Mempool interface {
 
 	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, sort string) (types.Txs, types.NamespaceTable)
 
-	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) types.Txs
+	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) (types.Txs, types.Txs)
 
 	//RemoveNotExistTx Check if the transaction is in the mempool
 	RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable)
@@ -77,6 +78,7 @@ type Mempool interface {
 		newPreFn PreCheckFunc,
 		newPostFn PostCheckFunc,
 		recheck bool,
+		recheckTxs []mempool.Txs,
 	) error
 
 	// FlushAppConn flushes the mempool connection to ensure async callback calls
