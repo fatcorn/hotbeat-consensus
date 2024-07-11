@@ -106,6 +106,7 @@ func (state State) Copy() State {
 		AppHash: state.AppHash,
 
 		LastResultsHash: state.LastResultsHash,
+		LastBlockTxs:    state.LastBlockTxs,
 	}
 }
 
