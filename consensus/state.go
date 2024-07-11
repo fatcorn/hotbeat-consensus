@@ -770,6 +770,7 @@ func (cs *State) updateToState(state sm.State) {
 	cs.TriggeredTimeoutPrecommit = false
 
 	cs.state = state
+	cs.Logger.Info("end block update cs validator", "height", cs.Height, "leader", cs.Validators.GetProposer().Address.String(), "cs state ", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
 
 	// Finally, broadcast RoundState
 	cs.newStep()
@@ -1867,6 +1868,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				return ErrInvalidProposalSignature
 			}
 			cs.handleCompleteProposal(proposal.Height-1, proposal.POLRound)
+			cs.Logger.Info("verify proposal sign pol round ", "height", proposal.Height, "round", proposal.Round, "pol round", proposal.POLRound, "cs leader", cs.Validators.GetProposer().Address.String())
 			return nil
 		} else {
 			// Verify signature
@@ -1889,6 +1891,8 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
 				cs.newStep()
 			}
+			cs.Logger.Info("verify proposal sign ", "height", proposal.Height, "round", proposal.Round, "cs leader", cs.Validators.GetProposer().Address.String())
+
 			return nil
 		}
 	} else if cs.Height > proposal.Height {
@@ -1913,7 +1917,6 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Round = proposal.Round
 			cs.newStep()
 		}
-
 		cs.Logger.Info("update next validator ", "proposer", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next proposer", cs.state.NextValidators.Proposer.Address.String())
 		return nil
 	}
@@ -2282,7 +2285,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		go cs.createPreProposal(blockHeight)
-		cs.Logger.Info("apply block start !", "height", blockHeight)
+		cs.Logger.Info("apply block start !", "height", blockHeight, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs))
 
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
