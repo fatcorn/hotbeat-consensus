@@ -36,6 +36,7 @@ import (
 // Consensus sentinel errors
 var (
 	ErrInvalidProposalSignature   = errors.New("error invalid proposal signature")
+	ErrInvalidProposalRound       = errors.New("error invalid proposal round")
 	ErrInvalidProposalPOLRound    = errors.New("error invalid proposal POL round")
 	ErrAddingVote                 = errors.New("error adding vote")
 	ErrSignatureFoundInPastBlocks = errors.New("found signature from the same key")
@@ -757,7 +758,7 @@ func (cs *State) updateToState(state sm.State) {
 	cs.LockedRound = -1
 	cs.LockedBlock = nil
 	cs.LockedBlockParts = nil
-	cs.ValidRound = -1
+	//cs.ValidRound = -1
 	cs.ValidBlockParts = nil
 	if state.ConsensusParams.ABCI.VoteExtensionsEnabled(height) {
 		cs.Votes = cstypes.NewExtendedHeightVoteSet(state.ChainID, height, validators)
@@ -1028,6 +1029,13 @@ func (cs *State) handleMsg(mi msgInfo) {
 		// more places for routines depending on it to listen for.
 		if added {
 			cs.statsMsgQueue <- mi
+		} else {
+			cs.Logger.Info(
+				"received block part add part false",
+				"height", cs.Height,
+				"cs_round", cs.Round,
+				"block_round", msg.Round,
+			)
 		}
 
 		if err != nil {
@@ -1505,7 +1513,6 @@ func (cs *State) enterPrevote(height int64, round int32) {
 	//defer func() {
 	//	// Done enterPrevote:
 	//	cs.updateRoundStep(round, cstypes.RoundStepPrevote)
-	//	println("new step================ ", "", cs.RoundState.Height)
 	//	cs.newStep()
 	//}()
 
@@ -1828,11 +1835,99 @@ func (cs *State) recordMetrics(height int64, block *types.Block) {
 	cs.metrics.CommittedHeight.Set(float64(block.Height))
 }
 
+func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
+	proposal := proposalMsg.Proposal
+	p := proposal.ToProto()
+	if cs.Height == proposal.Height {
+
+		if cs.ValidRound >= 0 && proposal.POLRound != cs.ValidRound {
+			// The execution status of the previous block is different from that of the current node
+
+			totalRound := proposal.POLRound + proposal.Round + 2
+			vls := cs.state.PreValidators.CopyIncrementProposerPriority(totalRound)
+
+			pubKey := vls.GetProposer().PubKey
+			if !pubKey.VerifySignature(
+				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
+			) {
+				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String())
+				return ErrInvalidProposalSignature
+			}
+			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
+			if proposalBlockPart.Proposal == nil || proposalBlockPart.ProposalBlock == nil {
+				cs.Logger.Info(" proposal is null ", "height", proposal.Height-1, "round", proposal.POLRound)
+				cs.Height = proposal.Height - 1
+				cs.Round = proposal.POLRound
+				cs.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
+				cs.state.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
+				cs.state.NextValidators = cs.state.PreValidators.CopyIncrementProposerPriority(2)
+				cs.ValidRound = -1
+				cs.newStep()
+				//cs.Height = proposal.Height
+				return ErrInvalidProposalSignature
+			}
+			cs.handleCompleteProposal(proposal.Height-1, proposal.POLRound)
+			return nil
+		} else {
+			// Verify signature
+			vls := cs.state.Validators
+			if proposal.Round > 0 {
+				vls = cs.state.Validators.CopyIncrementProposerPriority(proposal.Round)
+			}
+
+			pubKey := vls.GetProposer().PubKey
+			if !pubKey.VerifySignature(
+				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
+			) {
+				cs.Logger.Error("received  proposal,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
+				return ErrInvalidProposalSignature
+			}
+			if proposal.Round > 0 {
+				cs.Round = proposal.Round
+				cs.Validators = vls
+				cs.state.Validators = vls
+				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+				cs.newStep()
+			}
+			return nil
+		}
+	} else if cs.Height > proposal.Height {
+		// Verify signature
+		if cs.ValidRound >= proposal.Round {
+			cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", cs.ValidRound)
+			return ErrInvalidProposalRound
+		}
+		vls := cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round - cs.ValidRound)
+		pubKey := vls.GetProposer().PubKey
+		if !pubKey.VerifySignature(
+			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
+		) {
+			cs.Logger.Error("received different block proposal ,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
+			return ErrInvalidProposalSignature
+		}
+
+		if proposal.Round > 0 {
+			cs.Validators = vls
+			cs.state.Validators = vls
+			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+			cs.Round = proposal.Round
+			cs.newStep()
+		}
+
+		cs.Logger.Info("update next validator ", "proposer", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next proposer", cs.state.NextValidators.Proposer.Address.String())
+		return nil
+	}
+	return ErrInvalidProposalSignature
+
+}
+
 //-----------------------------------------------------------------------------
 
 func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 
 	proposal := proposalMsg.Proposal
+	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
+
 	if cs.Height > proposal.Height {
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
 		if proposalBlockPart.Proposal != nil {
@@ -1840,51 +1935,13 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 			return nil
 		}
 	}
-	cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
-	// Verify POLRound, which must be -1 or in range [0, proposal.Round).
-	if proposal.POLRound < -1 ||
-		(proposal.POLRound >= 0 && proposal.POLRound >= proposal.Round) {
-		return ErrInvalidProposalPOLRound
-	}
-
 	p := proposal.ToProto()
-	// Verify signature
-	if proposal.Type == cmtproto.ProposalTimeoutType {
-		vls := cs.state.Validators.CopyIncrementProposerPriority(proposal.Round)
-		nextVls := cs.state.Validators.CopyIncrementProposerPriority(proposal.Round + 1)
-		if cs.Height == proposal.Height+1 {
-			vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
-			round := vote.Round()
-			if round > proposal.Round {
-				cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", round)
-				return nil
-			}
-			vls = cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round)
-			nextVls = cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round + 1)
-		}
-
-		pubKey := vls.GetProposer().PubKey
-		if !pubKey.VerifySignature(
-			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
-		) {
-			cs.Logger.Error("received proposal,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
-			return ErrInvalidProposalSignature
-		}
-		cs.state.Validators = vls
-		cs.Validators = vls
-		cs.state.NextValidators = nextVls
-		cs.Round = proposal.Round
-		cs.newStep()
-		cs.Logger.Info("update next validator ", "proposer", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next proposer", cs.state.NextValidators.Proposer.Address.String())
-
-	} else {
-		pubKey := cs.Validators.GetProposer().PubKey
-		if !pubKey.VerifySignature(
-			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
-		) {
-			cs.Logger.Error("received proposal,check sige error", "proposal", proposal, "proposer", pubKey.Address())
-			return ErrInvalidProposalSignature
-		}
+	if cs.Height < proposal.Height {
+		return nil
+	}
+	err := cs.verifyProposalSignature(proposalMsg)
+	if err != nil {
+		return err
 	}
 
 	// Validate the proposed block size, derived from its PartSetHeader
@@ -1916,9 +1973,16 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 		proposal.Height, proposal.Round, proposalMsg.BlockPart,
 	}
 
-	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
-
-	cs.addProposalBlockPart(&partMessage, peerID)
+	_, err = cs.addProposalBlockPart(&partMessage, peerID)
+	if err != nil {
+		cs.Logger.Error(
+			"received block part from wrong round",
+			"height", cs.Height,
+			"cs_round", cs.Round,
+			"proposal_round", proposal.Round,
+		)
+		err = nil
+	}
 
 	return nil
 }
@@ -2005,7 +2069,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			proposalBlockPart.ProposalBlockParts.ByteSize(), maxBytes,
 		)
 	}
-	if added && proposalBlockPart.ProposalBlockParts.IsComplete() {
+	if proposalBlockPart.ProposalBlockParts.IsComplete() {
 		bz, err := io.ReadAll(proposalBlockPart.ProposalBlockParts.GetReader())
 		if err != nil {
 			return added, err
@@ -2057,6 +2121,9 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 
 			time.Sleep(cs.config.TransactionNotExistSleepTime)
 		}
+		if cs.ValidRound < 0 {
+			cs.Height = cs.Height + 1
+		}
 
 		cs.handleCompleteProposal(msg.Height, msg.Round)
 
@@ -2065,22 +2132,16 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 }
 
 func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
-	// Update Valid* if we can.
-	//
-	//defer func() {
-	//	// Done enterPrevoteWait:
-	//	cs.updateRoundStep(0, cstypes.RoundStepNewHeight)
-	//	cs.newStep()
-	//}()
 
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
-
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
-
+		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
+			cs.Logger.Info("The block has been executed", "height", proposalBlockPart.Proposal.Height)
+			return
+		}
 		// Create a copy of the state for staging and an event cache for txs.
 		stateCopy := cs.state.Copy()
-
 		// Execute and commit the block, update and save the state, and update the mempool.
 		// NOTE The block.AppHash wont reflect these txs until the next block.
 		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
@@ -2097,9 +2158,23 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockID = loadBlock.Header.LastBlockID
 			cs.state.AppHash = loadBlock.Header.AppHash
 			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
+
+			preBlock := cs.blockStore.LoadBlock(block.Height - 1)
+
+			cs.state.LastBlockTime = preBlock.Time
+			stateCopy.LastBlockTime = preBlock.Time
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
+		}
+
+		// Validate proposal block, from consensus' perspective
+		err := cs.blockExec.ValidateBlock(cs.state, proposalBlockPart.ProposalBlock)
+		if err != nil {
+			// ProposalBlock is invalid
+			cs.Logger.Error("handle complete proposal : consensus deems this block invalid;",
+				"err", err)
+			return
 		}
 
 		go cs.enterPrevote(blockHeight, round)
@@ -2121,7 +2196,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 		cs.metrics.MarkProposalProcessed(isAppValid)
-
+		cs.Logger.Info("process proposal !", "height", blockHeight)
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
 			cs.Height = cs.Height + 1
@@ -2143,6 +2218,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		} else {
 			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 		}
+		cs.Logger.Info("save block !", "height", blockHeight)
 
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
 			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
@@ -2160,6 +2236,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
+		cs.Logger.Info("update mempool !", "height", blockHeight)
 
 		// Write EndHeightMessage{} for this height, implying that the blockstore
 		// has saved the block.
@@ -2183,6 +2260,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		go cs.createPreProposal(blockHeight)
+		cs.Logger.Info("apply block start !", "height", blockHeight)
+
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
 			types.BlockID{
@@ -2195,12 +2274,12 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))
 		}
+		cs.Logger.Info("apply block end !", "height", blockHeight)
 
 		cs.ValidRound = round
 
-		cs.Logger.Debug("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
-
 		cs.updateToState(stateCopy)
+		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight)
 
 		if cs.CommitTime.IsZero() {
 			// "Now" makes it easier to sync up dev nodes.
@@ -2281,7 +2360,7 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		"vote_type", vote.Type,
 		"val_index", vote.ValidatorIndex,
 		"val_address", vote.ValidatorAddress.String(),
-		"cs_height", cs.Height-1,
+		"cs_height", cs.Height,
 		"extLen", len(vote.Extension),
 		"round", vote.Round,
 		"vote_time", vote.Timestamp.String(),
