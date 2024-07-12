@@ -1558,7 +1558,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 	// NOTE: the proposal signature is validated when it is received,
 	// and the proposal block parts are validated as they are received (against the merkle hash in the proposal)
 	logger.Debug("prevote step: ProposalBlock is valid")
-	cs.signAddVote(cmtproto.PrevoteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockTxsParts.Header(), nil)
+	cs.signAddVote(cmtproto.PrevoteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil)
 }
 
 // Enter: any +2/3 prevotes at next round.
@@ -1845,6 +1845,9 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			// The execution status of the previous block is different from that of the current node
 
 			totalRound := proposal.POLRound + proposal.Round + 2
+			if cs.state.PreValidators == nil {
+				return ErrInvalidProposalSignature
+			}
 			vls := cs.state.PreValidators.CopyIncrementProposerPriority(totalRound)
 
 			pubKey := vls.GetProposer().PubKey
@@ -1881,7 +1884,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			if !pubKey.VerifySignature(
 				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 			) {
-				cs.Logger.Error("received  proposal,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
+				cs.Logger.Error("received  proposal,check sige error", "proposal", proposal, "leader addr", pubKey.Address())
 				return ErrInvalidProposalSignature
 			}
 			if proposal.Round > 0 {
@@ -1917,7 +1920,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Round = proposal.Round
 			cs.newStep()
 		}
-		cs.Logger.Info("update next validator ", "proposer", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next proposer", cs.state.NextValidators.Proposer.Address.String())
+		cs.Logger.Info("update  validator ", "leader address", cs.state.Validators.Proposer.Address.String(), "height", cs.Height, "next leader address", cs.state.NextValidators.Proposer.Address.String())
 		return nil
 	}
 	return ErrInvalidProposalSignature
@@ -1934,7 +1937,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	if cs.Height > proposal.Height {
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
 		if proposalBlockPart.Proposal != nil {
-			cs.Logger.Debug("received less block", "block execute.")
+			cs.Logger.Info("received less block", "block execute.")
 			return nil
 		}
 	}
@@ -2160,7 +2163,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
-		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "last block id", cs.state.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String())
+		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
+
+		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "cs block id", cs.state.LastBlockID.String(), "block last id", block.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String())
 		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
 			cs.Logger.Info("The block has been executed", "height", proposalBlockPart.Proposal.Height)
 			return
@@ -2169,7 +2174,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		stateCopy := cs.state.Copy()
 		// Execute and commit the block, update and save the state, and update the mempool.
 		// NOTE The block.AppHash wont reflect these txs until the next block.
-		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
 		if block.Height == stateCopy.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(block.Height)
 			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1

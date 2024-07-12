@@ -449,6 +449,8 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
+
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
 					state.AppHash = first.AppHash
@@ -501,7 +503,6 @@ FOR_LOOP:
 				err = state.Validators.VerifyCommitLight(
 					chainID, firstID, first.Height, second.LastCommit)
 			}
-			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
 
 			if err == nil {
 				// validate the block before we persist it
