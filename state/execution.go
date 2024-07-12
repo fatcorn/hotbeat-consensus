@@ -694,6 +694,7 @@ func updateState(
 		LastHeightConsensusParamsChanged: lastHeightParamsChanged,
 		LastResultsHash:                  TxResultsHash(abciResponse.TxResults),
 		AppHash:                          abciResponse.AppHash,
+		LastBlockTxs:                     state.LastBlockTxs,
 	}, nil
 }
 
