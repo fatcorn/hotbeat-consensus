@@ -291,12 +291,6 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	state.AppHash = abciResponse.AppHash
 	state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
-	proposalBlockTxsParts, err := block.MakePartSet(types.BlockPartSizeBytes)
-	if err != nil {
-		return state, err
-	}
-	blockID.Hash = block.Hash()
-	blockID.PartSetHeader = proposalBlockTxsParts.Header()
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 	if err != nil {
