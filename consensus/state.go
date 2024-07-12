@@ -770,7 +770,7 @@ func (cs *State) updateToState(state sm.State) {
 	cs.TriggeredTimeoutPrecommit = false
 
 	cs.state = state
-	cs.Logger.Info("end block update cs validator", "height", cs.Height, "leader", cs.Validators.GetProposer().Address.String(), "cs state ", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
+	cs.Logger.Info("end block update cs validator", "height", cs.Height, "round", cs.ValidRound, "leader", cs.Validators.GetProposer().Address.String(), "cs state ", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
 
 	// Finally, broadcast RoundState
 	cs.newStep()
@@ -1929,7 +1929,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 
 	proposal := proposalMsg.Proposal
-	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address())
+	cs.Logger.Info("received proposal", "proposal", proposal, "proposer", cs.Validators.GetProposer().PubKey.Address(), "cs height", cs.Height, "now time", cmttime.Now().String())
 
 	if cs.Height > proposal.Height {
 		proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height, proposal.Round)
@@ -2160,6 +2160,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
+		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "last block id", cs.state.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String())
 		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
 			cs.Logger.Info("The block has been executed", "height", proposalBlockPart.Proposal.Height)
 			return
@@ -2220,7 +2221,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 		cs.metrics.MarkProposalProcessed(isAppValid)
-		cs.Logger.Info("process proposal !", "height", blockHeight)
+		cs.Logger.Info("process proposal !", "height", blockHeight, "round", round)
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
 			cs.Height = cs.Height + 1
@@ -2261,7 +2262,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
-		cs.Logger.Info("update mempool !", "height", blockHeight)
+		cs.Logger.Info("update mempool !", "height", blockHeight, "round", round)
 
 		// Write EndHeightMessage{} for this height, implying that the blockstore
 		// has saved the block.
@@ -2285,7 +2286,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		go cs.createPreProposal(blockHeight)
-		cs.Logger.Info("apply block start !", "height", blockHeight, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs))
+		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs))
 
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
@@ -2303,12 +2304,12 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))
 		}
-		cs.Logger.Info("apply block end !", "height", blockHeight)
+		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round)
 
 		cs.ValidRound = round
 
 		cs.updateToState(stateCopy)
-		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight)
+		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight, "round", round)
 
 		if cs.CommitTime.IsZero() {
 			// "Now" makes it easier to sync up dev nodes.
