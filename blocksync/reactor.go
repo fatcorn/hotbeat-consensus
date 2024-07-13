@@ -453,13 +453,13 @@ FOR_LOOP:
 
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
-					state.AppHash = first.AppHash
+					//state.AppHash = first.AppHash
 					bcR.pool.PopRequest()
 					continue FOR_LOOP
 				}
 				state.LastBlockHeight = state.LastBlockHeight - 1
 				state.LastBlockID = first.LastBlockID
-				state.AppHash = first.AppHash
+				//state.AppHash = first.AppHash
 				state.LastResultsHash = first.LastResultsHash
 				loadBlock := bcR.store.LoadBlock(state.LastBlockHeight)
 				state.LastBlockTime = loadBlock.Time
@@ -514,7 +514,6 @@ FOR_LOOP:
 			if err == nil {
 				// validate the block before we persist it
 				state.LastBlockID = first.LastBlockID
-				state.AppHash = first.AppHash
 				err = bcR.blockExec.ValidateBlock(state, first)
 			}
 			if err == nil {
