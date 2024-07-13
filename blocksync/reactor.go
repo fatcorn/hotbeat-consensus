@@ -514,6 +514,7 @@ FOR_LOOP:
 			if err == nil {
 				// validate the block before we persist it
 				state.LastBlockID = first.LastBlockID
+				state.AppHash = first.AppHash
 				err = bcR.blockExec.ValidateBlock(state, first)
 			}
 			if err == nil {
