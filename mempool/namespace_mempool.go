@@ -849,11 +849,7 @@ func (mem *NamespaceMempool) Update(
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
 	var mempoolTxs []mempoolTx
-	var front *clist.CElement
-	var back *clist.CElement
 	for _, tx := range mem.txs {
-		front = tx.txs.Front()
-		back = tx.txs.Back()
 		// Push txs to proxyAppConn
 		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
@@ -880,11 +876,6 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		txHash := hex.EncodeToString(types.Tx(tx.Txs[0]).Hash())
 		mem.logger.Info("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
 		recheckTxMap[txHash] = true
-	}
-
-	if len(mempoolTxs) > 0 {
-		mem.recheckCursor = front
-		mem.recheckEnd = back
 	}
 
 	for _, memTx := range mempoolTxs {
