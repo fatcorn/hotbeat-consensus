@@ -848,6 +848,7 @@ func (mem *NamespaceMempool) Update(
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
+	recheckTxMap := make(map[string]bool)
 	for _, tx := range recheckTxs {
 		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
 		err := mem.internalCheckTx(tx.Txs[0], nil, txInfo)
@@ -855,7 +856,9 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 			mem.logger.Error("recheckTx list", err, "err")
 			return
 		}
-		mem.logger.Info("re check old tx", "tx hash", hex.EncodeToString(types.Tx(tx.Txs[0]).Hash()), "now time", cmttime.Now().String())
+		txHash := hex.EncodeToString(types.Tx(tx.Txs[0]).Hash())
+		mem.logger.Info("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
+		recheckTxMap[txHash] = true
 	}
 	if mem.Size() == 0 {
 		return
@@ -869,16 +872,22 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(types.Tx(memTx.tx).Hash()), "now time", cmttime.Now().String())
+			txHash := hex.EncodeToString(memTx.tx.Hash())
+			if !recheckTxMap[txHash] {
+				mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
 
-			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-				Tx:          memTx.tx,
-				Type:        abci.CheckTxType_Recheck,
-				NamespaceId: uint64(memTx.namespaceId),
-			})
-			if err != nil {
-				mem.logger.Error("recheckTx", err, "err")
-				return
+				_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+					Tx:          memTx.tx,
+					Type:        abci.CheckTxType_Recheck,
+					NamespaceId: uint64(memTx.namespaceId),
+				})
+				if err != nil {
+					mem.logger.Error("recheckTx", err, "err")
+					return
+				}
+			} else {
+				mem.logger.Info("I have already checked it, there is no need to check again", "tx hash", txHash, "now time", cmttime.Now().String())
+
 			}
 		}
 		//
