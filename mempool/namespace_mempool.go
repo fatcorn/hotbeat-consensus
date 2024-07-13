@@ -872,16 +872,14 @@ func (mem *NamespaceMempool) Update(
 
 	// Either recheck non-committed txs to see if they became invalid
 	// or just notify there're some txs left.
-	if mem.Size() > 0 {
-		if mem.config.Recheck && recheck {
-			mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
-			mem.recheckTxs(recheckTxs)
-			// At this point, mem.txs are being rechecked.
-			// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
-			// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
-		} else {
-			mem.notifyTxsAvailable()
-		}
+	if mem.config.Recheck && recheck {
+		mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
+		mem.recheckTxs(recheckTxs)
+		// At this point, mem.txs are being rechecked.
+		// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
+		// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
+	} else {
+		mem.notifyTxsAvailable()
 	}
 
 	// Update metrics
