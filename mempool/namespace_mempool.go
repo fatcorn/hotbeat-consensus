@@ -268,52 +268,7 @@ func (mem *NamespaceMempool) CheckTx(
 	// use defer to unlock mutex because application (*local client*) might panic
 	defer mem.updateMtx.Unlock()
 
-	txSize := len(tx)
-
-	if err := mem.isFull(txSize); err != nil {
-		return err
-	}
-
-	if txSize > mem.config.MaxTxBytes {
-		return ErrTxTooLarge{
-			Max:    mem.config.MaxTxBytes,
-			Actual: txSize,
-		}
-	}
-
-	if mem.preCheck != nil {
-		if err := mem.preCheck(tx); err != nil {
-			return ErrPreCheck{Err: err}
-		}
-	}
-
-	// NOTE: proxyAppConn may error if tx buffer is full
-	if err := mem.proxyAppConn.Error(); err != nil {
-		return ErrAppConnMempool{Err: err}
-	}
-
-	if !mem.cache.Push(tx) { // if the transaction already exists in the cache
-		// Record a new sender for a tx we've already seen.
-		// Note it's possible a tx is still in the cache but no longer in the mempool
-		// (eg. after committing a block, txs are removed from mempool but not cache),
-		// so we only record the sender for txs still in the mempool.
-		if memTx := mem.getMemTx(tx.Key()); memTx != nil {
-			memTx.addSender(txInfo.SenderID)
-			// TODO: consider punishing peer for dups,
-			// its non-trivial since invalid txs can become valid,
-			// but they can spam the same tx with little cost to them atm.
-		}
-		return ErrTxInCache
-	}
-
-	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId)})
-	if err != nil {
-		mem.logger.Error("RequestCheckTx", "err", err)
-		return ErrCheckTxAsync{Err: err}
-	}
-	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
-
-	return nil
+	return mem.internalCheckTx(tx, cb, txInfo)
 }
 
 // Global callback that will be called after every ABCI response.
@@ -487,7 +442,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			mem.notifyTxsAvailable()
 		} else {
 			// ignore bad transaction
-			mem.logger.Debug(
+			mem.logger.Info(
 				"rejected bad transaction",
 				"tx", types.Tx(tx).Hash(),
 				"peerID", txInfo.SenderP2PID,
@@ -895,7 +850,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
 	for _, tx := range recheckTxs {
 		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
-		err := mem.CheckTx(tx.Txs[0], nil, txInfo)
+		err := mem.internalCheckTx(tx.Txs[0], nil, txInfo)
 		if err != nil {
 			mem.logger.Error("recheckTx list", err, "err")
 			return
@@ -949,4 +904,58 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
 	//mem.recheckWg.Wait() // Wait for all rechecks to complete
 
+}
+
+func (mem *NamespaceMempool) internalCheckTx(
+	tx types.Tx,
+	cb func(*abci.ResponseCheckTx),
+	txInfo TxInfo,
+) error {
+
+	txSize := len(tx)
+
+	if err := mem.isFull(txSize); err != nil {
+		return err
+	}
+
+	if txSize > mem.config.MaxTxBytes {
+		return ErrTxTooLarge{
+			Max:    mem.config.MaxTxBytes,
+			Actual: txSize,
+		}
+	}
+
+	if mem.preCheck != nil {
+		if err := mem.preCheck(tx); err != nil {
+			return ErrPreCheck{Err: err}
+		}
+	}
+
+	// NOTE: proxyAppConn may error if tx buffer is full
+	if err := mem.proxyAppConn.Error(); err != nil {
+		return ErrAppConnMempool{Err: err}
+	}
+
+	if !mem.cache.Push(tx) { // if the transaction already exists in the cache
+		// Record a new sender for a tx we've already seen.
+		// Note it's possible a tx is still in the cache but no longer in the mempool
+		// (eg. after committing a block, txs are removed from mempool but not cache),
+		// so we only record the sender for txs still in the mempool.
+		if memTx := mem.getMemTx(tx.Key()); memTx != nil {
+			memTx.addSender(txInfo.SenderID)
+			// TODO: consider punishing peer for dups,
+			// its non-trivial since invalid txs can become valid,
+			// but they can spam the same tx with little cost to them atm.
+		}
+		return ErrTxInCache
+	}
+
+	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId)})
+	if err != nil {
+		mem.logger.Error("RequestCheckTx", "err", err)
+		return ErrCheckTxAsync{Err: err}
+	}
+	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
+
+	return nil
 }
