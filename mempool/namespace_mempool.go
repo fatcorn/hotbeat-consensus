@@ -879,7 +879,9 @@ func (mem *NamespaceMempool) Update(
 		// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
 		// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
 	} else {
-		mem.notifyTxsAvailable()
+		if mem.Size() > 0 {
+			mem.notifyTxsAvailable()
+		}
 	}
 
 	// Update metrics
@@ -890,9 +892,7 @@ func (mem *NamespaceMempool) Update(
 }
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
-	if mem.Size() == 0 {
-		panic("recheckTxs is called, but the mempool is empty")
-	}
+
 	for _, tx := range recheckTxs {
 		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
 		err := mem.CheckTx(tx.Txs[0], nil, txInfo)
@@ -901,6 +901,9 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 			return
 		}
 		mem.logger.Info("re check old tx", "tx hash", hex.EncodeToString(types.Tx(tx.Txs[0]).Hash()), "now time", cmttime.Now().String())
+	}
+	if mem.Size() == 0 {
+		return
 	}
 
 	for _, tx := range mem.txs {
