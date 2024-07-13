@@ -2261,7 +2261,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			block.Txs,
 			stateCopy,
 			false,
-			cs.state.LastBlockTxs,
+			[]mempool.Txs{},
 		)
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
