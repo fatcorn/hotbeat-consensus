@@ -485,7 +485,14 @@ FOR_LOOP:
 			// Try again quickly next loop.
 			didProcessCh <- struct{}{}
 
-			firstParts, err := first.MakePartSet(types.BlockPartSizeBytes)
+			keys, err := first.ToTxKeys()
+			if err != nil {
+				bcR.Logger.Error("failed to tx keys ",
+					"height", first.Height,
+					"err", err.Error())
+				break FOR_LOOP
+			}
+			firstParts, err := keys.MakePartSet(types.BlockPartSizeBytes)
 			if err != nil {
 				bcR.Logger.Error("failed to make ",
 					"height", first.Height,
