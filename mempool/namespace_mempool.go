@@ -848,6 +848,27 @@ func (mem *NamespaceMempool) Update(
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
+	var mempoolTxs []mempoolTx
+	var front *clist.CElement
+	var back *clist.CElement
+	for _, tx := range mem.txs {
+		front = tx.txs.Front()
+		back = tx.txs.Back()
+		// Push txs to proxyAppConn
+		// NOTE: globalCb may be called concurrently.
+		for e := tx.txs.Front(); e != nil; e = e.Next() {
+			memTx := e.Value.(*mempoolTx)
+			mem.logger.Info("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()))
+			mem.cache.Remove(memTx.tx)
+			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
+				mem.logger.Info("Committed transaction not in local mempool (not an error)",
+					"key", memTx.tx.Key(),
+					"error", err.Error())
+			}
+			mempoolTxs = append(mempoolTxs, *memTx)
+		}
+	}
+
 	recheckTxMap := make(map[string]bool)
 	for _, tx := range recheckTxs {
 		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
@@ -860,58 +881,31 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		mem.logger.Info("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
 		recheckTxMap[txHash] = true
 	}
-	if mem.Size() == 0 {
-		return
+
+	if len(mempoolTxs) > 0 {
+		mem.recheckCursor = front
+		mem.recheckEnd = back
 	}
 
-	for _, tx := range mem.txs {
-		mem.recheckCursor = tx.txs.Front()
-		mem.recheckEnd = tx.txs.Back()
+	for _, memTx := range mempoolTxs {
 
 		// Push txs to proxyAppConn
 		// NOTE: globalCb may be called concurrently.
-		for e := tx.txs.Front(); e != nil; e = e.Next() {
-			memTx := e.Value.(*mempoolTx)
-			txHash := hex.EncodeToString(memTx.tx.Hash())
-			if !recheckTxMap[txHash] {
-				mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
+		txHash := hex.EncodeToString(memTx.tx.Hash())
+		if !recheckTxMap[txHash] {
+			mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
+			txInfo := TxInfo{NamespaceId: types.Namespace(memTx.namespaceId)}
 
-				_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-					Tx:          memTx.tx,
-					Type:        abci.CheckTxType_Recheck,
-					NamespaceId: uint64(memTx.namespaceId),
-				})
-				if err != nil {
-					mem.logger.Error("recheckTx", err, "err")
-					return
-				}
-			} else {
-				mem.logger.Info("I have already checked it, there is no need to check again", "tx hash", txHash, "now time", cmttime.Now().String())
-
+			err := mem.internalCheckTx(memTx.tx, nil, txInfo)
+			if err != nil {
+				mem.logger.Error("recheckTx", err, "err")
+				return
 			}
+		} else {
+			mem.logger.Info("I have already checked it, there is no need to check again", "tx hash", txHash, "now time", cmttime.Now().String())
 		}
-		//
-		//	mem.recheckCursor = tx.txs.Front()
-		//mem.recheckEnd = tx.txs.Back()
-		//
-		//// Push txs to proxyAppConn
-		//for e := tx.txs.Front(); e != nil; e = e.Next() {
-		//	memTx := e.Value.(*mempoolTx)
-		//	mem.recheckWg.Add(1)
-		//	go func(memTx *mempoolTx) {
-		//		defer mem.recheckWg.Done()
-		//		_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-		//			Tx:   memTx.tx,
-		//			Type: abci.CheckTxType_Recheck,
-		//		})
-		//		if err != nil {
-		//			mem.logger.Error("recheckTx", err, "err")
-		//		}
-		//	}(memTx)
-		//}
-	}
 
-	//mem.recheckWg.Wait() // Wait for all rechecks to complete
+	}
 
 }
 
