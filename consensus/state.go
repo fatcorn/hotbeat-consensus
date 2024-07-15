@@ -2494,9 +2494,23 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 		cs.metrics.MarkVoteReceived(vote.Type, val.VotingPower, vals.TotalVotingPower())
 	}
 	if vote.LeaderAddress == nil {
-		vote.LeaderAddress = cs.Validators.GetProposer().Address
+		if cs.Height == vote.Height {
+			if vote.Round == 0 {
+				vote.LeaderAddress = cs.state.NextValidators.GetProposer().Address
+			} else {
+				vote.LeaderAddress = cs.state.NextValidators.CopyIncrementProposerPriority(vote.Round).GetProposer().Address
+			}
+		} else if cs.Height == vote.Height+int64(1) {
+			if vote.Round == 0 {
+				vote.LeaderAddress = cs.Validators.GetProposer().Address
+			} else {
+				vote.LeaderAddress = cs.Validators.CopyIncrementProposerPriority(vote.Round).GetProposer().Address
+			}
+
+		}
+
 	}
-	if vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
+	if vote.LeaderAddress == nil || vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
 		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
 			return added, err
 		}
