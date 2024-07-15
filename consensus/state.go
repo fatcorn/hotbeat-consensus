@@ -1370,6 +1370,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	} else if block == nil {
 		panic("Method createProposalBlock should not provide a nil block without errors")
 	}
+	block.Height = height
 	if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
 		signs := block.LastCommit.Signatures
 		for i := 0; i < int(len(signs)); i++ {
