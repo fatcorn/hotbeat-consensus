@@ -459,7 +459,7 @@ FOR_LOOP:
 				}
 				state.LastBlockHeight = state.LastBlockHeight - 1
 				state.LastBlockID = first.LastBlockID
-				//state.AppHash = first.AppHash
+				state.AppHash = first.AppHash
 				state.LastResultsHash = first.LastResultsHash
 				loadBlock := bcR.store.LoadBlock(state.LastBlockHeight)
 				state.LastBlockTime = loadBlock.Time
