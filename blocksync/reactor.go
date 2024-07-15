@@ -602,6 +602,7 @@ FOR_LOOP:
 					state.NextValidators = nextValSet
 				}
 			}
+			bcR.Logger.Info("state validator", "leader", state.LastValidators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String())
 
 			state.ValidRound = first.LastCommit.Round
 			bcR.metrics.recordBlockMetrics(first)
