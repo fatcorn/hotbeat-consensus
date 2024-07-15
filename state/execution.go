@@ -123,22 +123,19 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 
-	sort := state.ConsensusParams.Mempool.Sort
-
-	if txs == nil {
-		txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, sort)
-
+	isReapTxs := txs == nil
+	if isReapTxs {
+		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
 	}
-	if txs.Len() > 0 {
-		blockExec.logger.Info("Reap txs and namespace table from mem pool", "txsSize", txs.Len(), "nsTable", nsTable, "maxReapBytes", maxReapBytes, "maxGas", maxGas, "sort", sort)
-	}
+
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
+	blockExec.logger.Info("1111=======Before:", "nsTable", nsTable, "size", txs.Len())
+	block := state.MakeBlock(height, nil, commit, evidence, proposerAddr, types.NamespaceTable{})
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
 			MaxTxBytes:         maxDataBytes,
-			Txs:                block.Txs.ToSliceOfBytes(),
+			Txs:                txs.ToSliceOfBytes(),
 			LocalLastCommit:    buildExtendedCommitInfoFromStore(lastExtCommit, blockExec.store, state.InitialHeight, state.ConsensusParams.ABCI),
 			Misbehavior:        block.Evidence.Evidence.ToABCI(),
 			Height:             block.Height,
@@ -159,8 +156,8 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		// error for now (the production code calling this function is expected to panic).
 		return nil, err
 	}
-
 	txl := types.ToTxs(rpp.Txs)
+	txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, txl)
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}

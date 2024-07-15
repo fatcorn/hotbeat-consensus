@@ -589,7 +589,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
 	return txs
 }
 
-func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ string) (types.Txs, types.NamespaceTable) {
+func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ types.Txs) (types.Txs, types.NamespaceTable) {
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 
@@ -622,6 +622,10 @@ func (mem *CListMempool) ReapMaxTxs(max int) types.Txs {
 		txs = append(txs, memTx.tx)
 	}
 	return txs
+}
+
+func (mem *CListMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.NamespaceTable) {
+	return mem.ReapMaxTxs(max), types.NamespaceTable{}
 }
 
 // Lock() must be help by the caller during execution.
