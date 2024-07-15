@@ -27,3 +27,22 @@ func isEmpty(o interface{}) bool {
 		return false
 	}
 }
+
+type DependModuleStoreType int
+
+const (
+	DependModuleStoreTypeKV DependModuleStoreType = iota
+	DependModuleStoreTypeTransient
+)
+
+type DependModuleStoreInfo struct {
+	ModuleName string
+	StoreType  DependModuleStoreType
+}
+
+func DependModuleStoreInfoNew(moduleName string, storeType DependModuleStoreType) DependModuleStoreInfo {
+	return DependModuleStoreInfo{
+		ModuleName: moduleName,
+		StoreType:  storeType,
+	}
+}

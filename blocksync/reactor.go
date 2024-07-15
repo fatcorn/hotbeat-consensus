@@ -94,7 +94,7 @@ func NewReactor(state sm.State, blockExec *sm.BlockExecutor, store *store.BlockS
 	errorsCh := make(chan peerError, capacity) // so we don't block in #Receive#pool.AddBlock
 
 	startHeight := storeHeight
-	if startHeight == 1 {
+	if startHeight <= state.InitialHeight {
 		startHeight = state.InitialHeight
 	}
 	pool := NewBlockPool(startHeight, requestsCh, errorsCh)
@@ -449,8 +449,11 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
+
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
+					//state.AppHash = first.AppHash
 					bcR.pool.PopRequest()
 					continue FOR_LOOP
 				}
@@ -482,6 +485,22 @@ FOR_LOOP:
 			// Try again quickly next loop.
 			didProcessCh <- struct{}{}
 
+			keys, err := first.ToTxKeys()
+			if err != nil {
+				bcR.Logger.Error("failed to tx keys ",
+					"height", first.Height,
+					"err", err.Error())
+				break FOR_LOOP
+			}
+			firstPartsNotTx, err := keys.MakePartSet(types.BlockPartSizeBytes)
+			if err != nil {
+				bcR.Logger.Error("failed to make keys",
+					"height", first.Height,
+					"err", err.Error())
+				break FOR_LOOP
+			}
+			firstPartSetHeader := firstPartsNotTx.Header()
+
 			firstParts, err := first.MakePartSet(types.BlockPartSizeBytes)
 			if err != nil {
 				bcR.Logger.Error("failed to make ",
@@ -489,7 +508,6 @@ FOR_LOOP:
 					"err", err.Error())
 				break FOR_LOOP
 			}
-			firstPartSetHeader := firstParts.Header()
 			firstID := types.BlockID{Hash: first.Hash(), PartSetHeader: firstPartSetHeader}
 			// Finally, verify the first block using the second's commit
 			// NOTE: we can probably make this more efficient, but note that calling
@@ -500,7 +518,6 @@ FOR_LOOP:
 				err = state.Validators.VerifyCommitLight(
 					chainID, firstID, first.Height, second.LastCommit)
 			}
-			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
 
 			if err == nil {
 				// validate the block before we persist it
@@ -585,7 +602,9 @@ FOR_LOOP:
 					state.NextValidators = nextValSet
 				}
 			}
+			bcR.Logger.Info("state validator", "leader", state.LastValidators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String())
 
+			state.ValidRound = first.LastCommit.Round
 			bcR.metrics.recordBlockMetrics(first)
 			blocksSynced++
 

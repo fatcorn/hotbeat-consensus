@@ -10,6 +10,7 @@ import (
 	"github.com/cometbft/cometbft/libs/fail"
 	"github.com/cometbft/cometbft/libs/log"
 	"github.com/cometbft/cometbft/mempool"
+	protomempool "github.com/cometbft/cometbft/proto/tendermint/mempool"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"github.com/cometbft/cometbft/proxy"
 	"github.com/cometbft/cometbft/types"
@@ -165,7 +166,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
-func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) types.Txs {
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) (types.Txs, types.Txs) {
 	return blockExec.mempool.GetTxsForKeys(txKeys, txs)
 }
 
@@ -287,12 +288,6 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	state.AppHash = abciResponse.AppHash
 	state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
-	proposalBlockTxsParts, err := block.MakePartSet(types.BlockPartSizeBytes)
-	if err != nil {
-		return state, err
-	}
-	blockID.Hash = block.Hash()
-	blockID.PartSetHeader = proposalBlockTxsParts.Header()
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 	if err != nil {
@@ -336,7 +331,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 	blockTxs types.Txs,
 	state State,
 	recheck bool,
-
+	txs []protomempool.Txs,
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
@@ -353,6 +348,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		TxPreCheck(state),
 		TxPostCheck(state),
 		recheck,
+		txs,
 	)
 }
 
@@ -451,6 +447,7 @@ func (blockExec *BlockExecutor) Commit(
 		TxPreCheck(state),
 		TxPostCheck(state),
 		true,
+		state.LastBlockTxs,
 	)
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
@@ -636,7 +633,7 @@ func updateState(
 
 	// Copy the valset so we can apply changes from EndBlock
 	// and update s.LastValidators and s.Validators.
-	nValSet := state.NextValidators.Copy()
+	nValSet := state.Validators.CopyIncrementProposerPriority(1)
 
 	// Update the validator set with the latest abciResponse.
 	lastHeightValsChanged := state.LastHeightValidatorsChanged

@@ -3,6 +3,7 @@ package mempool
 import (
 	"bytes"
 	"context"
+	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"sync"
 	"sync/atomic"
 
@@ -593,7 +594,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ typ
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 
-func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) types.Txs {
+func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -604,7 +605,7 @@ func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) t
 			txs = append(txs, tx.tx)
 		}
 	}
-	return txs
+	return txs, oldTxs
 }
 
 // Safe for concurrent use by multiple goroutines.
@@ -636,6 +637,7 @@ func (mem *CListMempool) Update(
 	preCheck PreCheckFunc,
 	postCheck PostCheckFunc,
 	recheck bool,
+	checkTxs []mempool.Txs,
 ) error {
 	// Set height
 	mem.height.Store(height)

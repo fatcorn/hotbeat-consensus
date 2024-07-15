@@ -119,6 +119,7 @@ func (conR *Reactor) SwitchToConsensus(state sm.State, skipWAL bool) {
 
 		// NOTE: The line below causes broadcastNewRoundStepRoutine() to broadcast a
 		// NewRoundStepMessage.
+		conR.conS.ValidRound = state.ValidRound
 		conR.conS.updateToState(state)
 	}()
 
@@ -494,7 +495,7 @@ func (conR *Reactor) broadcastHasVoteMessage(vote *types.Vote) {
 
 // Sends HasVoteMessage to validator peer that care.
 func (conR *Reactor) sendHasVoteMessage(vote *types.Vote) {
-	if vote.LeaderAddress.String() == vote.ValidatorAddress.String() {
+	if vote.LeaderAddress != nil && vote.LeaderAddress.String() == vote.ValidatorAddress.String() {
 		return
 	}
 	msg := &cmtcons.HasVote{
@@ -506,19 +507,21 @@ func (conR *Reactor) sendHasVoteMessage(vote *types.Vote) {
 	peers := conR.Switch.Peers().List()
 
 	findLeader := false
-	for _, peer := range peers {
-		if bytes.Compare(peer.ValidatorAddress(), vote.LeaderAddress.Bytes()) == 0 {
-			peer.Send(p2p.Envelope{
-				ChannelID: VoteChannel,
-				Message: &cmtcons.Vote{
-					Vote: vote.ToProto(),
-				},
-			})
-			conR.Switch.Send(peer, p2p.Envelope{
-				ChannelID: StateChannel,
-				Message:   msg,
-			})
-			findLeader = true
+	if vote.LeaderAddress != nil {
+		for _, peer := range peers {
+			if bytes.Compare(peer.ValidatorAddress(), vote.LeaderAddress.Bytes()) == 0 {
+				peer.Send(p2p.Envelope{
+					ChannelID: VoteChannel,
+					Message: &cmtcons.Vote{
+						Vote: vote.ToProto(),
+					},
+				})
+				conR.Switch.Send(peer, p2p.Envelope{
+					ChannelID: StateChannel,
+					Message:   msg,
+				})
+				findLeader = true
+			}
 		}
 	}
 	if !findLeader {
@@ -1550,7 +1553,7 @@ func (ps *PeerState) ApplyNewRoundStepMessage(msg *NewRoundStepMessage) {
 		ps.PRS.LastProposal = false
 	}
 
-	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID())
+	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID(),"ps height",psHeight,"proposal",ps.PRS.Proposal)
 
 }
 
