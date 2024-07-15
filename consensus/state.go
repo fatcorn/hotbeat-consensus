@@ -2095,10 +2095,14 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		var lastBlockTxs types.Txs
 		var nsTable []*cmtproto.NamespaceTableEntries
 		var reCheckTxs []mempool.Txs
+		cs.Logger.Info("add part to block", "last block height", cs.state.LastBlockHeight, "height", height, "block id", proposalBlockPart.Proposal.BlockID.String(), "last block id", cs.state.LastBlockID.String())
 		if height == cs.state.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(height)
 			lastBlockTxs = loadBlock.Txs
 			nsTable = loadBlock.NsTable
+		}
+		if proposalBlockPart.Proposal.BlockID.String() == cs.state.LastBlockID.String() {
+			return added, nil
 		}
 		for {
 			txs, oldCheckTxs := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs)
