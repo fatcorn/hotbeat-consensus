@@ -2097,6 +2097,9 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		var nsTable []*cmtproto.NamespaceTableEntries
 		var reCheckTxs []mempool.Txs
 		cs.Logger.Info("add part to block", "last block height", cs.state.LastBlockHeight, "height", height, "block id", proposalBlockPart.Proposal.BlockID.String(), "last block id", cs.state.LastBlockID.String())
+		if height < cs.state.LastBlockHeight {
+			return added, nil
+		}
 		if height == cs.state.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(height)
 			lastBlockTxs = loadBlock.Txs
