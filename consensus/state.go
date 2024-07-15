@@ -1147,6 +1147,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			}
 
 			cs.scheduleTimeout(cs.config.TimeoutProposeDelta+cs.config.TimeoutPropose+ti.Duration, ti.Height, round, cstypes.RoundStepPropose)
+			cs.newStep()
 
 		}
 
