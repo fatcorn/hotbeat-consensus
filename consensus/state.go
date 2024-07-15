@@ -1855,7 +1855,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			if !pubKey.VerifySignature(
 				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 			) {
-				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String())
+				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String(), "valid round", cs.ValidRound)
 				return ErrInvalidProposalSignature
 			}
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)

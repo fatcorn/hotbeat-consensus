@@ -81,6 +81,7 @@ type State struct {
 	// the latest AppHash we've received from calling abci.Commit()
 	AppHash      []byte
 	LastBlockTxs []mempool.Txs
+	ValidRound   int32
 }
 
 // Copy makes a copy of the State for mutating.

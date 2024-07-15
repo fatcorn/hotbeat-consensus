@@ -119,6 +119,7 @@ func (conR *Reactor) SwitchToConsensus(state sm.State, skipWAL bool) {
 
 		// NOTE: The line below causes broadcastNewRoundStepRoutine() to broadcast a
 		// NewRoundStepMessage.
+		conR.conS.ValidRound = state.ValidRound
 		conR.conS.updateToState(state)
 	}()
 

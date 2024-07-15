@@ -603,6 +603,7 @@ FOR_LOOP:
 				}
 			}
 
+			state.ValidRound = first.LastCommit.Round
 			bcR.metrics.recordBlockMetrics(first)
 			blocksSynced++
 
