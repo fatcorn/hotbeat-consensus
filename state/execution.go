@@ -130,7 +130,6 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	}
 
 	commit := lastExtCommit.ToCommit()
-	blockExec.logger.Info("1111=======Before:", "nsTable", nsTable, "size", txs.Len())
 	block := state.MakeBlock(height, nil, commit, evidence, proposerAddr, types.NamespaceTable{})
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
@@ -143,7 +142,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			Time:               block.Time,
 			NextValidatorsHash: block.NextValidatorsHash,
 			ProposerAddress:    block.ProposerAddress,
-			NsTable:            block.Header.NsTable,
+			NsTable:            nsTable.ToProtoTable(),
 		},
 	)
 	if err != nil {

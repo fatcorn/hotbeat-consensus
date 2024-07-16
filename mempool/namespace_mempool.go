@@ -573,7 +573,6 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 		overflowRatio = float64(maxBytes) / float64(totalBytes)
 	}
 	for namespaceId, memTxs := range nsMemTxs {
-		mem.logger.Info("22222=======Response:", "namespaceId", namespaceId, "size", len(memTxs))
 		limit := len(memTxs)
 		if overflow {
 			limit = int(math.Ceil(overflowRatio * float64(len(memTxs))))
@@ -595,6 +594,7 @@ func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) map[types.Names
 			memTx := elem.Value.(*mempoolTx)
 			if nsTx, ok := nsTxs[memTx.namespaceId]; ok {
 				nsTx = append(nsTx, memTx)
+				nsTxs[memTx.namespaceId] = nsTx
 			} else {
 				nsTxs[memTx.namespaceId] = []*mempoolTx{memTx}
 			}
@@ -720,7 +720,6 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 			Offset:      offset,
 		})
 	}
-	mem.logger.Info("333333333=======sortNsTxs:", "nsTable", nsTable, "size", len(txs))
 	return txs, nsTable
 }
 
