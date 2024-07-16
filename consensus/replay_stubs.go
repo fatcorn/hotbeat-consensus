@@ -35,7 +35,7 @@ func (txmp emptyMempool) RemoveTxByKey(types.TxKey) error {
 }
 
 func (emptyMempool) ReapMaxBytesMaxGas(int64, int64) types.Txs { return types.Txs{} }
-func (emptyMempool) ReapMaxBytesMaxGasNsTable(int64, int64, string) (types.Txs, types.NamespaceTable) {
+func (emptyMempool) ReapMaxBytesMaxGasNsTable(int64, int64, types.Txs) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
 func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
@@ -44,6 +44,9 @@ func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types
 }
 
 func (emptyMempool) ReapMaxTxs(int) types.Txs { return types.Txs{} }
+func (emptyMempool) ReapMaxTxsNsTable(int) (types.Txs, types.NamespaceTable) {
+	return types.Txs{}, types.NamespaceTable{}
+}
 func (emptyMempool) Update(
 	int64,
 	types.Txs,

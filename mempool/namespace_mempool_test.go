@@ -75,7 +75,7 @@ func TestReapMaxBytesMaxGasNsTableNamespace(t *testing.T) {
 			"total", mp.Size(),
 		)
 
-		got, nsTable := mp.ReapMaxBytesMaxGasNsTable(tt.maxBytes, tt.maxGas)
+		got, nsTable := mp.ReapMaxBytesMaxGasNsTable(tt.maxBytes, tt.maxGas, nil)
 
 		mp.logger.Debug(
 			"After mempool state",
