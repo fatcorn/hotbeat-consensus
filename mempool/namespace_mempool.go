@@ -889,7 +889,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 
 			err := mem.internalCheckTx(memTx.tx, nil, txInfo)
 			if err != nil {
-				mem.logger.Error("recheckTx", err, "err")
+				mem.logger.Error("recheckTx", "err", err)
 				return
 			}
 		} else {
