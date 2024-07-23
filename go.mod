@@ -1,7 +1,9 @@
 module github.com/cometbft/cometbft
 
 go 1.21
-
+replace (
+	github.com/cometbft/cometbft-db => git.everylink.ai/blockchain/hotbeat-db v0.0.0-20240723060944-0053eb985fa5
+)
 require (
 	github.com/BurntSushi/toml v1.2.1
 	github.com/adlio/schema v1.3.3
@@ -46,7 +48,7 @@ require (
 	github.com/btcsuite/btcd/btcec/v2 v2.3.2
 	github.com/btcsuite/btcd/btcutil v1.1.3
 	github.com/celestiaorg/nmt v0.20.0
-	github.com/cometbft/cometbft-db v0.7.0
+	github.com/cometbft/cometbft-db v0.11.0
 	github.com/cosmos/gogoproto v1.4.11
 	github.com/go-git/go-git/v5 v5.11.0
 	github.com/gofrs/uuid v4.4.0+incompatible
