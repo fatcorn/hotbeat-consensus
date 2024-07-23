@@ -215,6 +215,7 @@ type BaseConfig struct { //nolint: maligned
 
 	// Database directory
 	DBPath string `mapstructure:"db_dir"`
+	DBOpts string `mapstructure:"db_opts"`
 
 	// Output level for logging
 	LogLevel string `mapstructure:"log_level"`
