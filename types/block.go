@@ -1178,8 +1178,12 @@ func (commit *Commit) GetVote(valIdx int32) *Vote {
 // Panics if valIdx >= commit.Size().
 func (commit *Commit) GetVotePropose(valIdx int32) *Vote {
 	commitSig := commit.Signatures[valIdx]
+	voteType := cmtproto.PrevoteType
+	if commit.Round > 0 {
+		voteType = cmtproto.ProposalTimeoutType
+	}
 	return &Vote{
-		Type:             cmtproto.PrevoteType,
+		Type:             voteType,
 		Height:           commit.Height,
 		Round:            commit.Round,
 		BlockID:          commitSig.BlockID(commit.BlockID),

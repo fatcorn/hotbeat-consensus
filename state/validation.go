@@ -82,7 +82,7 @@ func validateBlock(state State, block *types.Block) error {
 	}
 
 	// Validate block LastCommit.
-	if block.Height > 2 {
+	if block.Height > state.InitialHeight {
 		// LastCommit.Signatures length is checked in VerifyCommit.
 		if err := state.LastValidators.VerifyCommit(
 			state.ChainID, state.LastBlockID, block.Height-1, block.LastCommit); err != nil {

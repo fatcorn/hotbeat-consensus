@@ -1373,11 +1373,6 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	}
 	block.Height = height
 	if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
-		signs := block.LastCommit.Signatures
-		for i := 0; i < int(len(signs)); i++ {
-			sign := signs[i]
-			cs.Logger.Info("last commit block nil", "sign", sign.Signature, "validator", sign.String())
-		}
 
 		cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round, "block id", block.LastCommit.BlockID.String())
 		if retries < 3 {
@@ -1534,15 +1529,15 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 	// If a block is locked, prevote that.
 	if cs.LockedBlock != nil {
 		logger.Debug("prevote step; already locked on a block; prevoting locked block")
-		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil)
+		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round)
 		return
 	}
-	proposalBlockPart := cs.RoundState.GetProposalBlockPart(height, round)
+	proposalBlockPart := cs.RoundState.GetProposalBlockPart(height, cs.Round)
 
 	// If ProposalBlock is nil, prevote nil.
 	if proposalBlockPart.ProposalBlock == nil {
 		logger.Debug("prevote step: ProposalBlock is nil")
-		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
+		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
 		return
 	}
 
@@ -1560,7 +1555,9 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 	// NOTE: the proposal signature is validated when it is received,
 	// and the proposal block parts are validated as they are received (against the merkle hash in the proposal)
 	logger.Debug("prevote step: ProposalBlock is valid")
-	cs.signAddVote(cmtproto.PrevoteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil)
+	voteType := cmtproto.PrevoteType
+
+	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, cs.Round)
 }
 
 // Enter: any +2/3 prevotes at next round.
@@ -1856,7 +1853,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			if !pubKey.VerifySignature(
 				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 			) {
-				cs.Logger.Error("received proposal,check sige error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String(), "valid round", cs.ValidRound)
+				cs.Logger.Error("received proposal,check sign error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String(), "valid round", cs.ValidRound)
 				return ErrInvalidProposalSignature
 			}
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
@@ -1886,7 +1883,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			if !pubKey.VerifySignature(
 				types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 			) {
-				cs.Logger.Error("received  proposal,check sige error", "proposal", proposal, "leader addr", pubKey.Address())
+				cs.Logger.Error("received  proposal,check sign error", "proposal", proposal, "leader addr", pubKey.Address())
 				return ErrInvalidProposalSignature
 			}
 			if proposal.Round > 0 {
@@ -2174,7 +2171,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	if cs.blockStore.Height() <= blockHeight {
 		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
 
-		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "cs block id", cs.state.LastBlockID.String(), "block last id", block.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String())
+		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "cs block id", cs.state.LastBlockID.String(), "block last id", block.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String(), "now time", cmttime.Now().String())
 		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
 			cs.Logger.Info("The block has been executed", "height", proposalBlockPart.Proposal.Height)
 			return
@@ -2241,7 +2238,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockHeight = cs.state.LastBlockHeight + 1
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
-			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil)
+			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
 			return
 		}
 		// NOTE: the seenCommit is local justification to commit this block,
@@ -2256,7 +2253,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		} else {
 			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 		}
-		cs.Logger.Info("save block !", "height", blockHeight)
+		cs.Logger.Info("save block !", "height", blockHeight, "now time", cmttime.Now().String())
 
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
 			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
@@ -2275,7 +2272,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to update mempool; error %v", err))
 		}
-		cs.Logger.Info("update mempool !", "height", blockHeight, "round", round)
+		cs.Logger.Info("update mempool !", "height", blockHeight, "round", round, "now time", cmttime.Now().String())
 
 		// Write EndHeightMessage{} for this height, implying that the blockstore
 		// has saved the block.
@@ -2299,7 +2296,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		go cs.createPreProposal(blockHeight)
-		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs))
+		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
 
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
@@ -2317,12 +2314,12 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))
 		}
-		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round)
+		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String())
 
 		cs.ValidRound = round
 
 		cs.updateToState(stateCopy)
-		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight, "round", round)
+		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight, "round", round, "now time", cmttime.Now().String())
 
 		if cs.CommitTime.IsZero() {
 			// "Now" makes it easier to sync up dev nodes.
@@ -2585,17 +2582,11 @@ func (cs *State) signVote(
 		}
 	}
 	v := vote.ToProto()
-	signBytes := types.VoteSignBytes(cs.state.ChainID, v)
-	blsPrivateKey := bls12.PrivateKey{}
-	pk, _ := cs.privValidator.GetPrivKey()
-	blsPrivateKey.FromBytes(pk.Bytes())
-	bls := bls12.New()
-	sig, err := bls.Sign(signBytes, bls12.ID(valIdx), &blsPrivateKey)
+	err := cs.privValidator.SignVote(cs.state.ChainID, v)
 	if err != nil {
 		panic(fmt.Sprintf("non-recoverable error when signing vote %v: %v", vote, err))
 	}
-	vote.Signature = sig.ToBytes()
-
+	vote.Signature = v.Signature
 	return vote, err
 }
 
@@ -2627,6 +2618,7 @@ func (cs *State) signAddVote(
 	hash []byte,
 	header types.PartSetHeader,
 	block *types.Block,
+	round int32,
 ) {
 	if cs.privValidator == nil { // the node does not have a key
 		return
@@ -2644,7 +2636,7 @@ func (cs *State) signAddVote(
 	}
 
 	// TODO: pass pubKey to signVote
-	vote, err := cs.signVote(msgType, hash, header, block, cs.Round)
+	vote, err := cs.signVote(msgType, hash, header, block, round)
 	if err != nil {
 		cs.Logger.Error("failed signing vote", "height", cs.Height, "round", cs.Round, "vote", vote, "err", err)
 		return

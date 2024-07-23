@@ -524,15 +524,21 @@ func (h *Handshaker) replayBlocks(
 // ApplyBlock on the proxyApp with the last block.
 func (h *Handshaker) replayBlock(state sm.State, height int64, proxyApp proxy.AppConnConsensus) (sm.State, error) {
 	block := h.store.LoadBlock(height)
-	meta := h.store.LoadBlockMeta(height)
-
+	keys, err := block.ToTxKeys()
+	if err != nil {
+		return sm.State{}, err
+	}
+	blockParts, err := keys.MakePartSet(types.BlockPartSizeBytes)
+	if err != nil {
+		return sm.State{}, err
+	}
 	// Use stubs for both mempool and evidence pool since no transactions nor
 	// evidence are needed here - block already exists.
 	blockExec := sm.NewBlockExecutor(h.stateStore, h.logger, proxyApp, emptyMempool{}, sm.EmptyEvidencePool{}, h.store)
 	blockExec.SetEventBus(h.eventBus)
 	state.LastBlockID = block.LastBlockID
-	var err error
-	state, err = blockExec.ApplyBlock(state, meta.BlockID, block)
+	blockId := types.BlockID{Hash: block.Hash(), PartSetHeader: blockParts.Header()}
+	state, err = blockExec.ApplyBlock(state, blockId, block)
 	if err != nil {
 		return sm.State{}, err
 	}

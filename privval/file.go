@@ -28,6 +28,8 @@ const (
 	stepPropose   int8 = 1
 	stepPrevote   int8 = 2
 	stepPrecommit int8 = 3
+
+	setpTimeoutType int8 = 33
 )
 
 // A vote is either stepPrevote or stepPrecommit.
@@ -37,6 +39,8 @@ func voteToStep(vote *cmtproto.Vote) int8 {
 		return stepPrevote
 	case cmtproto.PrecommitType:
 		return stepPrecommit
+	case cmtproto.ProposalTimeoutType:
+		return setpTimeoutType
 	default:
 		panic(fmt.Sprintf("Unknown vote type: %v", vote.Type))
 	}
@@ -46,11 +50,12 @@ func voteToStep(vote *cmtproto.Vote) int8 {
 
 // FilePVKey stores the immutable part of PrivValidator.
 type FilePVKey struct {
-	Address    types.Address  `json:"address"`
-	PubKey     crypto.PubKey  `json:"pub_key"`
-	PrivKey    crypto.PrivKey `json:"priv_key"`
-	SignPubKey []byte         `json:"sign_pub_key"`
-	filePath   string
+	Address     types.Address  `json:"address"`
+	PubKey      crypto.PubKey  `json:"pub_key"`
+	PrivKey     crypto.PrivKey `json:"priv_key"`
+	SignPubKey  crypto.PubKey  `json:"vote_pub_key"`
+	VotePrivKey crypto.PrivKey `json:"vote_priv_key"`
+	filePath    string
 }
 
 // Save persists the FilePVKey to its filePath.
@@ -162,16 +167,19 @@ type FilePV struct {
 
 // NewFilePV generates a new validator from the given key and paths.
 func NewFilePV(privKey crypto.PrivKey, keyFilePath, stateFilePath string) *FilePV {
-	blsPrivateKey := bls12.PrivateKey{}
-	blsPrivateKey.FromBytes(privKey.Bytes())
+	blsPrivateKey, err := bls12.GeneratePrivateKey()
+	if err != nil {
+		panic(fmt.Sprintf("Gen bls12 privateKey error: %v", err))
+	}
 	publicKey := blsPrivateKey.Public()
 	return &FilePV{
 		Key: FilePVKey{
-			Address:    privKey.PubKey().Address(),
-			PubKey:     privKey.PubKey(),
-			PrivKey:    privKey,
-			filePath:   keyFilePath,
-			SignPubKey: publicKey.ToBytes(),
+			Address:     privKey.PubKey().Address(),
+			PubKey:      privKey.PubKey(),
+			PrivKey:     privKey,
+			filePath:    keyFilePath,
+			SignPubKey:  publicKey,
+			VotePrivKey: *blsPrivateKey,
 		},
 		LastSignState: FilePVLastSignState{
 			Step:     stepNone,
@@ -270,7 +278,17 @@ func (pv *FilePV) GetPrivKey() (crypto.PrivKey, error) {
 
 // GetSignPubKey() returns the sign public  key of the validator.
 func (pv *FilePV) GetSignPubKey() ([]byte, error) {
-	return pv.Key.SignPubKey, nil
+	return pv.Key.SignPubKey.Bytes(), nil
+}
+
+// GetVotePubKey() returns the vote bls public  key of the validator.
+func (pv *FilePV) GetVotePubKey() crypto.PubKey {
+	return pv.Key.SignPubKey
+}
+
+// GetVotePubKey() returns the vote bls public  key of the validator.
+func (pv *FilePV) GetVotePriKey() crypto.PrivKey {
+	return pv.Key.VotePrivKey
 }
 
 // SignVote signs a canonical representation of the vote, along with the
@@ -323,62 +341,14 @@ func (pv *FilePV) String() string {
 // Extension signatures are always signed for non-nil precommits (even if the data is empty).
 func (pv *FilePV) signVote(chainID string, vote *cmtproto.Vote) error {
 	height, round, step := vote.Height, vote.Round, voteToStep(vote)
-
-	lss := pv.LastSignState
-
-	sameHRS, err := lss.CheckHRS(height, round, step)
-	if err != nil {
-		return err
-	}
-
 	signBytes := types.VoteSignBytes(chainID, vote)
-
-	// Vote extensions are non-deterministic, so it is possible that an
-	// application may have created a different extension. We therefore always
-	// re-sign the vote extensions of precommits. For prevotes and nil
-	// precommits, the extension signature will always be empty.
-	// Even if the signed over data is empty, we still add the signature
-	var extSig []byte
-	if vote.Type == cmtproto.PrecommitType && !types.ProtoBlockIDIsNil(&vote.BlockID) {
-		extSignBytes := types.VoteExtensionSignBytes(chainID, vote)
-		extSig, err = pv.Key.PrivKey.Sign(extSignBytes)
-		if err != nil {
-			return err
-		}
-	} else if len(vote.Extension) > 0 {
-		return errors.New("unexpected vote extension - extensions are only allowed in non-nil precommits")
-	}
-
-	// We might crash before writing to the wal,
-	// causing us to try to re-sign for the same HRS.
-	// If signbytes are the same, use the last signature.
-	// If they only differ by timestamp, use last timestamp and signature
-	// Otherwise, return error
-	if sameHRS {
-		if bytes.Equal(signBytes, lss.SignBytes) {
-			vote.Signature = lss.Signature
-		} else if timestamp, ok := checkVotesOnlyDifferByTimestamp(lss.SignBytes, signBytes); ok {
-			// Compares the canonicalized votes (i.e. without vote extensions
-			// or vote extension signatures).
-			vote.Timestamp = timestamp
-			vote.Signature = lss.Signature
-		} else {
-			err = fmt.Errorf("conflicting data")
-		}
-
-		vote.ExtensionSignature = extSig
-
-		return err
-	}
-
 	// It passed the checks. Sign the vote
-	sig, err := pv.Key.PrivKey.Sign(signBytes)
+	sig, err := pv.Key.VotePrivKey.Sign(signBytes)
 	if err != nil {
 		return err
 	}
 	pv.saveSigned(height, round, step, signBytes, sig)
 	vote.Signature = sig
-	vote.ExtensionSignature = extSig
 
 	return nil
 }

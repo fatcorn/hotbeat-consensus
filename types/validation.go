@@ -241,6 +241,9 @@ func verifyCommitBatch(
 		if ignoreSig(commitSig) {
 			continue
 		}
+		if commitSig.ValidatorAddress == nil {
+			continue
+		}
 
 		// If the vals and commit have a 1-to-1 correspondance we can retrieve
 		// them by index else we need to retrieve them by address
@@ -293,7 +296,7 @@ func verifyCommitBatch(
 		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
 	}
 	if !bls.VerifyOne(*agg, voteSignBytes, publicKeyList) {
-		return err
+		return fmt.Errorf("wrong verify signature : %X", commit.Signatures[0].Signature)
 	}
 
 	// ensure that we have batched together enough signatures to exceed the

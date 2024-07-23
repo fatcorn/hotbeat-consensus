@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/crypto"
 	cmtjson "github.com/cometbft/cometbft/libs/json"
 	"github.com/cometbft/cometbft/libs/log"
 	bls12 "github.com/kilic/bls12-381"
@@ -13,8 +14,14 @@ import (
 	"sync"
 )
 
+var (
+	_ crypto.PrivKey = PrivateKey{}
+	_ crypto.PubKey  = PublicKey{}
+)
+
 func init() {
 	cmtjson.RegisterType(PublicKey{}, PublicKeyFileType)
+	cmtjson.RegisterType(PrivateKey{}, PrivateKeyFileType)
 }
 
 var ErrCombineMultiple = errors.New("must have at least two signatures")
@@ -39,7 +46,34 @@ var (
 
 // PublicKey is a bls12-381 public key.
 type PublicKey struct {
-	p *bls12.PointG1
+	p      *bls12.PointG1
+	PubKey []byte
+}
+
+func (pub PublicKey) Address() crypto.Address {
+	//TODO implement me
+	panic("implement me")
+}
+
+func (pub PublicKey) Bytes() []byte {
+	if len(pub.PubKey) > 0 {
+		return pub.PubKey
+	}
+	return pub.ToBytes()
+}
+
+func (pub PublicKey) VerifySignature(msg []byte, sig []byte) bool {
+	//TODO implement me
+	panic("implement me")
+}
+
+func (pub PublicKey) Equals(key crypto.PubKey) bool {
+	//TODO implement me
+	panic("implement me")
+}
+
+func (pub PublicKey) Type() string {
+	return PublicKeyFileType
 }
 
 // ToBytes marshals the public key to a byte slice.
@@ -53,17 +87,54 @@ func (pub *PublicKey) FromBytes(b []byte) (err error) {
 	if err != nil {
 		return fmt.Errorf("bls12: failed to decompress public key: %w", err)
 	}
+	pub.PubKey = b
 	return nil
 }
 
 // PrivateKey is a bls12-381 private key.
 type PrivateKey struct {
-	p *big.Int
+	PriKey []byte
+	p      *big.Int
+}
+
+func (priv PrivateKey) PubKey() crypto.PubKey {
+	return priv.Public()
+}
+
+func (priv PrivateKey) Equals(key crypto.PrivKey) bool {
+	//TODO implement me
+	panic("implement me")
+}
+
+func (priv PrivateKey) Type() string {
+	return PrivateKeyFileType
 }
 
 // ToBytes marshals the private key to a byte slice.
 func (priv PrivateKey) ToBytes() []byte {
 	return priv.p.Bytes()
+}
+
+func (priv PrivateKey) Bytes() []byte {
+	return priv.p.Bytes()
+}
+
+func (priv PrivateKey) Sign(msg []byte) ([]byte, error) {
+	priv.FromBytes(priv.PriKey)
+	g2 := bls12.NewG2()
+	point, err := g2.HashToCurve(msg, domain)
+	if err != nil {
+		return nil, err
+	}
+	// multiply the point by the secret key, storing the result in the same point variable
+	g2.MulScalarBig(point, point, priv.p)
+	if err != nil {
+		return nil, fmt.Errorf("bls12: coreSign failed: %w", err)
+	}
+	bf := Bitfield{}
+	bf.Add(0)
+	agg := AggregateSignature{sig: *point, participants: bf}
+	return agg.ToBytes(), nil
 }
 
 // FromBytes unmarshals the private key from a byte slice.
@@ -79,16 +150,20 @@ func GeneratePrivateKey() (*PrivateKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bls12: failed to generate private key: %w", err)
 	}
-	return &PrivateKey{
+	priKey := &PrivateKey{
 		p: pk,
-	}, nil
+	}
+	priKey.PriKey = priKey.Bytes()
+	return priKey, nil
 }
 
 // Public returns the public key associated with this private key.
 func (priv *PrivateKey) Public() *PublicKey {
 	p := &bls12.PointG1{}
 	// The public key is the secret key multiplied by the generator G1
-	return &PublicKey{p: bls12.NewG1().MulScalarBig(p, &bls12.G1One, priv.p)}
+	pubKey := &PublicKey{p: bls12.NewG1().MulScalarBig(p, &bls12.G1One, priv.p)}
+	pubKey.PubKey = pubKey.Bytes()
+	return pubKey
 }
 
 // AggregateSignature is a bls12-381 aggregate signature. The participants field contains the IDs of the replicas that
@@ -292,7 +367,7 @@ func (bls *bls12Base) Combine(signatures ...AggregateSignature) (combined *Aggre
 
 // Verify verifies the given quorum signature against the message.
 func (bls *bls12Base) VerifyOne(s AggregateSignature, message []byte, pubKey [][]byte) bool {
-	n := s.Participants().Len()
+	n := len(pubKey)
 
 	if n == 1 {
 		blsPublicKey := PublicKey{}
@@ -307,8 +382,6 @@ func (bls *bls12Base) VerifyOne(s AggregateSignature, message []byte, pubKey [][
 		blsPublicKey.FromBytes(publicKey)
 		pks = append(pks, &blsPublicKey)
 	}
-	if len(pks) != n {
-		return false
-	}
+
 	return bls.fastAggregateVerify(pks, message, &s.sig)
 }
