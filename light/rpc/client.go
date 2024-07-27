@@ -341,6 +341,15 @@ func (c *Client) Block(ctx context.Context, height *int64) (*ctypes.ResultBlock,
 	return res, nil
 }
 
+func (c *Client) BlockTxsByNamespace(ctx context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockTxs, error) {
+	res, err := c.next.BlockTxsByNamespace(ctx, height, namespace)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
 // BlockByHash calls rpcclient#BlockByHash and then verifies the result.
 func (c *Client) BlockByHash(ctx context.Context, hash []byte) (*ctypes.ResultBlock, error) {
 	res, err := c.next.BlockByHash(ctx, hash)

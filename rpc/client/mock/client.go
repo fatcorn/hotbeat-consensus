@@ -165,6 +165,9 @@ func (c Client) Genesis(context.Context) (*ctypes.ResultGenesis, error) {
 func (c Client) Block(_ context.Context, height *int64) (*ctypes.ResultBlock, error) {
 	return c.env.Block(&rpctypes.Context{}, height)
 }
+func (c *Client) BlockTxsByNamespace(_ context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockTxs, error) {
+	return c.env.BlockTxsByNamespace(&rpctypes.Context{}, height, namespace)
+}
 
 func (c Client) BlockByHash(_ context.Context, hash []byte) (*ctypes.ResultBlock, error) {
 	return c.env.BlockByHash(&rpctypes.Context{}, hash)
