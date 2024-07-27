@@ -432,7 +432,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
-				"tx", types.Tx(tx).Hash(),
+				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
 				"res", r,
 				"height", mem.height.Load(),
 				"total", mem.Size(),
@@ -442,7 +442,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			// ignore bad transaction
 			mem.logger.Info(
 				"rejected bad transaction",
-				"tx", types.Tx(tx).Hash(),
+				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
 				"peerID", txInfo.SenderP2PID,
 				"res", r,
 				"err", postCheckErr,
@@ -603,11 +603,12 @@ func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) map[types.Names
 	return nsTxs
 }
 
-func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
+func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
 	txs := make([]types.Tx, 0, len(txKeys))
+	notFindTxs := make([]types.TxKey, 0, len(txKeys))
 	for _, txKey := range txKeys {
 		if elem, ok := mem.getCElement(txKey); ok {
 			tx := elem.Value.(*mempoolTx)
@@ -624,11 +625,12 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 				}
 			}
 			if !find {
+				notFindTxs = append(notFindTxs, txKey)
 				mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
 			}
 		}
 	}
-	return txs, oldTxs
+	return txs, oldTxs, notFindTxs
 }
 
 func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
@@ -812,7 +814,7 @@ func (mem *NamespaceMempool) Update(
 		// Mempool after:
 		//   100
 		// https://github.com/tendermint/tendermint/issues/3322.
-		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height)
+		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
 			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
@@ -843,6 +845,7 @@ func (mem *NamespaceMempool) Update(
 }
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
+	s1 := cmttime.Now().String()
 
 	var mempoolTxs []mempoolTx
 	for _, tx := range mem.txs {
@@ -861,18 +864,22 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		}
 	}
 
+	s2 := cmttime.Now().String()
+
 	recheckTxMap := make(map[string]bool)
 	for _, tx := range recheckTxs {
 		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
+		mem.cache.Remove(tx.Txs[0])
 		err := mem.internalCheckTx(tx.Txs[0], nil, txInfo)
+		txHash := hex.EncodeToString(types.Tx(tx.Txs[0]).Hash())
 		if err != nil {
-			mem.logger.Error("recheckTx list", err, "err")
+			mem.logger.Error("recheckTx list", "tx hash", txHash, "err", err)
 			return
 		}
-		txHash := hex.EncodeToString(types.Tx(tx.Txs[0]).Hash())
 		mem.logger.Info("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
 		recheckTxMap[txHash] = true
 	}
+	s3 := cmttime.Now().String()
 
 	for _, memTx := range mempoolTxs {
 
@@ -893,6 +900,10 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		}
 
 	}
+
+	s4 := cmttime.Now().String()
+
+	mem.logger.Info("recheck tx =================", "s1", s1, "s2", s2, "s3", s3, "s4", s4, "mempooltxs", len(mempoolTxs))
 
 }
 

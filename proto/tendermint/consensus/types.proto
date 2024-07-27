@@ -61,6 +61,19 @@ message HasVote {
   int32                          index  = 4;
 }
 
+// RequestTx is send tx key request tx
+message RequestTx {
+  bytes                          tx_key = 1;
+}
+
+// ResponseTx is send tx key request tx
+message ResponseTx {
+  bytes                          tx = 1;
+  uint64 namespace_id = 2;
+  bytes                          tx_key = 3;
+
+}
+
 // VoteSetMaj23 is sent to indicate that a given BlockID has seen +2/3 votes.
 message VoteSetMaj23 {
   int64                          height   = 1;
@@ -89,5 +102,7 @@ message Message {
     HasVote       has_vote        = 7;
     VoteSetMaj23  vote_set_maj23  = 8;
     VoteSetBits   vote_set_bits   = 9;
+    RequestTx   request_tx   = 10;
+    ResponseTx  response_tx   = 11;
   }
 }

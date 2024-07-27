@@ -38,6 +38,8 @@ const (
 	EventValidBlock       = "ValidBlock"
 	EventVote             = "Vote"
 	EventPropose          = "Propose"
+	EventRequestTx        = "RequestTx"
+	EventResponseTx       = "ResponseTx"
 )
 
 // ENCODING / DECODING
@@ -127,6 +129,14 @@ type EventDataString string
 
 type EventDataValidatorSetUpdates struct {
 	ValidatorUpdates []*Validator `json:"validator_updates"`
+}
+
+// ResponseTx is send tx key request tx
+type ResponseTx struct {
+	Tx          []byte
+	TxKey       []byte
+	NamespaceId uint64
+	PeerId      string
 }
 
 // PUBSUB

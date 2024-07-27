@@ -269,7 +269,7 @@ func verifyCommitBatch(
 		publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
 
 		sign := commit.Signatures[int32(idx)]
-		if sign.Signature != nil {
+		if sign.Signature != nil || len(voteSignBytes) == 0 {
 			voteSignBytes = commit.VoteSignBytes(chainID, int32(idx))
 		}
 		// Validate signature.

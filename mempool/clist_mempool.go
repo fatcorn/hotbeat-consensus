@@ -594,7 +594,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ typ
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 
-func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs) {
+func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -605,7 +605,7 @@ func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (
 			txs = append(txs, tx.tx)
 		}
 	}
-	return txs, oldTxs
+	return txs, oldTxs, []types.TxKey{}
 }
 
 // Safe for concurrent use by multiple goroutines.

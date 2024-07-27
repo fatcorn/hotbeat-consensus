@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/bls12"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
+	"github.com/cometbft/cometbft/state/txindex"
 	"io"
 	"os"
 	"runtime/debug"
@@ -111,8 +112,11 @@ type State struct {
 
 	// state changes may be triggered by: msgs from peers,
 	// msgs from ourself, or by timeouts
-	peerMsgQueue             chan msgInfo
-	peerVoteMsgQueue         chan msgInfo
+	peerMsgQueue       chan msgInfo
+	peerVoteMsgQueue   chan msgInfo
+	requestTxMsgQueue  chan msgInfo
+	responseTxMsgQueue chan msgInfo
+
 	peerProposeMsgQueue      chan msgInfo
 	internalVoteMsgQueue     chan msgInfo
 	internalProposalMsgQueue chan msgInfo
@@ -152,6 +156,8 @@ type State struct {
 
 	// offline state sync height indicating to which height the node synced offline
 	offlineStateSyncHeight int64
+
+	txIndexer txindex.TxIndexer
 }
 
 // StateOption sets an optional parameter on the State.
@@ -165,7 +171,7 @@ func NewState(
 	blockStore sm.BlockStore,
 	txNotifier txNotifier,
 	evpool evidencePool,
-	privValidator types.PrivValidator,
+	txIndexer txindex.TxIndexer,
 	options ...StateOption,
 ) *State {
 
@@ -177,6 +183,8 @@ func NewState(
 		peerMsgQueue:             make(chan msgInfo, msgQueueSize),
 		peerProposeMsgQueue:      make(chan msgInfo, msgQueueSize),
 		peerVoteMsgQueue:         make(chan msgInfo, msgQueueSize),
+		requestTxMsgQueue:        make(chan msgInfo, msgQueueSize),
+		responseTxMsgQueue:       make(chan msgInfo, msgQueueSize),
 		internalProposalMsgQueue: make(chan msgInfo, msgQueueSize),
 		internalVoteMsgQueue:     make(chan msgInfo, msgQueueSize),
 		timeoutTicker:            NewTimeoutTicker(),
@@ -187,6 +195,7 @@ func NewState(
 		evpool:                   evpool,
 		evsw:                     cmtevents.NewEventSwitch(),
 		metrics:                  NopMetrics(),
+		txIndexer:                txIndexer,
 	}
 	for _, option := range options {
 		option(cs)
@@ -429,6 +438,8 @@ func (cs *State) OnStart() error {
 	// now start the receiveRoutine
 	go cs.receiveRoutine(0)
 	go cs.receiveProposeRoutine(0)
+	go cs.receiveRequestTxRoutine(0)
+
 	go cs.receiveVoteRoutine(0)
 
 	// schedule the first round!
@@ -771,7 +782,9 @@ func (cs *State) updateToState(state sm.State) {
 
 	cs.state = state
 	cs.Logger.Info("end block update cs validator", "height", cs.Height, "round", cs.ValidRound, "leader", cs.Validators.GetProposer().Address.String(), "cs state ", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
-
+	for i, val := range state.Validators.Validators {
+		cs.Logger.Info("end block ===========", "height", cs.Height, "val", val.Address.String(), "index", i)
+	}
 	// Finally, broadcast RoundState
 	cs.newStep()
 }
@@ -924,6 +937,111 @@ func (cs *State) receiveProposeRoutine(maxSteps int) {
 			cs.handleMsg(mi)
 			cs.mtx.Unlock()
 
+		case <-cs.Quit():
+			onExit(cs)
+			return
+		}
+	}
+}
+
+//-----------------------------------------
+// the main go routines
+
+// receiveVoteRoutine handles messages which may cause state transitions.
+func (cs *State) receiveRequestTxRoutine(maxSteps int) {
+	onExit := func(cs *State) {
+		// NOTE: the internalMsgQueue may have signed messages from our
+		// priv_val that haven't hit the WAL, but its ok because
+		// priv_val tracks LastSig
+
+		// close wal now that we're done writing to it
+		if err := cs.wal.Stop(); err != nil {
+			cs.Logger.Error("failed trying to stop WAL", "error", err)
+		}
+
+		cs.wal.Wait()
+		close(cs.done)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			cs.Logger.Error("CONSENSUS FAILURE!!!", "err", r, "stack", string(debug.Stack()))
+			// stop gracefully
+			//
+			// NOTE: We most probably shouldn't be running any further when there is
+			// some unexpected panic. Some unknown error happened, and so we don't
+			// know if that will result in the validator signing an invalid thing. It
+			// might be worthwhile to explore a mechanism for manual resuming via
+			// some console or secure RPC system, but for now, halting the chain upon
+			// unexpected consensus bugs sounds like the better option.
+			onExit(cs)
+		}
+	}()
+
+	for {
+		if maxSteps > 0 {
+			if cs.nSteps >= maxSteps {
+				cs.Logger.Debug("reached max steps; exiting receive routine")
+				cs.nSteps = 0
+				return
+			}
+		}
+
+		var mi msgInfo
+
+		select {
+		case mi = <-cs.requestTxMsgQueue:
+			switch msg := mi.Msg.(type) {
+			case *RequestTxMessage:
+				key := msg.TxKey
+
+				fromProto, err := types.TxKeyFromProto(&cmtproto.TxKey{TxKey: key})
+				if err != nil {
+					cs.Logger.Error("failed tx key from proto", "err", err)
+					return
+				}
+				keys := []types.TxKey{fromProto}
+				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil)
+				var tx []byte
+				if forKeys.Len() == 1 {
+					tx = forKeys[0]
+				} else {
+					tsRes, err := cs.txIndexer.Get(key)
+					if err != nil {
+						cs.Logger.Error("failed find tx", "err", err)
+						return
+					}
+					if tsRes == nil || tsRes.Tx == nil {
+						cs.Logger.Error("failed find tx not find", "key", hex.EncodeToString(key))
+						return
+					}
+					tx = tsRes.Tx
+				}
+
+				responseTx := types.ResponseTx{
+					TxKey:  key,
+					Tx:     tx,
+					PeerId: string(mi.PeerID),
+				}
+
+				if err := cs.eventBus.PublishEventResponseTx(responseTx); err != nil {
+					cs.Logger.Error("failed publishing event response tx", "err", err)
+					return
+				}
+				cs.evsw.FireEvent(types.EventResponseTx, responseTx)
+
+			default:
+			}
+		case mi = <-cs.responseTxMsgQueue:
+
+			switch msg := mi.Msg.(type) {
+			case *ResponseTxMessage:
+				err := cs.blockExec.CheckTx(msg.Tx, msg.NamespaceId)
+				if err != nil {
+					cs.Logger.Error("failed check response tx error", "err", err)
+				}
+
+			}
 		case <-cs.Quit():
 			onExit(cs)
 			return
@@ -1893,7 +2011,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
 				cs.newStep()
 			}
-			cs.Logger.Info("verify proposal sign ", "height", proposal.Height, "round", proposal.Round, "cs leader", cs.Validators.GetProposer().Address.String())
+			cs.Logger.Info("verify proposal sign ", "height", proposal.Height, "round", proposal.Round, "cs leader", cs.Validators.GetProposer().Address.String(), "next val", cs.state.NextValidators.GetProposer().Address.String())
 
 			return nil
 		}
@@ -1916,6 +2034,7 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Validators = vls
 			cs.state.Validators = vls
 			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+			cs.state.LastValidators = cs.state.PreValidators.Copy()
 			cs.Round = proposal.Round
 			cs.newStep()
 		}
@@ -2106,7 +2225,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			return added, nil
 		}
 		for {
-			txs, oldCheckTxs := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs)
+			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs)
 			for i, oldTx := range oldCheckTxs {
 				if len(oldTx) > 0 {
 					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)
@@ -2139,8 +2258,14 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				}
 				break
 			}
-			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys))
-
+			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys), "notFindTx", len(notFindTx))
+			for _, notFindKey := range notFindTx {
+				if err := cs.eventBus.PublishEventRequestTx(notFindKey.ToProto().TxKey); err != nil {
+					cs.Logger.Error("failed publishing event request tx", "err", err)
+					return added, err
+				}
+				cs.evsw.FireEvent(types.EventRequestTx, notFindKey.ToProto().TxKey)
+			}
 			time.Sleep(cs.config.TransactionNotExistSleepTime)
 		}
 		if cs.ValidRound < 0 {
@@ -2261,18 +2386,18 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
 		}
 
-		//Update mempool.
-		err = cs.blockExec.UpdateMempool(
-			block.Height,
-			block.Txs,
-			stateCopy,
-			false,
-			[]mempool.Txs{},
-		)
-		if err != nil {
-			panic(fmt.Sprintf("failed to update mempool; error %v", err))
-		}
-		cs.Logger.Info("update mempool !", "height", blockHeight, "round", round, "now time", cmttime.Now().String())
+		////Update mempool.
+		//err = cs.blockExec.UpdateMempool(
+		//	block.Height,
+		//	block.Txs,
+		//	stateCopy,
+		//	false,
+		//	[]mempool.Txs{},
+		//)
+		//if err != nil {
+		//	panic(fmt.Sprintf("failed to update mempool; error %v", err))
+		//}
+		//cs.Logger.Info("update mempool !", "height", blockHeight, "round", round, "now time", cmttime.Now().String())
 
 		// Write EndHeightMessage{} for this height, implying that the blockstore
 		// has saved the block.
@@ -2295,9 +2420,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 
-		go cs.createPreProposal(blockHeight)
+		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
 
+		s := cmttime.Now().String()
 		stateCopy, err = cs.blockExec.ApplyBlock(
 			stateCopy,
 			types.BlockID{
@@ -2314,7 +2440,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to apply block; error %v", err))
 		}
-		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String())
+		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s)
 
 		cs.ValidRound = round
 

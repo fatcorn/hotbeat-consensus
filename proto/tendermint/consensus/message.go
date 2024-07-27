@@ -17,6 +17,8 @@ var _ p2p.Wrapper = &NewValidBlock{}
 var _ p2p.Wrapper = &NewRoundStep{}
 var _ p2p.Wrapper = &HasVote{}
 var _ p2p.Wrapper = &BlockPart{}
+var _ p2p.Wrapper = &RequestTx{}
+var _ p2p.Wrapper = &ResponseTx{}
 
 func (m *VoteSetBits) Wrap() proto.Message {
 	cm := &Message{}
@@ -28,6 +30,18 @@ func (m *VoteSetBits) Wrap() proto.Message {
 func (m *VoteSetMaj23) Wrap() proto.Message {
 	cm := &Message{}
 	cm.Sum = &Message_VoteSetMaj23{VoteSetMaj23: m}
+	return cm
+}
+
+func (m *RequestTx) Wrap() proto.Message {
+	cm := &Message{}
+	cm.Sum = &Message_RequestTx{RequestTx: m}
+	return cm
+}
+
+func (m *ResponseTx) Wrap() proto.Message {
+	cm := &Message{}
+	cm.Sum = &Message_ResponseTx{ResponseTx: m}
 	return cm
 }
 
@@ -103,6 +117,10 @@ func (m *Message) Unwrap() (proto.Message, error) {
 
 	case *Message_VoteSetBits:
 		return m.GetVoteSetBits(), nil
+	case *Message_RequestTx:
+		return m.GetRequestTx(), nil
+	case *Message_ResponseTx:
+		return m.GetResponseTx(), nil
 
 	default:
 		return nil, fmt.Errorf("unknown message: %T", msg)

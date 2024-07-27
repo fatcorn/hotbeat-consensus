@@ -167,6 +167,14 @@ func (b *EventBus) PublishEventVote(data EventDataVote) error {
 	return b.Publish(EventVote, data)
 }
 
+func (b *EventBus) PublishEventRequestTx(data []byte) error {
+	return b.Publish(EventRequestTx, data)
+}
+
+func (b *EventBus) PublishEventResponseTx(data ResponseTx) error {
+	return b.Publish(EventResponseTx, data)
+}
+
 func (b *EventBus) PublishEventValidBlock(data EventDataRoundState) error {
 	return b.Publish(EventValidBlock, data)
 }

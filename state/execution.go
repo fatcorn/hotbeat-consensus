@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"fmt"
+	cmttime "github.com/cometbft/cometbft/types/time"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -165,7 +166,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
-func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) (types.Txs, types.Txs) {
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
 	return blockExec.mempool.GetTxsForKeys(txKeys, txs)
 }
 
@@ -223,6 +224,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	if err := validateBlock(state, block); err != nil {
 		return state, ErrInvalidBlock(err)
 	}
+	s0 := cmttime.Now().String()
 
 	startTime := time.Now().UnixNano()
 	abciResponse, err := blockExec.proxyApp.FinalizeBlock(context.TODO(), &abci.RequestFinalizeBlock{
@@ -259,6 +261,8 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	blockExec.logger.Info("executed block", "height", block.Height, "app_hash", fmt.Sprintf("%X", abciResponse.AppHash))
 
 	fail.Fail() // XXX
+
+	s1 := cmttime.Now().String()
 
 	// Save the results before we commit.
 	if err := blockExec.store.SaveFinalizeBlockResponse(block.Height, abciResponse); err != nil {
@@ -297,6 +301,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	blockExec.evpool.Update(state, block.Evidence.Evidence)
 
 	fail.Fail() // XXX
+	s2 := cmttime.Now().String()
 
 	// Lock mempool, commit app state, update mempoool.
 	retainHeight, err := blockExec.Commit(state, block, abciResponse)
@@ -318,12 +323,22 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
 		}
 	}
+	s3 := cmttime.Now().String()
 
 	// Events are fired after everything else.
 	// NOTE: if we crash between Commit and Save, events wont be fired during replay
 	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
+	s4 := cmttime.Now().String()
 
+	blockExec.logger.Info("block exec ", "s0", s0, "s1", s1, "s2", s2, "s3", s3, "s4", s4, "len", block.Txs.Len())
 	return state, nil
+}
+
+func (blockExec *BlockExecutor) CheckTx(
+	tx []byte, namespaceId uint64,
+) error {
+	info := mempool.TxInfo{NamespaceId: types.Namespace(namespaceId)}
+	return blockExec.mempool.CheckTx(tx, nil, info)
 }
 func (blockExec *BlockExecutor) UpdateMempool(
 	blockHeight int64,
@@ -441,7 +456,7 @@ func (blockExec *BlockExecutor) Commit(
 	// Update mempool.
 	err = blockExec.mempool.Update(
 		block.Height,
-		types.Txs{},
+		block.Txs,
 		abciResponse.TxResults,
 		TxPreCheck(state),
 		TxPostCheck(state),

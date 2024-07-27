@@ -234,6 +234,15 @@ func MsgFromProto(p proto.Message) (Message, error) {
 			BlockID: *bi,
 			Votes:   bits,
 		}
+	case *cmtcons.RequestTx:
+		pb = &RequestTxMessage{
+			TxKey: msg.TxKey,
+		}
+	case *cmtcons.ResponseTx:
+		pb = &ResponseTxMessage{
+			TxKey: msg.TxKey,
+			Tx:    msg.Tx,
+		}
 	default:
 		return nil, fmt.Errorf("consensus: message not recognized: %T", msg)
 	}

@@ -61,6 +61,14 @@ func (rs RoundStepType) String() string {
 	}
 }
 
+// ResponseTx is send tx key request tx
+type ResponseTx struct {
+	Tx          []byte
+	TxKey       []byte
+	NamespaceId uint64
+	PeerId      string
+}
+
 //-----------------------------------------------------------------------------
 
 // RoundState defines the internal consensus state.

@@ -27,6 +27,7 @@ const (
 	DataChannel        = byte(0x21)
 	VoteChannel        = byte(0x22)
 	VoteSetBitsChannel = byte(0x23)
+	TxChannel          = byte(0x24)
 
 	maxMsgSize = 1048576 // 1MB; NOTE/TODO: keep in sync with types.PartSet sizes.
 
@@ -175,6 +176,14 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 			Priority:            1,
 			SendQueueCapacity:   2,
 			RecvBufferCapacity:  1024,
+			RecvMessageCapacity: maxMsgSize,
+			MessageType:         &cmtcons.Message{},
+		},
+		{
+			ID:                  TxChannel,
+			Priority:            7,
+			SendQueueCapacity:   100,
+			RecvBufferCapacity:  100 * 100,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
 		},
@@ -381,6 +390,18 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 			// don't punish (leave room for soft upgrades)
 			conR.Logger.Error(fmt.Sprintf("Unknown message type %v", reflect.TypeOf(msg)))
 		}
+	case TxChannel:
+
+		switch msg := msg.(type) {
+		case *RequestTxMessage:
+
+			cs := conR.conS
+			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
+		case *ResponseTxMessage:
+			cs := conR.conS
+			cs.responseTxMsgQueue <- msgInfo{msg, e.Src.ID()}
+		default:
+		}
 
 	default:
 		conR.Logger.Error(fmt.Sprintf("Unknown chId %X", e.ChannelID))
@@ -424,6 +445,19 @@ func (conR *Reactor) subscribeToBroadcastEvents() {
 	if err := conR.conS.evsw.AddListenerForEvent(subscriber, types.EventVote,
 		func(data cmtevents.EventData) {
 			conR.sendHasVoteMessage(data.(*types.Vote))
+		}); err != nil {
+		conR.Logger.Error("Error adding listener for events", "err", err)
+	}
+	if err := conR.conS.evsw.AddListenerForEvent(subscriber, types.EventRequestTx,
+		func(data cmtevents.EventData) {
+			conR.sendRequestTx(data.([]byte))
+		}); err != nil {
+		conR.Logger.Error("Error adding listener for events", "err", err)
+	}
+
+	if err := conR.conS.evsw.AddListenerForEvent(subscriber, types.EventResponseTx,
+		func(data cmtevents.EventData) {
+			conR.sendResponseTx(data.(types.ResponseTx))
 		}); err != nil {
 		conR.Logger.Error("Error adding listener for events", "err", err)
 	}
@@ -491,6 +525,32 @@ func (conR *Reactor) broadcastHasVoteMessage(vote *types.Vote) {
 			}
 		}
 	*/
+}
+
+// Sends HasVoteMessage to validator peer that care.
+func (conR *Reactor) sendRequestTx(txKey []byte) {
+	tx := &cmtcons.RequestTx{txKey}
+
+	conR.Switch.Broadcast(p2p.Envelope{
+		ChannelID: TxChannel,
+		Message:   tx,
+	})
+}
+
+// Sends HasVoteMessage to validator peer that care.
+func (conR *Reactor) sendResponseTx(tx types.ResponseTx) {
+	resTx := &cmtcons.ResponseTx{Tx: tx.Tx, NamespaceId: tx.NamespaceId, TxKey: tx.TxKey}
+
+	peers := conR.Switch.Peers().List()
+	for _, peer := range peers {
+		if string(peer.ID()) == tx.PeerId {
+			peer.Send(p2p.Envelope{
+				ChannelID: TxChannel,
+				Message:   resTx,
+			})
+		}
+	}
+
 }
 
 // Sends HasVoteMessage to validator peer that care.
@@ -1553,7 +1613,7 @@ func (ps *PeerState) ApplyNewRoundStepMessage(msg *NewRoundStepMessage) {
 		ps.PRS.LastProposal = false
 	}
 
-	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID(),"ps height",psHeight,"proposal",ps.PRS.Proposal)
+	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID(), "ps height", psHeight, "proposal", ps.PRS.Proposal)
 
 }
 
@@ -1662,6 +1722,8 @@ func init() {
 	cmtjson.RegisterType(&HasVoteMessage{}, "tendermint/HasVote")
 	cmtjson.RegisterType(&VoteSetMaj23Message{}, "tendermint/VoteSetMaj23")
 	cmtjson.RegisterType(&VoteSetBitsMessage{}, "tendermint/VoteSetBits")
+	cmtjson.RegisterType(&RequestTxMessage{}, "tendermint/RequestTxMessage")
+
 }
 
 //-------------------------------------
@@ -1859,6 +1921,28 @@ func (m *VoteMessage) ValidateBasic() error {
 // String returns a string representation.
 func (m *VoteMessage) String() string {
 	return fmt.Sprintf("[Vote %v]", m.Vote)
+}
+
+// RequestTxMessage is request tx by tx key.
+type RequestTxMessage struct {
+	TxKey []byte
+}
+
+// ValidateBasic checks tx key
+func (m *RequestTxMessage) ValidateBasic() error {
+	return nil
+}
+
+// ResponseTxMessage is response tx by tx key.
+type ResponseTxMessage struct {
+	TxKey       []byte
+	Tx          []byte
+	NamespaceId uint64
+}
+
+// ValidateBasic checks tx key
+func (m *ResponseTxMessage) ValidateBasic() error {
+	return nil
 }
 
 //-------------------------------------
