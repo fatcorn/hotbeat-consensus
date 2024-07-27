@@ -63,7 +63,7 @@ func VerifyCommitLight(
 	height int64,
 	commit *Commit,
 ) error {
-	return verifyCommitLightInternal(chainID, vals, blockID, height, commit, false)
+	return verifyCommitLightInternal(chainID, vals, blockID, height, commit, true)
 }
 
 // VerifyCommitLightAllSignatures verifies +2/3 of the set had signed the given commit.
@@ -126,7 +126,7 @@ func VerifyCommitLightTrusting(
 	commit *Commit,
 	trustLevel cmtmath.Fraction,
 ) error {
-	return verifyCommitLightTrustingInternal(chainID, vals, commit, trustLevel, false)
+	return verifyCommitLightTrustingInternal(chainID, vals, commit, trustLevel, true)
 }
 
 // VerifyCommitLightTrustingAllSignatures verifies that trustLevel of the validator
