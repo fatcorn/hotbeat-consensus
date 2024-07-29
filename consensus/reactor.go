@@ -115,12 +115,15 @@ func (conR *Reactor) SwitchToConsensus(state sm.State, skipWAL bool) {
 		defer conR.conS.mtx.Unlock()
 		// We have no votes, so reconstruct LastCommit from SeenCommit
 		if state.LastBlockHeight > 0 {
-			conR.conS.reconstructLastCommit(state)
+			round := conR.conS.reconstructLastCommit(state)
+			conR.conS.ValidRound = round
+		} else {
+			conR.conS.ValidRound = state.ValidRound
 		}
 
 		// NOTE: The line below causes broadcastNewRoundStepRoutine() to broadcast a
 		// NewRoundStepMessage.
-		conR.conS.ValidRound = state.ValidRound
+
 		conR.conS.updateToState(state)
 	}()
 

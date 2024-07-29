@@ -633,20 +633,23 @@ func (cs *State) reconstructSeenCommit(state sm.State) {
 // and ExtendedCommit are saved along with the block. If VoteExtensions are required
 // the method will panic on an absent ExtendedCommit or an ExtendedCommit without
 // extension data.
-func (cs *State) reconstructLastCommit(state sm.State) {
-	if state.LastBlockHeight > 2 {
+func (cs *State) reconstructLastCommit(state sm.State) int32 {
+	if state.LastBlockHeight > state.InitialHeight {
+		validRound := cs.blockStore.LoadBlock(state.LastBlockHeight).LastCommit.Round
+
 		extensionsEnabled := state.ConsensusParams.ABCI.VoteExtensionsEnabled(state.LastBlockHeight - 2)
 		if !extensionsEnabled {
 			cs.reconstructSeenCommit(state)
-			return
+			return validRound
 		}
 		votes, err := cs.votesFromExtendedCommit(state)
 		if err != nil {
 			panic(fmt.Sprintf("failed to reconstruct last extended commit; %s", err))
 		}
 		cs.LastCommit = votes
+		return validRound
 	}
-
+	return 0
 }
 
 func (cs *State) votesFromExtendedCommit(state sm.State) (*types.VoteSet, error) {
@@ -781,7 +784,7 @@ func (cs *State) updateToState(state sm.State) {
 	cs.TriggeredTimeoutPrecommit = false
 
 	cs.state = state
-	cs.Logger.Info("end block update cs validator", "height", cs.Height, "round", cs.ValidRound, "leader", cs.Validators.GetProposer().Address.String(), "cs state ", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
+	cs.Logger.Info("end block update cs validator", "height", cs.Height, "round", cs.ValidRound, "leader", cs.Validators.GetProposer().Address.String(), "cs state leader", cs.state.Validators.GetProposer().Address.String(), "next validator", cs.state.NextValidators.GetProposer().Address.String())
 	for i, val := range state.Validators.Validators {
 		cs.Logger.Info("end block ===========", "height", cs.Height, "val", val.Address.String(), "index", i)
 	}
@@ -2301,6 +2304,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Info("The block has been executed", "height", proposalBlockPart.Proposal.Height)
 			return
 		}
+
 		// Create a copy of the state for staging and an event cache for txs.
 		stateCopy := cs.state.Copy()
 		// Execute and commit the block, update and save the state, and update the mempool.
@@ -2326,6 +2330,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
+		}
+
+		for index, vv := range cs.state.LastValidators.Validators {
+			cs.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 		}
 
 		// Validate proposal block, from consensus' perspective
