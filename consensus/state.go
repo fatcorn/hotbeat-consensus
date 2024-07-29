@@ -997,6 +997,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 			switch msg := mi.Msg.(type) {
 			case *RequestTxMessage:
 				key := msg.TxKey
+				cs.Logger.Info("apply request tx message", "tx key", hex.EncodeToString(key))
 
 				fromProto, err := types.TxKeyFromProto(&cmtproto.TxKey{TxKey: key})
 				if err != nil {
@@ -1026,6 +1027,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 					Tx:     tx,
 					PeerId: string(mi.PeerID),
 				}
+				cs.Logger.Info("apply request tx message,find tx", "tx key", hex.EncodeToString(key), "id", mi.PeerID)
 
 				if err := cs.eventBus.PublishEventResponseTx(responseTx); err != nil {
 					cs.Logger.Error("failed publishing event response tx", "err", err)

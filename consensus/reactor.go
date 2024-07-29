@@ -2,6 +2,7 @@ package consensus
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"reflect"
@@ -533,6 +534,9 @@ func (conR *Reactor) broadcastHasVoteMessage(vote *types.Vote) {
 // Sends HasVoteMessage to validator peer that care.
 func (conR *Reactor) sendRequestTx(txKey []byte) {
 	tx := &cmtcons.RequestTx{txKey}
+	peers := conR.Switch.Peers().List()
+
+	conR.Logger.Info("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
 
 	conR.Switch.Broadcast(p2p.Envelope{
 		ChannelID: TxChannel,
@@ -545,14 +549,19 @@ func (conR *Reactor) sendResponseTx(tx types.ResponseTx) {
 	resTx := &cmtcons.ResponseTx{Tx: tx.Tx, NamespaceId: tx.NamespaceId, TxKey: tx.TxKey}
 
 	peers := conR.Switch.Peers().List()
+
+	send := false
 	for _, peer := range peers {
 		if string(peer.ID()) == tx.PeerId {
+			send = true
 			peer.Send(p2p.Envelope{
 				ChannelID: TxChannel,
 				Message:   resTx,
 			})
 		}
 	}
+
+	conR.Logger.Info("send response tx", "tx key", hex.EncodeToString(tx.TxKey), "peers count", len(peers), "send", send)
 
 }
 

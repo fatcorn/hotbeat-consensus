@@ -619,14 +619,14 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 				if tx.Key() == txKey {
 					txs = append(txs, tx)
 					oldTxs[i] = []byte{}
-					mem.logger.Info("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "oldTxs length", oldTxs.Len())
+					mem.logger.Debug("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "oldTxs length", oldTxs.Len())
 					find = true
 					continue
 				}
 			}
 			if !find {
 				notFindTxs = append(notFindTxs, txKey)
-				mem.logger.Info("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
+				mem.logger.Debug("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
 			}
 		}
 	}

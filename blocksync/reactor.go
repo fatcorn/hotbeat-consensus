@@ -228,7 +228,6 @@ func (bcR *Reactor) respondToPeer(msg *bcproto.BlockRequest, src p2p.Peer) (queu
 		bcR.Logger.Error("could not convert msg to protobuf", "err", err)
 		return false
 	}
-
 	return src.TrySend(p2p.Envelope{
 		ChannelID: BlocksyncChannel,
 		Message: &bcproto.BlockResponse{
@@ -450,7 +449,9 @@ FOR_LOOP:
 				}
 			}
 			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
-
+			for index, vv := range state.LastValidators.Validators {
+				bcR.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
+			}
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
 					//state.AppHash = first.AppHash
@@ -602,7 +603,11 @@ FOR_LOOP:
 					state.NextValidators = nextValSet
 				}
 			}
-			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", state.PreValidators.GetProposer().Address.String())
+			preVal := ""
+			if state.PreValidators != nil && state.PreValidators.GetProposer() != nil {
+				preVal = state.PreValidators.GetProposer().Address.String()
+			}
+			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", preVal)
 
 			for i, val := range state.Validators.Validators {
 				bcR.Logger.Info("val===========", "last block height", "val", val.Address.String(), "index", i)
