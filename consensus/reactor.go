@@ -1736,6 +1736,7 @@ func init() {
 	cmtjson.RegisterType(&VoteSetMaj23Message{}, "tendermint/VoteSetMaj23")
 	cmtjson.RegisterType(&VoteSetBitsMessage{}, "tendermint/VoteSetBits")
 	cmtjson.RegisterType(&RequestTxMessage{}, "tendermint/RequestTxMessage")
+	cmtjson.RegisterType(&ResponseTxMessage{}, "tendermint/ResponseTxMessage")
 
 }
 
