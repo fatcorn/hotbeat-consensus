@@ -1625,7 +1625,7 @@ func (ps *PeerState) ApplyNewRoundStepMessage(msg *NewRoundStepMessage) {
 		ps.PRS.LastProposal = false
 	}
 
-	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID(), "ps height", psHeight, "proposal", ps.PRS.Proposal)
+	ps.logger.Info("apply new round message", "height", msg.Height, "rps height", ps.PRS.Height, "peer", ps.peer.ID(), "ps height", psHeight, "proposal", ps.PRS.Proposal, "msg round", msg.Round, "psRound", psRound)
 
 }
 

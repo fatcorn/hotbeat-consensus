@@ -301,10 +301,12 @@ func (cs *RoundState) PushProposalBlock(height int64, round int32, proposal type
 		cs.ProposalBlocks = cs.ProposalBlocks[1:]
 	}
 
-	for _, pb := range cs.ProposalBlocks {
+	for i, pb := range cs.ProposalBlocks {
 		if pb.Height == height {
 			pb.Round = round
 			pb.Blocks = append(pb.Blocks, proposal)
+			pb.MaxIndex = int32(len(pb.Blocks) - 1)
+			cs.ProposalBlocks[i] = pb
 			return
 		}
 	}
