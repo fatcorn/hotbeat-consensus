@@ -448,7 +448,7 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
-			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight)
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight, "state val", state.Validators.GetProposer().Address.String())
 			for index, vv := range state.LastValidators.Validators {
 				bcR.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 			}
@@ -592,8 +592,8 @@ FOR_LOOP:
 				panic(fmt.Sprintf("Failed to process committed block (%d:%X): %v", first.Height, first.Hash(), err))
 			}
 			vP := state.Validators.Copy().GetProposer().Address.String()
-			if first.Height > 1 {
-				if first.LastCommit.Round > 1 && state.LastValidators.GetProposer().Address.String() != first.ProposerAddress.String() {
+			if first.Height > state.InitialHeight {
+				if first.LastCommit.Round > 0 && state.LastValidators.GetProposer().Address.String() != first.ProposerAddress.String() {
 					nValSet := state.Validators.Copy()
 					nValSet.IncrementProposerPriority(first.LastCommit.Round)
 					state.Validators = nValSet
