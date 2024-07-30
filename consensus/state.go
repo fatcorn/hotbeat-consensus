@@ -1991,7 +1991,12 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				cs.newStep()
 				//cs.Height = proposal.Height
 				return ErrInvalidProposalSignature
+			} else {
+				cs.Validators = vls
+				cs.state.Validators = vls
+				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
 			}
+
 			cs.handleCompleteProposal(proposal.Height-1, proposal.POLRound)
 			cs.Logger.Info("verify proposal sign pol round ", "height", proposal.Height, "round", proposal.Round, "pol round", proposal.POLRound, "cs leader", cs.Validators.GetProposer().Address.String())
 			return nil
@@ -2027,11 +2032,14 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			return ErrInvalidProposalRound
 		}
 		vls := cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round - cs.ValidRound)
+		if proposal.Round == cs.ValidRound+1 {
+			vls = cs.state.Validators
+		}
 		pubKey := vls.GetProposer().PubKey
 		if !pubKey.VerifySignature(
 			types.ProposalSignBytes(cs.state.ChainID, p), proposal.Signature,
 		) {
-			cs.Logger.Error("received different block proposal ,check sige error", " next proposal", proposal, " next proposer addr", pubKey.Address())
+			cs.Logger.Error("received different block proposal ,check sign error", " next proposal", proposal, " next proposer addr", pubKey.Address(), "proposal.Round ", proposal.Round, "valid round", cs.ValidRound)
 			return ErrInvalidProposalSignature
 		}
 
