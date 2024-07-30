@@ -983,13 +983,6 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 	}()
 
 	for {
-		if maxSteps > 0 {
-			if cs.nSteps >= maxSteps {
-				cs.Logger.Debug("reached max steps; exiting receive routine")
-				cs.nSteps = 0
-				return
-			}
-		}
 
 		var mi msgInfo
 
@@ -1003,7 +996,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 				fromProto, err := types.TxKeyFromProto(&cmtproto.TxKey{TxKey: key})
 				if err != nil {
 					cs.Logger.Error("failed tx key from proto", "err", err)
-					return
+					continue
 				}
 				keys := []types.TxKey{fromProto}
 				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil)
@@ -1014,11 +1007,11 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 					tsRes, err := cs.txIndexer.Get(key)
 					if err != nil {
 						cs.Logger.Error("failed find tx", "err", err)
-						return
+						continue
 					}
 					if tsRes == nil || tsRes.Tx == nil {
 						cs.Logger.Error("failed find tx not find", "key", hex.EncodeToString(key))
-						return
+						continue
 					}
 					tx = tsRes.Tx
 				}
@@ -1032,7 +1025,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 
 				if err := cs.eventBus.PublishEventResponseTx(responseTx); err != nil {
 					cs.Logger.Error("failed publishing event response tx", "err", err)
-					return
+					continue
 				}
 				cs.evsw.FireEvent(types.EventResponseTx, responseTx)
 
