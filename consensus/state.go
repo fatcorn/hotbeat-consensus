@@ -1039,12 +1039,17 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 			}
 		case mi = <-cs.responseTxMsgQueue:
 
+			cs.Logger.Info("response tx msg", "id", mi.PeerID)
 			switch msg := mi.Msg.(type) {
 			case *ResponseTxMessage:
+				cs.Logger.Info("response tx msg,check tx", "id", mi.PeerID)
+
 				err := cs.blockExec.CheckTx(msg.Tx, msg.NamespaceId)
 				if err != nil {
 					cs.Logger.Error("failed check response tx error", "err", err)
 				}
+			default:
+				cs.Logger.Info("response tx msg,default", "id", mi.PeerID, "msg", msg)
 
 			}
 		case <-cs.Quit():

@@ -403,6 +403,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
 		case *ResponseTxMessage:
 			cs := conR.conS
+			conR.Logger.Info("reactor response tx mes", "e id", e.Src.ID())
 			cs.responseTxMsgQueue <- msgInfo{msg, e.Src.ID()}
 		default:
 		}
