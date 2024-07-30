@@ -591,9 +591,9 @@ FOR_LOOP:
 				// TODO This is bad, are we zombie?
 				panic(fmt.Sprintf("Failed to process committed block (%d:%X): %v", first.Height, first.Hash(), err))
 			}
-
+			vP := state.Validators.Copy().GetProposer().Address.String()
 			if first.Height > 1 {
-				if first.LastCommit.Round > 0 && state.LastValidators.GetProposer().Address.String() != first.ProposerAddress.String() {
+				if first.LastCommit.Round > 1 && state.LastValidators.GetProposer().Address.String() != first.ProposerAddress.String() {
 					nValSet := state.Validators.Copy()
 					nValSet.IncrementProposerPriority(first.LastCommit.Round)
 					state.Validators = nValSet
@@ -607,7 +607,7 @@ FOR_LOOP:
 			if state.PreValidators != nil && state.PreValidators.GetProposer() != nil {
 				preVal = state.PreValidators.GetProposer().Address.String()
 			}
-			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", preVal)
+			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", preVal, "vP", vP)
 
 			for i, val := range state.Validators.Validators {
 				bcR.Logger.Info("val===========", "last block height", "val", val.Address.String(), "index", i)
