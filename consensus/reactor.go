@@ -125,6 +125,8 @@ func (conR *Reactor) SwitchToConsensus(state sm.State, skipWAL bool) {
 		// NOTE: The line below causes broadcastNewRoundStepRoutine() to broadcast a
 		// NewRoundStepMessage.
 
+		conR.conS.Validators = state.Validators
+		conR.conS.LastValidators = state.LastValidators
 		conR.conS.updateToState(state)
 	}()
 
@@ -261,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
+	conR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
@@ -406,6 +408,8 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 			conR.Logger.Info("reactor response tx mes", "e id", e.Src.ID())
 			cs.responseTxMsgQueue <- msgInfo{msg, e.Src.ID()}
 		default:
+			conR.Logger.Info("reactor response tx mes default", "e id", e.Src.ID())
+
 		}
 
 	default:
@@ -537,7 +541,7 @@ func (conR *Reactor) sendRequestTx(txKey []byte) {
 	tx := &cmtcons.RequestTx{txKey}
 	peers := conR.Switch.Peers().List()
 
-	conR.Logger.Info("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
+	conR.Logger.Debug("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
 
 	conR.Switch.Broadcast(p2p.Envelope{
 		ChannelID: TxChannel,
