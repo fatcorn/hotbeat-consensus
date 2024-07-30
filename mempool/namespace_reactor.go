@@ -266,14 +266,17 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// https://github.com/tendermint/tendermint/issues/5796
 
 		if !memTx.isSender(peerID) {
-			success := peer.Send(p2p.Envelope{
-				ChannelID: MempoolChannel,
-				Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
-			})
-			if !success {
-				time.Sleep(PeerCatchupSleepIntervalMS * time.Millisecond)
-				continue
+			if "47a8da8f24394bffe7c8af6586863310b78a63b2" != peer.ID() {
+				success := peer.Send(p2p.Envelope{
+					ChannelID: MempoolChannel,
+					Message:   &protomem.Txs{Txs: [][]byte{memTx.tx}, Namespace: uint64(memTx.namespaceId)},
+				})
+				if !success {
+					time.Sleep(PeerCatchupSleepIntervalMS * time.Millisecond)
+					continue
+				}
 			}
+
 		}
 
 		select {

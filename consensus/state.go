@@ -223,6 +223,7 @@ func NewState(
 
 	cs.BaseService = *service.NewBaseService(nil, "State", cs)
 	cs.updateToState(state)
+	cs.PeerTxList = types.Txs{}
 
 	return cs
 }
@@ -1005,7 +1006,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 					return
 				}
 				keys := []types.TxKey{fromProto}
-				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil)
+				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil)
 				var tx []byte
 				if forKeys.Len() == 1 {
 					tx = forKeys[0]
@@ -1042,12 +1043,8 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 			cs.Logger.Info("response tx msg", "id", mi.PeerID)
 			switch msg := mi.Msg.(type) {
 			case *ResponseTxMessage:
-				cs.Logger.Info("response tx msg,check tx", "id", mi.PeerID)
-
-				err := cs.blockExec.CheckTx(msg.Tx, msg.NamespaceId)
-				if err != nil {
-					cs.Logger.Error("failed check response tx error", "err", err)
-				}
+				cs.Logger.Info("response tx msg,check tx", "id", mi.PeerID, "length", cs.PeerTxList.Len())
+				cs.PeerTxList = append(cs.PeerTxList, msg.Tx)
 			default:
 				cs.Logger.Info("response tx msg,default", "id", mi.PeerID, "msg", msg)
 
@@ -2239,11 +2236,12 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			lastBlockTxs = loadBlock.Txs
 			nsTable = loadBlock.NsTable
 		}
+		sendTime := 0
 		if proposalBlockPart.Proposal.BlockID.String() == cs.state.LastBlockID.String() {
 			return added, nil
 		}
 		for {
-			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs)
+			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs, cs.PeerTxList)
 			for i, oldTx := range oldCheckTxs {
 				if len(oldTx) > 0 {
 					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)
@@ -2277,19 +2275,24 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				break
 			}
 			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys), "notFindTx", len(notFindTx))
-			for _, notFindKey := range notFindTx {
-				if err := cs.eventBus.PublishEventRequestTx(notFindKey.ToProto().TxKey); err != nil {
-					cs.Logger.Error("failed publishing event request tx", "err", err)
-					return added, err
+			if sendTime == 0 {
+				for _, notFindKey := range notFindTx {
+					if err := cs.eventBus.PublishEventRequestTx(notFindKey.ToProto().TxKey); err != nil {
+						cs.Logger.Error("failed publishing event request tx", "err", err)
+						return added, err
+					}
+					cs.evsw.FireEvent(types.EventRequestTx, notFindKey.ToProto().TxKey)
 				}
-				cs.evsw.FireEvent(types.EventRequestTx, notFindKey.ToProto().TxKey)
+				sendTime = 1
 			}
+
 			time.Sleep(cs.config.TransactionNotExistSleepTime)
 		}
 		if cs.ValidRound < 0 {
 			cs.Height = cs.Height + 1
 		}
 
+		cs.PeerTxList = types.Txs{}
 		cs.handleCompleteProposal(msg.Height, msg.Round)
 
 	}

@@ -166,8 +166,8 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
-func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
-	return blockExec.mempool.GetTxsForKeys(txKeys, txs)
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+	return blockExec.mempool.GetTxsForKeys(txKeys, txs, peerTxs)
 }
 
 func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {

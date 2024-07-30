@@ -603,7 +603,7 @@ func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) map[types.Names
 	return nsTxs
 }
 
-func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -625,8 +625,18 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 				}
 			}
 			if !find {
+				for _, tx := range peerTxs {
+					if tx.Key() == txKey {
+						txs = append(txs, tx)
+						mem.logger.Debug("Get tx by hash not find,at peer txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
+						find = true
+						continue
+					}
+				}
+			}
+			if !find {
 				notFindTxs = append(notFindTxs, txKey)
-				mem.logger.Debug("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len())
+				mem.logger.Debug("Get tx by hash not find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "old txs length", oldTxs.Len(), "peer txs", peerTxs.Len())
 			}
 		}
 	}

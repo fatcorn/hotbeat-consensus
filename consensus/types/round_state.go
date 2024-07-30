@@ -119,6 +119,7 @@ type RoundState struct {
 	ProposalBlocks            []types.ProposalRoundBlock                  `json:"votes" :"proposal_blocks"`
 	ptx                       cmtsync.Mutex                               `:"ptx"`
 	vmx                       cmtsync.Mutex                               `:"vmx"`
+	PeerTxList                types.Txs                                   `json:"peer_tx_list" :"peer_tx_list"`
 }
 
 // Compressed version of the RoundState for use in RPC

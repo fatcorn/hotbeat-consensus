@@ -39,7 +39,7 @@ func (*NopMempool) ReapMaxBytesMaxGas(int64, int64) types.Txs { return nil }
 func (*NopMempool) ReapMaxBytesMaxGasNsTable(int64, int64, types.Txs) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
-func (mem *NopMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+func (mem *NopMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
 	txs := make([]types.Tx, 0, len(txKeys))
 	return txs, txs, txKeys
 }
