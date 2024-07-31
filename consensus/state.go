@@ -983,7 +983,13 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 	}()
 
 	for {
-
+		if maxSteps > 0 {
+			if cs.nSteps >= maxSteps {
+				cs.Logger.Info("reached max steps; exiting receive routine", "cs.nSteps", cs.nSteps, "max steps", maxSteps)
+				cs.nSteps = 0
+				return
+			}
+		}
 		var mi msgInfo
 
 		select {
