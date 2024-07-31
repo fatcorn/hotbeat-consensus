@@ -636,7 +636,9 @@ FOR_LOOP:
 			}
 		case *tmp2p.Packet_PacketMsg:
 			channelID := byte(pkt.PacketMsg.ChannelID)
-			c.Logger.Info("connection Receive", "chId", channelID)
+			if channelID != 48 {
+				c.Logger.Info("connection Receive", "chId", channelID)
+			}
 
 			channel, ok := c.channelsIdx[channelID]
 			if pkt.PacketMsg.ChannelID < 0 || pkt.PacketMsg.ChannelID > math.MaxUint8 || !ok || channel == nil {

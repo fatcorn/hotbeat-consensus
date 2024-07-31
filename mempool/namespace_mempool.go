@@ -345,7 +345,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
@@ -863,7 +863,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			mem.logger.Info("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()))
+			mem.logger.Debug("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()))
 			mem.cache.Remove(memTx.tx)
 			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
 				mem.logger.Info("Committed transaction not in local mempool (not an error)",
@@ -886,7 +886,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 			mem.logger.Error("recheckTx list", "tx hash", txHash, "err", err)
 			return
 		}
-		mem.logger.Info("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
+		mem.logger.Debug("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
 		recheckTxMap[txHash] = true
 	}
 	s3 := cmttime.Now().String()
@@ -897,7 +897,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
 		// NOTE: globalCb may be called concurrently.
 		txHash := hex.EncodeToString(memTx.tx.Hash())
 		if !recheckTxMap[txHash] {
-			mem.logger.Info("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
+			mem.logger.Debug("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
 			txInfo := TxInfo{NamespaceId: types.Namespace(memTx.namespaceId)}
 
 			err := mem.internalCheckTx(memTx.tx, nil, txInfo)
