@@ -621,7 +621,7 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 					oldTxs[i] = []byte{}
 					mem.logger.Debug("Get tx by hash not find,at txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "oldTxs length", oldTxs.Len())
 					find = true
-					continue
+					break
 				}
 			}
 			if !find {
@@ -630,7 +630,7 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 						txs = append(txs, tx)
 						mem.logger.Debug("Get tx by hash not find,at peer txs found", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey))
 						find = true
-						continue
+						break
 					}
 				}
 			}
