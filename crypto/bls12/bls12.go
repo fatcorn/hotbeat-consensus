@@ -46,7 +46,7 @@ var (
 
 // PublicKey is a bls12-381 public key.
 type PublicKey struct {
-	p      *bls12.PointG1
+	p      *bls12.PointG2
 	PubKey []byte
 }
 
@@ -78,12 +78,12 @@ func (pub PublicKey) Type() string {
 
 // ToBytes marshals the public key to a byte slice.
 func (pub PublicKey) ToBytes() []byte {
-	return bls12.NewG1().ToCompressed(pub.p)
+	return bls12.NewG2().ToCompressed(pub.p)
 }
 
 // FromBytes unmarshals the public key from a byte slice.
 func (pub *PublicKey) FromBytes(b []byte) (err error) {
-	pub.p, err = bls12.NewG1().FromCompressed(b)
+	pub.p, err = bls12.NewG2().FromCompressed(b)
 	if err != nil {
 		return fmt.Errorf("bls12: failed to decompress public key: %w", err)
 	}
@@ -121,13 +121,13 @@ func (priv PrivateKey) Bytes() []byte {
 
 func (priv PrivateKey) Sign(msg []byte) ([]byte, error) {
 	priv.FromBytes(priv.PriKey)
-	g2 := bls12.NewG2()
-	point, err := g2.HashToCurve(msg, domain)
+	g1 := bls12.NewG1()
+	point, err := g1.HashToCurve(msg, domain)
 	if err != nil {
 		return nil, err
 	}
 	// multiply the point by the secret key, storing the result in the same point variable
-	g2.MulScalarBig(point, point, priv.p)
+	g1.MulScalarBig(point, point, priv.p)
 	if err != nil {
 		return nil, fmt.Errorf("bls12: coreSign failed: %w", err)
 	}
@@ -159,9 +159,9 @@ func GeneratePrivateKey() (*PrivateKey, error) {
 
 // Public returns the public key associated with this private key.
 func (priv *PrivateKey) Public() *PublicKey {
-	p := &bls12.PointG1{}
+	p := &bls12.PointG2{}
 	// The public key is the secret key multiplied by the generator G1
-	pubKey := &PublicKey{p: bls12.NewG1().MulScalarBig(p, &bls12.G1One, priv.p)}
+	pubKey := &PublicKey{p: bls12.NewG2().MulScalarBig(p, &bls12.G2One, priv.p)}
 	pubKey.PubKey = pubKey.Bytes()
 	return pubKey
 }
@@ -169,14 +169,14 @@ func (priv *PrivateKey) Public() *PublicKey {
 // AggregateSignature is a bls12-381 aggregate signature. The participants field contains the IDs of the replicas that
 // participated in signature creation. This allows us to build an aggregated public key to verify the signature.
 type AggregateSignature struct {
-	sig          bls12.PointG2
+	sig          bls12.PointG1
 	participants Bitfield // The ids of the replicas who submitted signatures.
 }
 
 // RestoreAggregateSignature restores an existing aggregate signature. It should not be used to create new aggregate
 // signatures. Use CreateThresholdSignature instead.
 func RestoreAggregateSignature(sig []byte, participants Bitfield) (s *AggregateSignature, err error) {
-	p, err := bls12.NewG2().FromCompressed(sig)
+	p, err := bls12.NewG1().FromCompressed(sig)
 	if err != nil {
 		return nil, fmt.Errorf("bls12: failed to restore aggregate signature: %w", err)
 	}
@@ -194,7 +194,7 @@ func RestoreAggregateSignatureByte(sig []byte) (s *AggregateSignature, err error
 	partLength := sig[1+signLength]
 	partBytes := sig[2+signLength : 2+signLength+partLength]
 	participants := BitfieldFromBytes(partBytes)
-	p, err := bls12.NewG2().FromCompressed(sign)
+	p, err := bls12.NewG1().FromCompressed(sign)
 	if err != nil {
 		return nil, fmt.Errorf("bls12: failed to restore aggregate signature: %w", err)
 	}
@@ -209,7 +209,7 @@ func (agg *AggregateSignature) ToBytes() []byte {
 	if agg == nil {
 		return nil
 	}
-	b := bls12.NewG2().ToCompressed(&agg.sig)
+	b := bls12.NewG1().ToCompressed(&agg.sig)
 	var buf bytes.Buffer
 	buf.Write([]byte{byte(len(b))})
 	buf.Write(b)
@@ -255,36 +255,36 @@ func (bls *bls12Base) privateKey() *PrivateKey {
 	return &bls.pk
 }
 
-func (bls *bls12Base) subgroupCheck(point *bls12.PointG2) bool {
-	var p bls12.PointG2
-	g2 := bls12.NewG2()
-	g2.MulScalarBig(&p, point, curveOrder)
-	return g2.IsZero(&p)
+func (bls *bls12Base) subgroupCheck(point *bls12.PointG1) bool {
+	var p bls12.PointG1
+	g1 := bls12.NewG1()
+	g1.MulScalarBig(&p, point, curveOrder)
+	return g1.IsZero(&p)
 }
 
-func (bls *bls12Base) coreSign(message []byte, domainTag []byte, pk *PrivateKey) (*bls12.PointG2, error) {
-	g2 := bls12.NewG2()
-	point, err := g2.HashToCurve(message, domainTag)
+func (bls *bls12Base) coreSign(message []byte, domainTag []byte, pk *PrivateKey) (*bls12.PointG1, error) {
+	g1 := bls12.NewG1()
+	point, err := g1.HashToCurve(message, domainTag)
 	if err != nil {
 		return nil, err
 	}
 	// multiply the point by the secret key, storing the result in the same point variable
-	g2.MulScalarBig(point, point, pk.p)
+	g1.MulScalarBig(point, point, pk.p)
 	return point, nil
 }
 
-func (bls *bls12Base) coreVerify(pubKey *PublicKey, message []byte, signature *bls12.PointG2, domainTag []byte) bool {
+func (bls *bls12Base) coreVerify(pubKey *PublicKey, message []byte, signature *bls12.PointG1, domainTag []byte) bool {
 	if !bls.subgroupCheck(signature) {
 		return false
 	}
-	g2 := bls12.NewG2()
-	messagePoint, err := g2.HashToCurve(message, domainTag)
+	g1 := bls12.NewG1()
+	messagePoint, err := g1.HashToCurve(message, domainTag)
 	if err != nil {
 		return false
 	}
 	engine := bls12.NewEngine()
-	engine.AddPairInv(&bls12.G1One, signature)
-	engine.AddPair(pubKey.p, messagePoint)
+	engine.AddPairInv(signature, &bls12.G2One)
+	engine.AddPair(messagePoint, pubKey.p)
 	return engine.Result().IsOne()
 }
 
@@ -299,11 +299,11 @@ func (bls *bls12Base) Sign(message []byte, id ID, pk *PrivateKey) (signature *Ag
 	return &AggregateSignature{sig: *p, participants: bf}, nil
 }
 
-func (bls *bls12Base) popVerify(pubKey *PublicKey, proof *bls12.PointG2) bool {
+func (bls *bls12Base) popVerify(pubKey *PublicKey, proof *bls12.PointG1) bool {
 	return bls.coreVerify(pubKey, pubKey.ToBytes(), proof, domainPOP)
 }
 
-func (bls *bls12Base) coreAggregateVerify(publicKeys []*PublicKey, messages [][]byte, signature *bls12.PointG2) bool {
+func (bls *bls12Base) coreAggregateVerify(publicKeys []*PublicKey, messages [][]byte, signature *bls12.PointG1) bool {
 	n := len(publicKeys)
 	// validate input
 	if n != len(messages) {
@@ -322,18 +322,18 @@ func (bls *bls12Base) coreAggregateVerify(publicKeys []*PublicKey, messages [][]
 	engine := bls12.NewEngine()
 
 	for i := 0; i < n; i++ {
-		q, err := engine.G2.HashToCurve(messages[i], domain)
+		q, err := engine.G1.HashToCurve(messages[i], domain)
 		if err != nil {
 			return false
 		}
-		engine.AddPair(publicKeys[i].p, q)
+		engine.AddPair(q, publicKeys[i].p)
 	}
 
-	engine.AddPairInv(&bls12.G1One, signature)
+	engine.AddPairInv(signature, &bls12.G2One)
 	return engine.Result().IsOne()
 }
 
-func (bls *bls12Base) aggregateVerify(publicKeys []*PublicKey, messages [][]byte, signature *bls12.PointG2) bool {
+func (bls *bls12Base) aggregateVerify(publicKeys []*PublicKey, messages [][]byte, signature *bls12.PointG1) bool {
 	set := make(map[string]struct{})
 	for _, m := range messages {
 		set[string(m)] = struct{}{}
@@ -341,11 +341,11 @@ func (bls *bls12Base) aggregateVerify(publicKeys []*PublicKey, messages [][]byte
 	return len(messages) == len(set) && bls.coreAggregateVerify(publicKeys, messages, signature)
 }
 
-func (bls *bls12Base) fastAggregateVerify(publicKeys []*PublicKey, message []byte, signature *bls12.PointG2) bool {
+func (bls *bls12Base) fastAggregateVerify(publicKeys []*PublicKey, message []byte, signature *bls12.PointG1) bool {
 	engine := bls12.NewEngine()
-	var aggregate bls12.PointG1
+	var aggregate bls12.PointG2
 	for _, pk := range publicKeys {
-		engine.G1.Add(&aggregate, &aggregate, pk.p)
+		engine.G2.Add(&aggregate, &aggregate, pk.p)
 	}
 	return bls.coreVerify(&PublicKey{p: &aggregate}, message, signature, domain)
 }
@@ -356,11 +356,11 @@ func (bls *bls12Base) Combine(signatures ...AggregateSignature) (combined *Aggre
 		return nil, ErrCombineMultiple
 	}
 
-	g2 := bls12.NewG2()
-	agg := bls12.PointG2{}
+	g1 := bls12.NewG1()
+	agg := bls12.PointG1{}
 	var participants Bitfield
 	for _, sig1 := range signatures {
-		g2.Add(&agg, &agg, &sig1.sig)
+		g1.Add(&agg, &agg, &sig1.sig)
 	}
 	return &AggregateSignature{sig: agg, participants: participants}, nil
 }
