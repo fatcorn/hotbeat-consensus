@@ -48,6 +48,26 @@ type NamespacePort struct {
 	VMModuleDependentModules []DependModuleStoreInfo
 }
 
+func (table NamespaceTable) Hash() []byte {
+	var tableBytes bytes.Buffer
+	for _, entry := range table.Entries {
+		nsId := make([]byte, 8)
+		nsOffset := make([]byte, 4) // Adjusted to match the size of uint32
+		binary.LittleEndian.PutUint64(nsId, uint64(entry.NamespaceId))
+		binary.LittleEndian.PutUint32(nsOffset, uint32(entry.Offset))
+
+		// Write the byte slices to the buffer
+		tableBytes.Write(nsId)
+		tableBytes.Write(nsOffset)
+	}
+
+	// Convert the buffer's content to a byte slice
+	hashBytes := make([]byte, tableBytes.Len())
+	copy(hashBytes, tableBytes.Bytes())
+
+	return tmhash.Sum(hashBytes)
+}
+
 // NamespacePortWaitCh Define the namespace port for channel
 var NamespacePortWaitCh = make(chan NamespacePort)
 
@@ -168,6 +188,19 @@ func ToTxs(txl [][]byte) Txs {
 		txs = append(txs, tx)
 	}
 	return txs
+}
+
+func ToNsTable(protoTable []*cmtproto.NamespaceTableEntries) NamespaceTable {
+	var nsTable NamespaceTable
+	nsTable.Entries = make([]NamespaceTableEntries, 0)
+	for _, entry := range protoTable {
+		namespace := NamespaceTableEntries{
+			NamespaceId: Namespace(entry.Namespace),
+			Offset:      int(entry.Offset),
+		}
+		nsTable.Entries = append(nsTable.Entries, namespace)
+	}
+	return nsTable
 }
 
 func (txs Txs) Validate(maxSizeBytes int64) error {

@@ -226,6 +226,9 @@ func (cli *grpcClient) ApplySnapshotChunk(ctx context.Context, req *types.Reques
 	return cli.client.ApplySnapshotChunk(ctx, types.ToRequestApplySnapshotChunk(req).GetApplySnapshotChunk(), grpc.WaitForReady(true))
 }
 
+func (cli *grpcClient) SortTxs(ctx context.Context, req *types.RequestSortTxs) (*types.ResponseSortTxs, error) {
+	return cli.client.SortTxs(ctx, types.ToRequestSortTxs(req).GetSortTxs(), grpc.WaitForReady(true))
+}
 func (cli *grpcClient) PrepareProposal(ctx context.Context, req *types.RequestPrepareProposal) (*types.ResponsePrepareProposal, error) {
 	return cli.client.PrepareProposal(ctx, types.ToRequestPrepareProposal(req).GetPrepareProposal(), grpc.WaitForReady(true))
 }

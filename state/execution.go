@@ -1,8 +1,10 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmttime "github.com/cometbft/cometbft/types/time"
 	"time"
 
@@ -128,22 +130,36 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	isReapTxs := txs == nil
 	if isReapTxs {
 		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
+		if len(txs) > 1 {
+			txsRpp, err := blockExec.proxyApp.SortTxs(
+				ctx,
+				&abci.RequestSortTxs{
+					Txs:     txs.ToSliceOfBytes(),
+					NsTable: nsTable.ToProtoTable(),
+				},
+			)
+			if err != nil {
+				return nil, err
+			}
+			toNsTable := types.ToNsTable(txsRpp.NsTable)
+			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, types.ToTxs(txsRpp.Txs), &toNsTable)
+		}
 	}
 
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, nil, commit, evidence, proposerAddr, types.NamespaceTable{})
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
 			MaxTxBytes:         maxDataBytes,
-			Txs:                txs.ToSliceOfBytes(),
+			Txs:                block.Txs.ToSliceOfBytes(),
 			LocalLastCommit:    buildExtendedCommitInfoFromStore(lastExtCommit, blockExec.store, state.InitialHeight, state.ConsensusParams.ABCI),
 			Misbehavior:        block.Evidence.Evidence.ToABCI(),
 			Height:             block.Height,
 			Time:               block.Time,
 			NextValidatorsHash: block.NextValidatorsHash,
 			ProposerAddress:    block.ProposerAddress,
-			NsTable:            nsTable.ToProtoTable(),
+			NsTable:            block.Header.NsTable,
 		},
 	)
 	if err != nil {
@@ -158,11 +174,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		return nil, err
 	}
 	txl := types.ToTxs(rpp.Txs)
-	txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, txl)
+	if len(txl) != len(txs) {
+		txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(-1, -1, txl, nil)
+	}
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
-
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
@@ -207,6 +224,27 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 	err := validateBlock(state, block)
 	if err != nil {
 		return err
+	}
+	if len(block.Txs) > 1 {
+		rpp, err := blockExec.proxyApp.SortTxs(
+			context.TODO(),
+			&abci.RequestSortTxs{
+				Txs:     block.Txs.ToSliceOfBytes(),
+				NsTable: block.NsTable,
+			},
+		)
+		if err != nil {
+			return err
+		}
+		beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash())
+		afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
+		blockExec.logger.Info("validate Block.SortTxs Hash ", "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
+		if !bytes.Equal(beforeHash, afterHash) {
+			return fmt.Errorf("wrong validate Block.SortTxs Hash. Expected %X, got %X",
+				beforeHash,
+				afterHash,
+			)
+		}
 	}
 	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
 }

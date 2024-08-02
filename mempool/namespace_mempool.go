@@ -553,21 +553,26 @@ func (mem *NamespaceMempool) notifyTxsAvailable() {
 
 // ReapMaxBytesMaxGas Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
-	txs, _ := mem.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, nil)
-	return txs
+	return nil
 }
 
 // ReapMaxBytesMaxGasNsTable Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs) (types.Txs, types.NamespaceTable) {
+func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	var (
 		overflowRatio float64
 		totalBytes    int64
 		overflow      bool
+		nsMemTxs      map[types.Namespace][]*mempoolTx
 	)
-	nsMemTxs := mem.SplitNamespaceMemTxs(txs)
+
+	if nsTable == nil {
+		nsMemTxs, totalBytes = mem.SplitNamespaceMemTxs(txs)
+	} else {
+		nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
+	}
 
 	nsTxs := make([]NamespaceMempoolTxs, 0, len(txs))
-	totalBytes = mem.SizeBytes()
+
 	overflow = maxBytes > -1 && totalBytes > maxBytes
 	if overflow {
 		overflowRatio = float64(maxBytes) / float64(totalBytes)
@@ -585,10 +590,25 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 			txs:         memTxs,
 		})
 	}
-	return mem.sortNsTxs(nsTxs, maxBytes, maxGas)
+	return mem.reapNsTxs(nsTxs, maxBytes, maxGas)
 }
-func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) map[types.Namespace][]*mempoolTx {
+func (mem *NamespaceMempool) ListNamespaceMemTxs(txs types.Txs, nsTable *types.NamespaceTable) (map[types.Namespace][]*mempoolTx, int64) {
 	nsTxs := make(map[types.Namespace][]*mempoolTx)
+	lastOffset := 0
+	totalBytes := int64(0)
+	for _, entry := range nsTable.Entries {
+		namespaceTxs := txs[lastOffset:entry.Offset]
+		memTxs, memTotalBytes := mem.ToMemTxs(entry.NamespaceId, namespaceTxs)
+		nsTxs[entry.NamespaceId] = memTxs
+		lastOffset = entry.Offset
+		totalBytes += memTotalBytes
+	}
+	return nsTxs, totalBytes
+}
+
+func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) (map[types.Namespace][]*mempoolTx, int64) {
+	nsTxs := make(map[types.Namespace][]*mempoolTx)
+	totalBytes := int64(0)
 	for _, tx := range txs {
 		if elem, ok := mem.getCElement(tx.Key()); ok {
 			memTx := elem.Value.(*mempoolTx)
@@ -598,9 +618,26 @@ func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) map[types.Names
 			} else {
 				nsTxs[memTx.namespaceId] = []*mempoolTx{memTx}
 			}
+			totalBytes += int64(len(tx))
 		}
 	}
-	return nsTxs
+	return nsTxs, totalBytes
+}
+
+func (mem *NamespaceMempool) ToMemTxs(namespaceId types.Namespace, txs types.Txs) ([]*mempoolTx, int64) {
+	nsMemTxs := make([]*mempoolTx, 0)
+	totalBytes := int64(0)
+	for _, tx := range txs {
+		if elem, ok := mem.getCElement(tx.Key()); ok {
+			memTx := elem.Value.(*mempoolTx)
+			if memTx.namespaceId != namespaceId {
+				panic("to mempool txs namespace id not match!")
+			}
+			nsMemTxs = append(nsMemTxs, memTx)
+			totalBytes += int64(len(tx))
+		}
+	}
+	return nsMemTxs, totalBytes
 }
 
 func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
@@ -684,8 +721,8 @@ func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.N
 	return newTxs, nsTable
 }
 
-// sortNsTxs sort namespace txs result
-func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+// reapNsTxs reap namespace txs result
+func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
 	var (
 		totalGas    int64
 		runningSize int64
@@ -694,7 +731,7 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	// TODO: we will get a performance boost if we have a good estimate of avg
 	// size per tx, and set the initial capacity based off of that.
 	// txs := make([]types.Tx, 0, cmtmath.MinInt(mem.txs.Len(), max/mem.avgTxSize))
-	txs := make([]types.Tx, 0, mem.Size())
+	txs := make([]types.Tx, 0)
 	// Assuming nsTable.Entries should be a slice of NamespaceTableEntries
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
@@ -703,6 +740,7 @@ func (mem *NamespaceMempool) sortNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 		jBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[j].namespaceId))
 		return bytes.Compare(iBytes, jBytes) < 0
 	})
+
 	offset := 0
 	for _, nsTx := range nsTxs {
 		memTxs := nsTx.txs
@@ -775,12 +813,13 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.Namesp
 			txs = append(txs, memTx.tx)
 			offset++
 		}
-		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
-			NamespaceId: namespaceId,
-			Offset:      offset,
-		})
+		if offset > 0 {
+			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+				NamespaceId: namespaceId,
+				Offset:      offset,
+			})
+		}
 	}
-
 	return txs, nsTable
 }
 

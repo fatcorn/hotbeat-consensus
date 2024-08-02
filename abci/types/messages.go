@@ -93,6 +93,11 @@ func ToRequestApplySnapshotChunk(req *RequestApplySnapshotChunk) *Request {
 		Value: &Request_ApplySnapshotChunk{req},
 	}
 }
+func ToRequestSortTxs(req *RequestSortTxs) *Request {
+	return &Request{
+		Value: &Request_SortTxs{req},
+	}
+}
 
 func ToRequestPrepareProposal(req *RequestPrepareProposal) *Request {
 	return &Request{

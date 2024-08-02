@@ -46,7 +46,7 @@ type Mempool interface {
 	// transactions (~ all available transactions).
 	ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs
 
-	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs) (types.Txs, types.NamespaceTable)
+	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable)
 
 	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey)
 

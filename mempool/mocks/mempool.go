@@ -16,7 +16,7 @@ type Mempool struct {
 	mock.Mock
 }
 
-func (_m *Mempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64) (types.Txs, types.NamespaceTable) {
+func (_m *Mempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	ret := _m.Called(maxBytes, maxGas)
 
 	var r0 types.Txs

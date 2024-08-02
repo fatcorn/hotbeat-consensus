@@ -18,6 +18,7 @@ import (
 type AppConnConsensus interface {
 	Error() error
 	InitChain(context.Context, *types.RequestInitChain) (*types.ResponseInitChain, error)
+	SortTxs(context.Context, *types.RequestSortTxs) (*types.ResponseSortTxs, error)
 	PrepareProposal(context.Context, *types.RequestPrepareProposal) (*types.ResponsePrepareProposal, error)
 	ProcessProposal(context.Context, *types.RequestProcessProposal) (*types.ResponseProcessProposal, error)
 	ExtendVote(context.Context, *types.RequestExtendVote) (*types.ResponseExtendVote, error)
@@ -82,6 +83,10 @@ func (app *appConnConsensus) PrepareProposal(ctx context.Context,
 	req *types.RequestPrepareProposal) (*types.ResponsePrepareProposal, error) {
 	defer addTimeSample(app.metrics.MethodTimingSeconds.With("method", "prepare_proposal", "type", "sync"))()
 	return app.appConn.PrepareProposal(ctx, req)
+}
+func (app *appConnConsensus) SortTxs(ctx context.Context, req *types.RequestSortTxs) (*types.ResponseSortTxs, error) {
+	defer addTimeSample(app.metrics.MethodTimingSeconds.With("method", "sort_txs", "type", "sync"))()
+	return app.appConn.SortTxs(ctx, req)
 }
 
 func (app *appConnConsensus) ProcessProposal(ctx context.Context, req *types.RequestProcessProposal) (*types.ResponseProcessProposal, error) {

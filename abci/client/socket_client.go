@@ -357,6 +357,17 @@ func (cli *socketClient) ApplySnapshotChunk(ctx context.Context, req *types.Requ
 	return reqRes.Response.GetApplySnapshotChunk(), cli.Error()
 }
 
+func (cli *socketClient) SortTxs(ctx context.Context, req *types.RequestSortTxs) (*types.ResponseSortTxs, error) {
+	reqRes, err := cli.queueRequest(ctx, types.ToRequestSortTxs(req))
+	if err != nil {
+		return nil, err
+	}
+	if err := cli.Flush(ctx); err != nil {
+		return nil, err
+	}
+	return reqRes.Response.GetSortTxs(), cli.Error()
+}
+
 func (cli *socketClient) PrepareProposal(ctx context.Context, req *types.RequestPrepareProposal) (*types.ResponsePrepareProposal, error) {
 	reqRes, err := cli.queueRequest(ctx, types.ToRequestPrepareProposal(req))
 	if err != nil {
