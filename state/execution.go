@@ -245,7 +245,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 	go func() {
 
 		for _, mock := range block.NsTable {
-			if mock.Namespace == 9300 {
+			if mock.Namespace == 9100 {
 				if _, ok := blockExec.mockNumber[block.Height]; !ok {
 					blockExec.mockNumber[block.Height] = 1
 					blockExec.logger.Error("mock validate Block.SortTxs fail to fallback", "error", err, "height", block.Height)
