@@ -46,6 +46,8 @@ type BlockExecutor struct {
 	logger log.Logger
 
 	metrics *Metrics
+
+	mockNumber map[int64]int
 }
 
 type BlockExecutorOption func(executor *BlockExecutor)
@@ -76,6 +78,7 @@ func NewBlockExecutor(
 		logger:     logger,
 		metrics:    NopMetrics(),
 		blockStore: blockStore,
+		mockNumber: make(map[int64]int),
 	}
 
 	for _, option := range options {
@@ -225,7 +228,37 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 	if err != nil {
 		return err
 	}
-	if len(block.Txs) > 1 {
+	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
+}
+
+func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *types.Block, fallback func()) error {
+	err := validateBlock(state, block)
+	if err != nil {
+		switch e := err.(type) {
+		case types.ErrInvalidAggregateSignature:
+			fallback()
+		default:
+			return e
+		}
+	}
+	//if len(block.Txs) > 1 {
+	go func() {
+
+		for _, mock := range block.NsTable {
+			if mock.Namespace == 9300 {
+				if _, ok := blockExec.mockNumber[block.Height]; !ok {
+					blockExec.mockNumber[block.Height] = 1
+					blockExec.logger.Error("mock validate Block.SortTxs fail to fallback", "error", err, "height", block.Height)
+					fallback()
+					return
+				} else {
+					blockExec.mockNumber[block.Height] = blockExec.mockNumber[block.Height] + 1
+					blockExec.logger.Error("mock2 validate Block.SortTxs fail to fallback", "error", err, "height", block.Height, "mockNumber", blockExec.mockNumber[block.Height])
+				}
+
+			}
+		}
+
 		rpp, err := blockExec.proxyApp.SortTxs(
 			context.TODO(),
 			&abci.RequestSortTxs{
@@ -234,18 +267,19 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 			},
 		)
 		if err != nil {
-			return err
+			blockExec.logger.Error("validate Block.SortTxs fail to fallback", "error", err, "height", block.Height)
+			fallback()
+			return
 		}
 		beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash())
 		afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
-		blockExec.logger.Info("validate Block.SortTxs Hash ", "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
+		blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
 		if !bytes.Equal(beforeHash, afterHash) {
-			return fmt.Errorf("wrong validate Block.SortTxs Hash. Expected %X, got %X",
-				beforeHash,
-				afterHash,
-			)
+			fallback()
+			return
 		}
-	}
+	}()
+	//}
 	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
 }
 

@@ -742,6 +742,20 @@ func (e ErrNotEnoughVotingPowerSigned) Error() string {
 
 //----------------
 
+func IsErrInvalidAggregateSignature(err error) bool {
+	return errors.As(err, &ErrInvalidAggregateSignature{})
+}
+
+// ErrInvalidAggregateSignature is returned when invalid validators aggregate signature
+// a commit.
+type ErrInvalidAggregateSignature struct {
+	Signature []byte
+}
+
+func (e ErrInvalidAggregateSignature) Error() string {
+	return fmt.Sprintf("invalid aggregate signature -- wrong verify signature : %X", e.Signature)
+}
+
 // String returns a string representation of ValidatorSet.
 //
 // See StringIndented.

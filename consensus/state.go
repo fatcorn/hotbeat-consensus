@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime/debug"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/cosmos/gogoproto/proto"
@@ -2359,8 +2360,18 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 		}
 
+		var wg sync.WaitGroup
+
 		// Validate proposal block, from consensus' perspective
-		err := cs.blockExec.ValidateBlock(cs.state, proposalBlockPart.ProposalBlock)
+		err := cs.blockExec.ValidateBlockWithFallBack(cs.state, proposalBlockPart.ProposalBlock, func() {
+			wg.Add(1)
+			defer wg.Done()
+			voteType := cmtproto.ProposalTimeoutType
+			//meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
+			lastRound := block.LastCommit.Round + 1
+			//go cs.signAddVote(voteType, meta.BlockID.Hash, meta.BlockID.PartSetHeader, nil, lastRound)
+			go cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, lastRound)
+		})
 		if err != nil {
 			// ProposalBlock is invalid
 			cs.Logger.Error("handle complete proposal : consensus deems this block invalid;",
@@ -2492,6 +2503,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		sleepDuration := cs.StartTime.Sub(cmttime.Now())
 
 		cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
+
+		wg.Wait()
 
 	} else {
 		// Happens during replay if we already saved the block but didn't commit

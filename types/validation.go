@@ -296,7 +296,7 @@ func verifyCommitBatch(
 		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
 	}
 	if !bls.VerifyOne(*agg, voteSignBytes, publicKeyList) {
-		return fmt.Errorf("wrong verify signature : %X", commit.Signatures[0].Signature)
+		return ErrInvalidAggregateSignature{Signature: commit.Signatures[0].Signature}
 	}
 
 	// ensure that we have batched together enough signatures to exceed the
