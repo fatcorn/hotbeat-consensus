@@ -2049,7 +2049,9 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Validators = vls
 			cs.state.Validators = vls
 			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
-			cs.state.LastValidators = cs.state.PreValidators.Copy()
+			if cs.state.PreValidators != nil && len(cs.state.PreValidators.Validators) > 0 {
+				cs.state.LastValidators = cs.state.PreValidators.Copy()
+			}
 			cs.Round = proposal.Round
 			cs.newStep()
 		}
@@ -2367,9 +2369,18 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			wg.Add(1)
 			defer wg.Done()
 			voteType := cmtproto.ProposalTimeoutType
-			meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
+			//meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
+
+			prsBlock := cs.blockStore.LoadBlock(block.Height - 1)
+
+			blockTxKeys, err := prsBlock.ToTxKeys()
+			if err != nil {
+				cs.Logger.Error("Could not load block", "err", err)
+				return
+			}
+			txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
 			lastRound := block.LastCommit.Round + 1
-			go cs.signAddVote(voteType, meta.BlockID.Hash, meta.BlockID.PartSetHeader, nil, lastRound)
+			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound)
 		})
 		if err != nil {
 			// ProposalBlock is invalid
