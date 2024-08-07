@@ -141,8 +141,19 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			if err != nil {
 				return nil, err
 			}
+			for id, tx := range txs {
+				blockExec.logger.Info("first sortTxs======", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
+			}
+
 			toNsTable := types.ToNsTable(txsRpp.NsTable)
 			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, types.ToTxs(txsRpp.Txs), &toNsTable)
+			for id, tx := range txs {
+				blockExec.logger.Info("reap sortTxs======", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
+			}
+		}
+	} else {
+		for id, tx := range txs {
+			blockExec.logger.Info("no-reap sortTxs======", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
 		}
 	}
 
@@ -180,6 +191,17 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
+
+	if isReapTxs {
+		for id, tx := range txl {
+			blockExec.logger.Info("make block======", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txl), "nsTable", nsTable)
+		}
+	} else {
+		for id, tx := range txl {
+			blockExec.logger.Info("no-reap make block======", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txl), "nsTable", nsTable)
+		}
+	}
+
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
 }
 
@@ -256,6 +278,12 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 		afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
 		blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
 		if !bytes.Equal(beforeHash, afterHash) {
+			for id, tx := range block.Txs {
+				blockExec.logger.Info("sortTxs before=====", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
+			}
+			for id, tx := range types.ToTxs(rpp.Txs) {
+				blockExec.logger.Info("sortTxs after======", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
+			}
 			blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "height", block.Height)
 			fallback()
 			return
