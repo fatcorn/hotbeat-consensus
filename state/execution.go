@@ -46,8 +46,6 @@ type BlockExecutor struct {
 	logger log.Logger
 
 	metrics *Metrics
-
-	mockNumber map[int64]int
 }
 
 type BlockExecutorOption func(executor *BlockExecutor)
@@ -78,7 +76,6 @@ func NewBlockExecutor(
 		logger:     logger,
 		metrics:    NopMetrics(),
 		blockStore: blockStore,
-		mockNumber: make(map[int64]int),
 	}
 
 	for _, option := range options {
@@ -243,22 +240,6 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 	}
 	//if len(block.Txs) > 1 {
 	go func() {
-
-		for _, mock := range block.NsTable {
-			if mock.Namespace == 9100 {
-				if _, ok := blockExec.mockNumber[block.Height]; !ok {
-					blockExec.mockNumber[block.Height] = 1
-					blockExec.logger.Error("mock validate Block.SortTxs fail to fallback", "error", err, "height", block.Height)
-					fallback()
-					return
-				} else {
-					blockExec.mockNumber[block.Height] = blockExec.mockNumber[block.Height] + 1
-					blockExec.logger.Error("mock2 validate Block.SortTxs fail to fallback", "error", err, "height", block.Height, "mockNumber", blockExec.mockNumber[block.Height])
-				}
-
-			}
-		}
-
 		rpp, err := blockExec.proxyApp.SortTxs(
 			context.TODO(),
 			&abci.RequestSortTxs{
@@ -267,7 +248,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 			},
 		)
 		if err != nil {
-			blockExec.logger.Error("validate Block.SortTxs fail to fallback", "error", err, "height", block.Height)
+			blockExec.logger.Error("validate Block.SortTxs error to fallback", "error", err, "height", block.Height)
 			fallback()
 			return
 		}
@@ -275,6 +256,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 		afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
 		blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
 		if !bytes.Equal(beforeHash, afterHash) {
+			blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "height", block.Height)
 			fallback()
 			return
 		}
