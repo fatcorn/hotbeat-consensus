@@ -2335,6 +2335,13 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		stateCopy := cs.state.Copy()
 		// Execute and commit the block, update and save the state, and update the mempool.
 		// NOTE The block.AppHash wont reflect these txs until the next block.
+		lastBlockHeight := cs.state.LastBlockHeight
+		csHeight := cs.Height
+		lastBlockId := cs.state.LastBlockID
+		appHash := cs.state.AppHash
+		lastResultsHash := cs.state.LastResultsHash
+		lastBlockTime := cs.state.LastBlockTime
+		deplicateBlock := false
 		if block.Height == stateCopy.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(block.Height)
 			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
@@ -2342,8 +2349,8 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			stateCopy.LastBlockID = loadBlock.Header.LastBlockID
 			stateCopy.AppHash = loadBlock.Header.AppHash
 			stateCopy.LastResultsHash = loadBlock.Header.LastResultsHash
-			cs.state.LastBlockHeight = cs.state.LastBlockHeight - 1
 
+			cs.state.LastBlockHeight = cs.state.LastBlockHeight - 1
 			cs.Height = cs.Height - 1
 			cs.state.LastBlockID = loadBlock.Header.LastBlockID
 			cs.state.AppHash = loadBlock.Header.AppHash
@@ -2354,6 +2361,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockTime = preBlock.Time
 			stateCopy.LastBlockTime = preBlock.Time
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
+			deplicateBlock = true
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}
@@ -2386,6 +2394,14 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			// ProposalBlock is invalid
 			cs.Logger.Error("handle complete proposal : consensus deems this block invalid;",
 				"err", err)
+			if deplicateBlock {
+				cs.state.LastBlockHeight = lastBlockHeight
+				cs.Height = csHeight
+				cs.state.LastBlockID = lastBlockId
+				cs.state.AppHash = appHash
+				cs.state.LastResultsHash = lastResultsHash
+				cs.state.LastBlockTime = lastBlockTime
+			}
 			return
 		}
 

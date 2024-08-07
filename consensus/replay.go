@@ -158,6 +158,7 @@ LOOP:
 		// NOTE: since the priv key is set when the msgs are received
 		// it will attempt to eg double sign but we can just ignore it
 		// since the votes will be replayed and we'll get to the next step
+		go cs.receiveRequestTxRoutine(0)
 		if err := cs.readReplayMessage(msg, nil); err != nil {
 			return err
 		}
