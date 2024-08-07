@@ -1,6 +1,7 @@
 package types
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/batch"
@@ -296,6 +297,11 @@ func verifyCommitBatch(
 		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
 	}
 	if !bls.VerifyOne(*agg, voteSignBytes, publicKeyList) {
+
+		println("verify sign error", "vote message", hex.EncodeToString(voteSignBytes), "size", len(publicKeyList))
+		for _, pk := range publicKeyList {
+			println("public key list", "pk", hex.EncodeToString(pk))
+		}
 		return ErrInvalidAggregateSignature{Signature: commit.Signatures[0].Signature}
 	}
 
