@@ -2367,10 +2367,9 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			wg.Add(1)
 			defer wg.Done()
 			voteType := cmtproto.ProposalTimeoutType
-			//meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
+			meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
 			lastRound := block.LastCommit.Round + 1
-			//go cs.signAddVote(voteType, meta.BlockID.Hash, meta.BlockID.PartSetHeader, nil, lastRound)
-			go cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, lastRound)
+			go cs.signAddVote(voteType, meta.BlockID.Hash, meta.BlockID.PartSetHeader, nil, lastRound)
 		})
 		if err != nil {
 			// ProposalBlock is invalid
