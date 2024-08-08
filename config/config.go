@@ -261,8 +261,9 @@ func DefaultBaseConfig() BaseConfig {
 		LogLevel:           DefaultLogLevel,
 		LogFormat:          LogFormatPlain,
 		FilterPeers:        false,
-		DBBackend:          "goleveldb",
+		DBBackend:          "pebbledb",
 		DBPath:             DefaultDataDir,
+		DBOpts:             "[Options]\\\\nmem_table_size=134217728\\\\nl0_stop_writes_threshold=128",
 	}
 }
 
@@ -622,10 +623,10 @@ func DefaultP2PConfig() *P2PConfig {
 		MaxNumInboundPeers:           40,
 		MaxNumOutboundPeers:          10,
 		PersistentPeersMaxDialPeriod: 0 * time.Second,
-		FlushThrottleTimeout:         100 * time.Millisecond,
-		MaxPacketMsgPayloadSize:      1024,    // 1 kB
-		SendRate:                     5120000, // 5 mB/s
-		RecvRate:                     5120000, // 5 mB/s
+		FlushThrottleTimeout:         10 * time.Millisecond,
+		MaxPacketMsgPayloadSize:      10240,    // 10 kB
+		SendRate:                     51200000, // 50 mB/s
+		RecvRate:                     51200000, // 50 mB/s
 		PexReactor:                   true,
 		SeedMode:                     false,
 		AllowDuplicateIP:             false,
