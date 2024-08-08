@@ -176,6 +176,11 @@ func (state *State) ToProto() (*cmtstate.State, error) {
 	sm.LastHeightConsensusParamsChanged = state.LastHeightConsensusParamsChanged
 	sm.LastResultsHash = state.LastResultsHash
 	sm.AppHash = state.AppHash
+	toProto, err := state.PreValidators.ToProto()
+	if err != nil {
+		return nil, err
+	}
+	sm.PreValidators = toProto
 
 	return sm, nil
 }
@@ -227,6 +232,14 @@ func FromProto(pb *cmtstate.State) (*State, error) { //nolint:golint
 	state.LastHeightConsensusParamsChanged = pb.LastHeightConsensusParamsChanged
 	state.LastResultsHash = pb.LastResultsHash
 	state.AppHash = pb.AppHash
+	if pb.PreValidators != nil && len(pb.PreValidators.Validators) > 0 {
+		pVals, err := types.ValidatorSetFromProto(pb.PreValidators)
+		if err != nil {
+			return nil, err
+		}
+		state.PreValidators = pVals
+
+	}
 
 	return state, nil
 }

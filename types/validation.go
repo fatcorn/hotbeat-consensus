@@ -272,7 +272,6 @@ func verifyCommitBatch(
 		sign := commit.Signatures[int32(idx)]
 		if sign.Signature != nil || len(voteSignBytes) == 0 {
 			voteSignBytes = commit.VoteSignBytes(chainID, int32(idx))
-			println("vote message", "chainId", chainID, "commit", commit.ToProto().String(), "round", commit.Round)
 		}
 		// Validate signature.
 

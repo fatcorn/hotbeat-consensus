@@ -1515,6 +1515,8 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 		cs.Logger.Error("unable to create block tx keys", "error", err)
 		return
 	}
+
+	cs.Logger.Info("create ", "block ns table", block.NsTable, "tx ns table", blockTxKeys.NsTable)
 	cs.metrics.ProposalCreateCount.Add(1)
 	blockParts, err = blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
 	if err != nil {
@@ -1593,7 +1595,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 		if vote.Height() == 0 {
 			return nil, errors.New("propose step;The current block does not have any vote.")
 		}
-		lastExtCommit = vote.Votes(vote.Round()).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI)
+		lastExtCommit = vote.Votes(vote.Round()).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI, cs.state.Validators)
 
 	case cs.LastCommit.HasTwoThirdsMajority():
 		// Make the commit from LastCommit
@@ -2210,6 +2212,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			proposalBlockPart.ProposalBlockParts.ByteSize(), maxBytes,
 		)
 	}
+
 	if proposalBlockPart.ProposalBlockParts.IsComplete() {
 		bz, err := io.ReadAll(proposalBlockPart.ProposalBlockParts.GetReader())
 		if err != nil {
@@ -2223,6 +2226,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		}
 
 		blockTxKeys, err := types.BlockTxKeysFromProto(pbb)
+		cs.Logger.Info("block tx keys", "ns table", blockTxKeys.NsTable, "height", blockTxKeys.Height)
 		if err != nil {
 			return added, err
 		}
@@ -2263,8 +2267,11 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 					return false, err
 				}
 				proposalBlockPart.ProposalBlockTxsParts = blockParts
+				if len(proposalBlockPart.ProposalBlock.NsTable) > 1 {
+					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable)
+
+				}
 				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
-				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash())
 				cs.RoundState.SetProposalBlockPart(msg.Height, msg.Round, proposalBlockPart)
 				cs.Proposal = proposalBlockPart.Proposal
 				cs.ProposalBlock = proposalBlockPart.ProposalBlock
@@ -2344,22 +2351,28 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		deplicateBlock := false
 		if block.Height == stateCopy.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(block.Height)
+			preLoadBlock := cs.blockStore.LoadBlock(block.Height - 1)
+			blockTxKeys, err := preLoadBlock.ToTxKeys()
+			if err != nil {
+				cs.Logger.Error("Could not load block", "err", err)
+				return
+			}
+			txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
+			id := types.BlockID{Hash: preLoadBlock.Hash(), PartSetHeader: txPart.Header()}
 			stateCopy.LastBlockHeight = stateCopy.LastBlockHeight - 1
 
-			stateCopy.LastBlockID = loadBlock.Header.LastBlockID
+			stateCopy.LastBlockID = id
 			stateCopy.AppHash = loadBlock.Header.AppHash
 			stateCopy.LastResultsHash = loadBlock.Header.LastResultsHash
 
 			cs.state.LastBlockHeight = cs.state.LastBlockHeight - 1
 			cs.Height = cs.Height - 1
-			cs.state.LastBlockID = loadBlock.Header.LastBlockID
+			cs.state.LastBlockID = id
 			cs.state.AppHash = loadBlock.Header.AppHash
 			cs.state.LastResultsHash = loadBlock.Header.LastResultsHash
 
-			preBlock := cs.blockStore.LoadBlock(block.Height - 1)
-
-			cs.state.LastBlockTime = preBlock.Time
-			stateCopy.LastBlockTime = preBlock.Time
+			cs.state.LastBlockTime = preLoadBlock.Time
+			stateCopy.LastBlockTime = preLoadBlock.Time
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 			deplicateBlock = true
 		} else {

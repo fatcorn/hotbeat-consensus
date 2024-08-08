@@ -671,7 +671,7 @@ func (voteSet *VoteSet) MakeExtendedCommit(ap ABCIParams) *ExtendedCommit {
 //
 // Panics if the vote type is not PrecommitType or if there's no +2/3 votes for
 // a single block.
-func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams) *ExtendedCommit {
+func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams, vals *ValidatorSet) *ExtendedCommit {
 	voteSet.mtx.Lock()
 	defer voteSet.mtx.Unlock()
 

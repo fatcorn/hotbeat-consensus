@@ -151,7 +151,7 @@ func (v *Validator) ToProto() (*cmtproto.Validator, error) {
 		PubKey:           pk,
 		VotingPower:      v.VotingPower,
 		ProposerPriority: v.ProposerPriority,
-		SignPubKey:       v.SignPubKey.ToBytes(),
+		SignPubKey:       v.SignPubKey.Bytes(),
 	}
 
 	return &vp, nil
