@@ -2166,8 +2166,6 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		return false, nil
 	}
 
-	cs.Logger.Info("addProposalBlockPart=========1111", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
-
 	added, err = proposalBlockPart.ProposalBlockParts.AddPart(part)
 	if err != nil {
 		cs.Logger.Error(
@@ -2197,7 +2195,9 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			"peer", peerID,
 		)
 	}
-	cs.Logger.Info("addProposalBlockPart=========2222", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
+	if proposalBlockPart.ProposalBlock != nil {
+		cs.Logger.Info("addProposalBlockPart=========2222", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
+	}
 
 	maxBytes := cs.state.ConsensusParams.Block.MaxBytes
 	if maxBytes == -1 {
@@ -2213,7 +2213,9 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			proposalBlockPart.ProposalBlockParts.ByteSize(), maxBytes,
 		)
 	}
-	cs.Logger.Info("addProposalBlockPart=========3333", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
+	if proposalBlockPart.ProposalBlock != nil {
+		cs.Logger.Info("addProposalBlockPart=========3333", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
+	}
 
 	if proposalBlockPart.ProposalBlockParts.IsComplete() {
 		bz, err := io.ReadAll(proposalBlockPart.ProposalBlockParts.GetReader())
