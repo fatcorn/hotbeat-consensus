@@ -2212,6 +2212,9 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			proposalBlockPart.ProposalBlockParts.ByteSize(), maxBytes,
 		)
 	}
+	if proposalBlockPart.ProposalBlock != nil {
+		cs.Logger.Info("addProposalBlockPart=========3333", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "txs", len(proposalBlockPart.ProposalBlock.Txs), "nsTable", proposalBlockPart.ProposalBlock.NsTable)
+	}
 
 	if proposalBlockPart.ProposalBlockParts.IsComplete() {
 		bz, err := io.ReadAll(proposalBlockPart.ProposalBlockParts.GetReader())
@@ -2241,6 +2244,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			loadBlock := cs.blockStore.LoadBlock(height)
 			lastBlockTxs = loadBlock.Txs
 			nsTable = loadBlock.NsTable
+			cs.Logger.Info("addProposalBlockPart=========loadBlock->4444", "height", height, "hash", loadBlock.Hash(), "txs", len(loadBlock.Txs), "nsTable", loadBlock.NsTable)
+
 		}
 		sendTime := 0
 		if proposalBlockPart.Proposal.BlockID.String() == cs.state.LastBlockID.String() {
@@ -2272,6 +2277,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 
 				}
 				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
+				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash())
 				cs.RoundState.SetProposalBlockPart(msg.Height, msg.Round, proposalBlockPart)
 				cs.Proposal = proposalBlockPart.Proposal
 				cs.ProposalBlock = proposalBlockPart.ProposalBlock
