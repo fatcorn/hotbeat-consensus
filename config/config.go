@@ -263,7 +263,7 @@ func DefaultBaseConfig() BaseConfig {
 		FilterPeers:        false,
 		DBBackend:          "pebbledb",
 		DBPath:             DefaultDataDir,
-		DBOpts:             "[Options]\\\\nmem_table_size=134217728\\\\nl0_stop_writes_threshold=128",
+		DBOpts:             "[Options]\nmem_table_size=134217728\nl0_stop_writes_threshold=128",
 	}
 }
 
