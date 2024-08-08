@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
@@ -567,8 +568,18 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 
 	if nsTable == nil {
 		nsMemTxs, totalBytes = mem.SplitNamespaceMemTxs(txs)
+		for nsId, nsTxs := range nsMemTxs {
+			for id, tx := range nsTxs {
+				mem.logger.Info("reap sortTxs=0101===", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.tx.Hash()), "total", len(nsTxs), "namespaceId", nsId)
+			}
+		}
 	} else {
 		nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
+		for nsId, nsTxs := range nsMemTxs {
+			for id, tx := range nsTxs {
+				mem.logger.Info("reap sortTxs=1111=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.tx.Hash()), "total", len(nsTxs), "namespaceId", nsId)
+			}
+		}
 	}
 
 	nsTxs := make([]NamespaceMempoolTxs, 0, len(txs))
@@ -589,6 +600,11 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 			namespaceId: namespaceId,
 			txs:         memTxs,
 		})
+	}
+	for _, nsTxs2 := range nsTxs {
+		for id, tx2 := range nsTxs2.txs {
+			mem.logger.Info("reap sortTxs=2222=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx2.tx.Hash()), "total", len(nsTxs2.txs), "namespaceId", nsTxs2.namespaceId)
+		}
 	}
 	return mem.reapNsTxs(nsTxs, maxBytes, maxGas)
 }
@@ -741,6 +757,12 @@ func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 		return bytes.Compare(iBytes, jBytes) < 0
 	})
 
+	for _, nsTxs2 := range nsTxs {
+		for id, tx2 := range nsTxs2.txs {
+			mem.logger.Info("reap sortTxs=3333=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx2.tx.Hash()), "total", len(nsTxs2.txs), "namespaceId", nsTxs2.namespaceId)
+		}
+	}
+
 	offset := 0
 	for _, nsTx := range nsTxs {
 		memTxs := nsTx.txs
@@ -769,6 +791,10 @@ func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 			NamespaceId: nsTx.namespaceId,
 			Offset:      offset,
 		})
+	}
+
+	for id, tx := range txs {
+		mem.logger.Info("reap sortTxs=4444=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
 	}
 	return txs, nsTable
 }

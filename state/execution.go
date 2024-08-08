@@ -146,9 +146,13 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			}
 
 			toNsTable := types.ToNsTable(txsRpp.NsTable)
-			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, types.ToTxs(txsRpp.Txs), &toNsTable)
+			toTxs := types.ToTxs(txsRpp.Txs)
+			for id, tx := range toTxs {
+				blockExec.logger.Info("reap sortTxs=0000=====", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(toTxs), "nsTable", nsTable)
+			}
+			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
 			for id, tx := range txs {
-				blockExec.logger.Info("reap sortTxs======", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
+				blockExec.logger.Info("reap sortTxs=5555=====", "height", height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
 			}
 		}
 	} else {
