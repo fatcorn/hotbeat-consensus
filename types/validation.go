@@ -294,10 +294,9 @@ func verifyCommitBatch(
 	bls := bls12.New()
 	agg, err := bls12.RestoreAggregateSignatureByte(commit.Signatures[0].Signature)
 	if err != nil {
-		return fmt.Errorf("wrong signature : %X", commit.Signatures[0].Signature)
+		return ErrInvalidAggregateSignature{Signature: commit.Signatures[0].Signature}
 	}
 	if !bls.VerifyOne(*agg, voteSignBytes, publicKeyList) {
-
 		println("verify sign error", "vote message", hex.EncodeToString(voteSignBytes), "size", len(publicKeyList))
 		for _, pk := range publicKeyList {
 			println("public key list", "pk", hex.EncodeToString(pk))

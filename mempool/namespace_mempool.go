@@ -568,18 +568,8 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 
 	if nsTable == nil {
 		nsMemTxs, totalBytes = mem.SplitNamespaceMemTxs(txs)
-		for nsId, nsTxs := range nsMemTxs {
-			for id, tx := range nsTxs {
-				mem.logger.Info("reap sortTxs=0101===", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.tx.Hash()), "total", len(nsTxs), "namespaceId", nsId)
-			}
-		}
 	} else {
 		nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
-		for nsId, nsTxs := range nsMemTxs {
-			for id, tx := range nsTxs {
-				mem.logger.Info("reap sortTxs=1111=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.tx.Hash()), "total", len(nsTxs), "namespaceId", nsId)
-			}
-		}
 	}
 
 	nsTxs := make([]NamespaceMempoolTxs, 0, len(txs))
@@ -600,11 +590,6 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 			namespaceId: namespaceId,
 			txs:         memTxs,
 		})
-	}
-	for _, nsTxs2 := range nsTxs {
-		for id, tx2 := range nsTxs2.txs {
-			mem.logger.Info("reap sortTxs=2222=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx2.tx.Hash()), "total", len(nsTxs2.txs), "namespaceId", nsTxs2.namespaceId)
-		}
 	}
 	return mem.reapNsTxs(nsTxs, maxBytes, maxGas)
 }

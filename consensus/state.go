@@ -2390,7 +2390,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		}
 
 		var wg sync.WaitGroup
-
+		defer wg.Wait()
 		// Validate proposal block, from consensus' perspective
 		err := cs.blockExec.ValidateBlockWithFallBack(cs.state, proposalBlockPart.ProposalBlock, func() {
 			wg.Add(1)
@@ -2548,8 +2548,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		sleepDuration := cs.StartTime.Sub(cmttime.Now())
 
 		cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
-
-		wg.Wait()
 
 	} else {
 		// Happens during replay if we already saved the block but didn't commit

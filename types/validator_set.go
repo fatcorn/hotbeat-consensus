@@ -753,7 +753,7 @@ type ErrInvalidAggregateSignature struct {
 }
 
 func (e ErrInvalidAggregateSignature) Error() string {
-	return fmt.Sprintf("invalid aggregate signature -- wrong verify signature : %X", e.Signature)
+	return fmt.Sprintf("invalid aggregate signature -- wrong signature : %X", e.Signature)
 }
 
 // String returns a string representation of ValidatorSet.
