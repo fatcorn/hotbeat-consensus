@@ -2688,10 +2688,16 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 	if err != nil {
 		return false, err
 	}
-	_, val := cs.Validators.GetByIndex(vote.ValidatorIndex)
+	signPubKey := []byte{}
+	for _, val := range cs.Validators.Validators {
+		if val.Address.String() == vote.ValidatorAddress.String() {
+			signPubKey = val.SignPubKey.Bytes()
+			break
+		}
+	}
 
 	publicKeyList := [][]byte{}
-	publicKeyList = append(publicKeyList, val.SignPubKey.ToBytes())
+	publicKeyList = append(publicKeyList, signPubKey)
 	if !bls.VerifyOne(*si, types.VoteSignBytes(cs.state.ChainID, vote.ToProto()), publicKeyList) {
 		cs.Logger.Error("Add vote verify sign error", "vote", vote.ToProto().String(), "sign", hex.EncodeToString(vote.Signature))
 		return false, types.ErrVoteInvalidSignature

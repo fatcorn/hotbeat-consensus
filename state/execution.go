@@ -733,7 +733,7 @@ func updateState(
 
 	// Copy the valset so we can apply changes from EndBlock
 	// and update s.LastValidators and s.Validators.
-	nValSet := state.Validators.CopyIncrementProposerPriority(1)
+	nValSet := state.NextValidators.Copy()
 
 	// Update the validator set with the latest abciResponse.
 	lastHeightValsChanged := state.LastHeightValidatorsChanged
