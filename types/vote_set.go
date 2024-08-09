@@ -2,6 +2,7 @@ package types
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/bls12"
 	"strings"
@@ -696,6 +697,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams, vals *ValidatorSet) *
 				panic(fmt.Errorf("create agg sign of height %d; %w",
 					v.Height, err))
 			}
+			println("val sign", "address", v.ValidatorAddress.String(), "index", i, "sign", hex.EncodeToString(v.Signature))
 			qcSigs = append(qcSigs, *aggSign)
 		}
 	}
