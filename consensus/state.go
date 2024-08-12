@@ -357,55 +357,55 @@ func (cs *State) OnStart() error {
 
 	// We may have lost some votes if the process crashed reload from consensus
 	// log to catchup.
-	if cs.doWALCatchup {
-		repairAttempted := false
+	//if cs.doWALCatchup {
+	repairAttempted := false
 
-	LOOP:
-		for {
-			err := cs.catchupReplay(cs.Height)
-			switch {
-			case err == nil:
-				break LOOP
+LOOP:
+	for {
+		err := cs.catchupReplay(cs.Height)
+		switch {
+		case err == nil:
+			break LOOP
 
-			case !IsDataCorruptionError(err):
-				cs.Logger.Error("error on catchup replay; proceeding to start state anyway", "err", err)
-				break LOOP
+		case !IsDataCorruptionError(err):
+			cs.Logger.Error("error on catchup replay; proceeding to start state anyway", "err", err)
+			break LOOP
 
-			case repairAttempted:
-				return err
-			}
+		case repairAttempted:
+			return err
+		}
 
-			cs.Logger.Error("the WAL file is corrupted; attempting repair", "err", err)
+		cs.Logger.Error("the WAL file is corrupted; attempting repair", "err", err)
 
-			// 1) prep work
-			if err := cs.wal.Stop(); err != nil {
-				return err
-			}
+		// 1) prep work
+		if err := cs.wal.Stop(); err != nil {
+			return err
+		}
 
-			repairAttempted = true
+		repairAttempted = true
 
-			// 2) backup original WAL file
-			corruptedFile := fmt.Sprintf("%s.CORRUPTED", cs.config.WalFile())
-			if err := cmtos.CopyFile(cs.config.WalFile(), corruptedFile); err != nil {
-				return err
-			}
+		// 2) backup original WAL file
+		corruptedFile := fmt.Sprintf("%s.CORRUPTED", cs.config.WalFile())
+		if err := cmtos.CopyFile(cs.config.WalFile(), corruptedFile); err != nil {
+			return err
+		}
 
-			cs.Logger.Debug("backed up WAL file", "src", cs.config.WalFile(), "dst", corruptedFile)
+		cs.Logger.Debug("backed up WAL file", "src", cs.config.WalFile(), "dst", corruptedFile)
 
-			// 3) try to repair (WAL file will be overwritten!)
-			if err := repairWalFile(corruptedFile, cs.config.WalFile()); err != nil {
-				cs.Logger.Error("the WAL repair failed", "err", err)
-				return err
-			}
+		// 3) try to repair (WAL file will be overwritten!)
+		if err := repairWalFile(corruptedFile, cs.config.WalFile()); err != nil {
+			cs.Logger.Error("the WAL repair failed", "err", err)
+			return err
+		}
 
-			cs.Logger.Info("successful WAL repair")
+		cs.Logger.Info("successful WAL repair")
 
-			// reload WAL file
-			if err := cs.loadWalFile(); err != nil {
-				return err
-			}
+		// reload WAL file
+		if err := cs.loadWalFile(); err != nil {
+			return err
 		}
 	}
+	//}
 
 	if cs.Height > cs.state.InitialHeight {
 		cacheHeight := types.ProposalCache
@@ -1984,25 +1984,24 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				return ErrInvalidProposalSignature
 			}
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
+			cs.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
+			cs.state.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
+			cs.state.NextValidators = cs.state.PreValidators.CopyIncrementProposerPriority(2)
 			if proposalBlockPart.Proposal == nil || proposalBlockPart.ProposalBlock == nil {
 				cs.Logger.Info(" proposal is null ", "height", proposal.Height-1, "round", proposal.POLRound)
 				cs.Height = proposal.Height - 1
 				cs.Round = proposal.POLRound
-				cs.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
-				cs.state.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
-				cs.state.NextValidators = cs.state.PreValidators.CopyIncrementProposerPriority(2)
 				cs.ValidRound = -1
 				cs.newStep()
 				//cs.Height = proposal.Height
 				return ErrInvalidProposalSignature
-			} else {
-				cs.Validators = vls
-				cs.state.Validators = vls
-				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
 			}
-
 			cs.handleCompleteProposal(proposal.Height-1, proposal.POLRound)
-			cs.Logger.Info("verify proposal sign pol round ", "height", proposal.Height, "round", proposal.Round, "pol round", proposal.POLRound, "cs leader", cs.Validators.GetProposer().Address.String())
+			cs.Validators = vls
+			cs.state.Validators = vls
+			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+
+			cs.Logger.Info("verify proposal sign pol round ", "height", proposal.Height, "round", proposal.Round, "pol round", proposal.POLRound, "cs leader", cs.Validators.GetProposer().Address.String(), "Pre leader", cs.state.PreValidators.Proposer.Address.String())
 			return nil
 		} else {
 			// Verify signature
