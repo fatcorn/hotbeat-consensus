@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"fmt"
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
@@ -740,11 +739,11 @@ func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	//	return bytes.Compare(iBytes, jBytes) < 0
 	//})
 
-	for _, nsTxs2 := range nsTxs {
-		for id, tx2 := range nsTxs2.txs {
-			mem.logger.Info("reap sortTxs=3333=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx2.tx.Hash()), "total", len(nsTxs2.txs), "namespaceId", nsTxs2.namespaceId)
-		}
-	}
+	//for _, nsTxs2 := range nsTxs {
+	//	for id, tx2 := range nsTxs2.txs {
+	//		mem.logger.Info("reap sortTxs=3333=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx2.tx.Hash()), "total", len(nsTxs2.txs), "namespaceId", nsTxs2.namespaceId)
+	//	}
+	//}
 
 	offset := 0
 	for _, nsTx := range nsTxs {
@@ -776,9 +775,9 @@ func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 		})
 	}
 
-	for id, tx := range txs {
-		mem.logger.Info("reap sortTxs=4444=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
-	}
+	//for id, tx := range txs {
+	//	mem.logger.Info("reap sortTxs=4444=====", "height", mem.height.Load(), "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(txs), "nsTable", nsTable)
+	//}
 	return txs, nsTable
 }
 

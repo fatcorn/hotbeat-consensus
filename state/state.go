@@ -273,10 +273,14 @@ func (state State) MakeBlock(
 		timestamp = MedianTime(lastCommit, state.LastValidators)
 	}
 
+	lastBlockId := state.LastBlockID
+	if lastCommit.Height > state.InitialHeight {
+		lastBlockId = lastCommit.BlockID
+	}
 	// Fill rest of header with state data.
 	block.Header.Populate(
 		state.Version.Consensus, state.ChainID,
-		timestamp, state.LastBlockID,
+		timestamp, lastBlockId,
 		state.Validators.Hash(), state.NextValidators.Hash(),
 		state.ConsensusParams.Hash(), state.AppHash, state.LastResultsHash,
 		proposerAddress,
