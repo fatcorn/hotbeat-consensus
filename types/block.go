@@ -637,7 +637,9 @@ type Header struct {
 	EvidenceHash    cmtbytes.HexBytes `json:"evidence_hash"`    // evidence included in the block
 	ProposerAddress Address           `json:"proposer_address"` // original proposer of the block
 	// namespace info
-	NsTable []*cmtproto.NamespaceTableEntries `json:"ns_table"`
+	NsTable                       []*cmtproto.NamespaceTableEntries                      `json:"ns_table"`
+	NsTransactionOrders           []*cmtproto.NamespaceTransactionOrderEntries           `json:"ns_transaction_orders"`
+	NsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries `json:"ns_inter_chain_transaction_orders"`
 }
 
 // Populate the Header with state-derived data.

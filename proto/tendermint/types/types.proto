@@ -77,6 +77,17 @@ message NamespaceTableEntries {
   uint64 Namespace = 1;
   int32  Offset = 2;
 }
+message NamespaceTransactionIndexes {
+  repeated int32 Indexes = 2;
+}
+message NamespaceTransactionOrderEntries {
+  uint64 Namespace = 1;
+  repeated NamespaceTransactionIndexes Indexes = 2;
+}
+message NamespaceInterChainTransactionOrderEntries {
+  uint64 Namespace = 1;
+  int32  Index = 2;
+}
 
 // Data contains the set of transactions included in the block
 message Data {

@@ -3,7 +3,6 @@ package mempool
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -18,7 +17,6 @@ import (
 	"github.com/cometbft/cometbft/types"
 	cmttime "github.com/cometbft/cometbft/types/time"
 	"math"
-	"sort"
 	"sync"
 	"sync/atomic"
 )
@@ -736,11 +734,11 @@ func (mem *NamespaceMempool) reapNsTxs(nsTxs []NamespaceMempoolTxs, maxBytes, ma
 	// Assuming nsTable.Entries should be a slice of NamespaceTableEntries
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, len(nsTxs))
 
-	sort.Slice(nsTxs, func(i, j int) bool {
-		iBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[i].namespaceId))
-		jBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[j].namespaceId))
-		return bytes.Compare(iBytes, jBytes) < 0
-	})
+	//sort.Slice(nsTxs, func(i, j int) bool {
+	//	iBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[i].namespaceId))
+	//	jBytes := binary.LittleEndian.AppendUint64([]byte{}, uint64(nsTxs[j].namespaceId))
+	//	return bytes.Compare(iBytes, jBytes) < 0
+	//})
 
 	for _, nsTxs2 := range nsTxs {
 		for id, tx2 := range nsTxs2.txs {

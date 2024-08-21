@@ -127,6 +127,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 
+	var nsTransactionOrders []*cmtproto.NamespaceTransactionOrderEntries
+	var nsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries
+
 	isReapTxs := txs == nil
 	if isReapTxs {
 		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
@@ -145,11 +148,13 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			toNsTable := types.ToNsTable(txsRpp.NsTable)
 			toTxs := types.ToTxs(txsRpp.Txs)
 			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
+			nsTransactionOrders = txsRpp.NsTransactionOrders
+			nsInterChainTransactionOrders = txsRpp.NsInterChainTransactionOrders
 		}
 	}
 
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable)
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, nsTransactionOrders, nsInterChainTransactionOrders)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
@@ -178,11 +183,33 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	txl := types.ToTxs(rpp.Txs)
 	if len(txl) != len(txs) {
 		txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(-1, -1, txl, nil)
+		txsRpp, err := blockExec.proxyApp.SortTxs(
+			ctx,
+			&abci.RequestSortTxs{
+				Txs:     txl.ToSliceOfBytes(),
+				NsTable: nsTable.ToProtoTable(),
+			},
+		)
+		if err != nil {
+			// The App MUST ensure that only valid (and hence 'processable') transactions
+			// enter the mempool. Hence, at this point, we can't have any non-processable
+			// transaction causing an error.
+			//
+			// Also, the App can simply skip any transaction that could cause any kind of trouble.
+			// Either way, we cannot recover in a meaningful way, unless we skip proposing
+			// this block, repair what caused the error and try again. Hence, we return an
+			// error for now (the production code calling this function is expected to panic).
+			return nil, err
+		}
+		txl = types.ToTxs(txsRpp.Txs)
+		nsTable = types.ToNsTable(txsRpp.NsTable)
+		nsTransactionOrders = txsRpp.NsTransactionOrders
+		nsInterChainTransactionOrders = txsRpp.NsInterChainTransactionOrders
 	}
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
-	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable), nil
+	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, nsTransactionOrders, nsInterChainTransactionOrders), nil
 }
 
 func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
