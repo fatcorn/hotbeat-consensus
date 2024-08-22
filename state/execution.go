@@ -126,7 +126,11 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	if emptyMaxBytes {
 		maxReapBytes = -1
 	}
+	var nsTransactionOrders []*cmtproto.NamespaceTransactionOrderEntries
+	var nsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries
+
 	isReapTxs := txs == nil
+	isReSortTxs := false
 	if isReapTxs {
 		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
 		if len(txs) > 0 {
@@ -144,7 +148,10 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			toNsTable := types.ToNsTable(txsRpp.NsTable)
 			toTxs := types.ToTxs(txsRpp.Txs)
 			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
+			isReSortTxs = len(txs) != len(toTxs)
 		}
+	} else {
+		isReSortTxs = true
 	}
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, nil, nil)
@@ -176,15 +183,13 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	txl := types.ToTxs(rpp.Txs)
 	if len(txl) != len(txs) {
 		txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(-1, -1, txl, nil)
+		isReSortTxs = true
 	}
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
 
-	var nsTransactionOrders []*cmtproto.NamespaceTransactionOrderEntries
-	var nsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries
-
-	if len(txl) > 0 {
+	if isReSortTxs {
 		txsRpp, err := blockExec.proxyApp.SortTxs(
 			ctx,
 			&abci.RequestSortTxs{
@@ -200,7 +205,6 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		nsTransactionOrders = txsRpp.NsTransactionOrders
 		nsInterChainTransactionOrders = txsRpp.NsInterChainTransactionOrders
 	}
-
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, nsTransactionOrders, nsInterChainTransactionOrders), nil
 }
 
