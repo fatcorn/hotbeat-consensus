@@ -347,8 +347,7 @@ message ResponsePrepareProposal {
 message ResponseSortTxs {
   repeated bytes txs = 1;
   repeated types.NamespaceTableEntries ns_table = 2;
-  repeated types.NamespaceTransactionOrderEntries ns_transaction_orders = 3;
-  repeated types.NamespaceInterChainTransactionOrderEntries ns_inter_chain_transaction_orders = 4;
+  types.Orders orders = 3;
 }
 
 message ResponseProcessProposal {

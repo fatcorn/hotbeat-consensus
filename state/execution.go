@@ -126,8 +126,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	if emptyMaxBytes {
 		maxReapBytes = -1
 	}
-	var nsTransactionOrders []*cmtproto.NamespaceTransactionOrderEntries
-	var nsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries
+	var orders *cmtproto.Orders
 
 	isReapTxs := txs == nil
 	isReSortTxs := false
@@ -147,6 +146,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 
 			toNsTable := types.ToNsTable(txsRpp.NsTable)
 			toTxs := types.ToTxs(txsRpp.Txs)
+			orders = txsRpp.Orders
 			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
 			isReSortTxs = len(txs) != len(toTxs)
 		}
@@ -154,7 +154,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		isReSortTxs = true
 	}
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, nil, nil)
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
@@ -202,10 +202,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		}
 		txl = types.ToTxs(txsRpp.Txs)
 		nsTable = types.ToNsTable(txsRpp.NsTable)
-		nsTransactionOrders = txsRpp.NsTransactionOrders
-		nsInterChainTransactionOrders = txsRpp.NsInterChainTransactionOrders
+		orders = txsRpp.Orders
 	}
-	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, nsTransactionOrders, nsInterChainTransactionOrders), nil
+	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders), nil
 }
 
 func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
@@ -263,7 +262,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 		}
 		return err
 	}
-	if len(block.Txs) > 1 {
+	if len(block.Txs) > 0 {
 		go func() {
 			rpp, err := blockExec.proxyApp.SortTxs(
 				context.TODO(),
@@ -277,15 +276,15 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 				fallback()
 				return
 			}
-			beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash())
-			afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
+			beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash(), types.ToOrdersHash(block.Orders))
+			afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash(), types.ToOrdersHash(rpp.Orders))
 			blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
 			if !bytes.Equal(beforeHash, afterHash) {
 				for id, tx := range block.Txs {
-					blockExec.logger.Info("sortTxs before", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
+					blockExec.logger.Info("sortTxs before", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs), "ordersHash", fmt.Sprintf("%x", types.ToOrdersHash(rpp.Orders)))
 				}
 				for id, tx := range types.ToTxs(rpp.Txs) {
-					blockExec.logger.Info("sortTxs after", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
+					blockExec.logger.Info("sortTxs after", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs), "ordersHash", fmt.Sprintf("%x", types.ToOrdersHash(block.Orders)))
 				}
 				blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "height", block.Height)
 				fallback()

@@ -46,8 +46,9 @@ type Block struct {
 
 	Header     `json:"header"`
 	Data       `json:"data"`
-	Evidence   EvidenceData `json:"evidence"`
-	LastCommit *Commit      `json:"last_commit"`
+	Evidence   EvidenceData     `json:"evidence"`
+	LastCommit *Commit          `json:"last_commit"`
+	Orders     *cmtproto.Orders `json:"orders"`
 }
 
 // BlockTxKeys defines the atomic unit of a CometBFT blockchain.Only including transaction hash.
@@ -55,9 +56,10 @@ type BlockTxKeys struct {
 	mtx cmtsync.Mutex
 
 	Header     `json:"header"`
-	TxKeys     []TxKey      `json:"tx_keys"`
-	Evidence   EvidenceData `json:"evidence"`
-	LastCommit *Commit      `json:"last_commit"`
+	TxKeys     []TxKey          `json:"tx_keys"`
+	Evidence   EvidenceData     `json:"evidence"`
+	LastCommit *Commit          `json:"last_commit"`
+	Orders     *cmtproto.Orders `json:"orders"`
 }
 
 // MakePartSet returns a PartSet containing parts of a serialized block tx keys.
@@ -88,6 +90,7 @@ func (b *BlockTxKeys) ToBlock(data Data) *Block {
 		Data:       data,
 		Evidence:   b.Evidence,
 		LastCommit: b.LastCommit,
+		Orders:     b.Orders,
 	}
 	return &block
 }
@@ -113,6 +116,8 @@ func (b *BlockTxKeys) ToProto() (*cmtproto.BlockTxKeys, error) {
 		return nil, err
 	}
 	pb.Evidence = *protoEvidence
+
+	pb.Orders = b.Orders
 
 	return pb, nil
 }
@@ -230,6 +235,7 @@ func (b *Block) ToTxKeys() (*BlockTxKeys, error) {
 		TxKeys:     b.GetTxKeys(),
 		Evidence:   b.Evidence,
 		LastCommit: b.LastCommit,
+		Orders:     b.Orders,
 	}
 	return &blockTxKeys, nil
 }
@@ -333,6 +339,8 @@ func (b *Block) ToProto() (*cmtproto.Block, error) {
 		return nil, err
 	}
 	pb.Evidence = *protoEvidence
+
+	pb.Orders = b.Orders
 
 	return pb, nil
 }
@@ -483,6 +491,7 @@ func BlockFromProto(bp *cmtproto.Block) (*Block, error) {
 		}
 		b.LastCommit = lc
 	}
+	b.Orders = bp.Orders
 
 	return b, b.ValidateBasic()
 }
@@ -517,6 +526,7 @@ func BlockTxKeysFromProto(bp *cmtproto.BlockTxKeys) (*BlockTxKeys, error) {
 		b.LastCommit = lc
 	}
 
+	b.Orders = bp.Orders
 	return b, nil
 }
 func TxKeysListFromProto(dps []*cmtproto.TxKey) ([]TxKey, error) {
@@ -637,9 +647,7 @@ type Header struct {
 	EvidenceHash    cmtbytes.HexBytes `json:"evidence_hash"`    // evidence included in the block
 	ProposerAddress Address           `json:"proposer_address"` // original proposer of the block
 	// namespace info
-	NsTable                       []*cmtproto.NamespaceTableEntries                      `json:"ns_table"`
-	NsTransactionOrders           []*cmtproto.NamespaceTransactionOrderEntries           `json:"ns_transaction_orders"`
-	NsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries `json:"ns_inter_chain_transaction_orders"`
+	NsTable []*cmtproto.NamespaceTableEntries `json:"ns_table"`
 }
 
 // Populate the Header with state-derived data.

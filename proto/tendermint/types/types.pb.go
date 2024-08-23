@@ -447,158 +447,6 @@ func (m *NamespaceTableEntries) GetOffset() int32 {
 	return 0
 }
 
-type NamespaceTransactionIndexes struct {
-	Indexes []int32 `protobuf:"varint,2,rep,packed,name=Indexes,proto3" json:"Indexes,omitempty"`
-}
-
-func (m *NamespaceTransactionIndexes) Reset()         { *m = NamespaceTransactionIndexes{} }
-func (m *NamespaceTransactionIndexes) String() string { return proto.CompactTextString(m) }
-func (*NamespaceTransactionIndexes) ProtoMessage()    {}
-func (*NamespaceTransactionIndexes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{5}
-}
-func (m *NamespaceTransactionIndexes) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *NamespaceTransactionIndexes) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_NamespaceTransactionIndexes.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *NamespaceTransactionIndexes) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_NamespaceTransactionIndexes.Merge(m, src)
-}
-func (m *NamespaceTransactionIndexes) XXX_Size() int {
-	return m.Size()
-}
-func (m *NamespaceTransactionIndexes) XXX_DiscardUnknown() {
-	xxx_messageInfo_NamespaceTransactionIndexes.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_NamespaceTransactionIndexes proto.InternalMessageInfo
-
-func (m *NamespaceTransactionIndexes) GetIndexes() []int32 {
-	if m != nil {
-		return m.Indexes
-	}
-	return nil
-}
-
-type NamespaceTransactionOrderEntries struct {
-	Namespace uint64                         `protobuf:"varint,1,opt,name=Namespace,proto3" json:"Namespace,omitempty"`
-	Indexes   []*NamespaceTransactionIndexes `protobuf:"bytes,2,rep,name=Indexes,proto3" json:"Indexes,omitempty"`
-}
-
-func (m *NamespaceTransactionOrderEntries) Reset()         { *m = NamespaceTransactionOrderEntries{} }
-func (m *NamespaceTransactionOrderEntries) String() string { return proto.CompactTextString(m) }
-func (*NamespaceTransactionOrderEntries) ProtoMessage()    {}
-func (*NamespaceTransactionOrderEntries) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{6}
-}
-func (m *NamespaceTransactionOrderEntries) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *NamespaceTransactionOrderEntries) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_NamespaceTransactionOrderEntries.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *NamespaceTransactionOrderEntries) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_NamespaceTransactionOrderEntries.Merge(m, src)
-}
-func (m *NamespaceTransactionOrderEntries) XXX_Size() int {
-	return m.Size()
-}
-func (m *NamespaceTransactionOrderEntries) XXX_DiscardUnknown() {
-	xxx_messageInfo_NamespaceTransactionOrderEntries.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_NamespaceTransactionOrderEntries proto.InternalMessageInfo
-
-func (m *NamespaceTransactionOrderEntries) GetNamespace() uint64 {
-	if m != nil {
-		return m.Namespace
-	}
-	return 0
-}
-
-func (m *NamespaceTransactionOrderEntries) GetIndexes() []*NamespaceTransactionIndexes {
-	if m != nil {
-		return m.Indexes
-	}
-	return nil
-}
-
-type NamespaceInterChainTransactionOrderEntries struct {
-	Namespace uint64 `protobuf:"varint,1,opt,name=Namespace,proto3" json:"Namespace,omitempty"`
-	Index     int32  `protobuf:"varint,2,opt,name=Index,proto3" json:"Index,omitempty"`
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) Reset() {
-	*m = NamespaceInterChainTransactionOrderEntries{}
-}
-func (m *NamespaceInterChainTransactionOrderEntries) String() string {
-	return proto.CompactTextString(m)
-}
-func (*NamespaceInterChainTransactionOrderEntries) ProtoMessage() {}
-func (*NamespaceInterChainTransactionOrderEntries) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{7}
-}
-func (m *NamespaceInterChainTransactionOrderEntries) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *NamespaceInterChainTransactionOrderEntries) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_NamespaceInterChainTransactionOrderEntries.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *NamespaceInterChainTransactionOrderEntries) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_NamespaceInterChainTransactionOrderEntries.Merge(m, src)
-}
-func (m *NamespaceInterChainTransactionOrderEntries) XXX_Size() int {
-	return m.Size()
-}
-func (m *NamespaceInterChainTransactionOrderEntries) XXX_DiscardUnknown() {
-	xxx_messageInfo_NamespaceInterChainTransactionOrderEntries.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_NamespaceInterChainTransactionOrderEntries proto.InternalMessageInfo
-
-func (m *NamespaceInterChainTransactionOrderEntries) GetNamespace() uint64 {
-	if m != nil {
-		return m.Namespace
-	}
-	return 0
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) GetIndex() int32 {
-	if m != nil {
-		return m.Index
-	}
-	return 0
-}
-
 // Data contains the set of transactions included in the block
 type Data struct {
 	// Txs that will be applied by state @ block.Height+1.
@@ -611,7 +459,7 @@ func (m *Data) Reset()         { *m = Data{} }
 func (m *Data) String() string { return proto.CompactTextString(m) }
 func (*Data) ProtoMessage()    {}
 func (*Data) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{8}
+	return fileDescriptor_d3a6e55e2345de56, []int{5}
 }
 func (m *Data) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -673,7 +521,7 @@ func (m *Vote) Reset()         { *m = Vote{} }
 func (m *Vote) String() string { return proto.CompactTextString(m) }
 func (*Vote) ProtoMessage()    {}
 func (*Vote) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{9}
+	return fileDescriptor_d3a6e55e2345de56, []int{6}
 }
 func (m *Vote) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -784,7 +632,7 @@ func (m *Commit) Reset()         { *m = Commit{} }
 func (m *Commit) String() string { return proto.CompactTextString(m) }
 func (*Commit) ProtoMessage()    {}
 func (*Commit) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{10}
+	return fileDescriptor_d3a6e55e2345de56, []int{7}
 }
 func (m *Commit) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -853,7 +701,7 @@ func (m *CommitSig) Reset()         { *m = CommitSig{} }
 func (m *CommitSig) String() string { return proto.CompactTextString(m) }
 func (*CommitSig) ProtoMessage()    {}
 func (*CommitSig) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{11}
+	return fileDescriptor_d3a6e55e2345de56, []int{8}
 }
 func (m *CommitSig) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -921,7 +769,7 @@ func (m *ExtendedCommit) Reset()         { *m = ExtendedCommit{} }
 func (m *ExtendedCommit) String() string { return proto.CompactTextString(m) }
 func (*ExtendedCommit) ProtoMessage()    {}
 func (*ExtendedCommit) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{12}
+	return fileDescriptor_d3a6e55e2345de56, []int{9}
 }
 func (m *ExtendedCommit) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -996,7 +844,7 @@ func (m *ExtendedCommitSig) Reset()         { *m = ExtendedCommitSig{} }
 func (m *ExtendedCommitSig) String() string { return proto.CompactTextString(m) }
 func (*ExtendedCommitSig) ProtoMessage()    {}
 func (*ExtendedCommitSig) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{13}
+	return fileDescriptor_d3a6e55e2345de56, []int{10}
 }
 func (m *ExtendedCommitSig) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1081,7 +929,7 @@ func (m *Proposal) Reset()         { *m = Proposal{} }
 func (m *Proposal) String() string { return proto.CompactTextString(m) }
 func (*Proposal) ProtoMessage()    {}
 func (*Proposal) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{14}
+	return fileDescriptor_d3a6e55e2345de56, []int{11}
 }
 func (m *Proposal) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1168,7 +1016,7 @@ func (m *SignedHeader) Reset()         { *m = SignedHeader{} }
 func (m *SignedHeader) String() string { return proto.CompactTextString(m) }
 func (*SignedHeader) ProtoMessage()    {}
 func (*SignedHeader) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{15}
+	return fileDescriptor_d3a6e55e2345de56, []int{12}
 }
 func (m *SignedHeader) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1220,7 +1068,7 @@ func (m *LightBlock) Reset()         { *m = LightBlock{} }
 func (m *LightBlock) String() string { return proto.CompactTextString(m) }
 func (*LightBlock) ProtoMessage()    {}
 func (*LightBlock) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{16}
+	return fileDescriptor_d3a6e55e2345de56, []int{13}
 }
 func (m *LightBlock) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1274,7 +1122,7 @@ func (m *BlockMeta) Reset()         { *m = BlockMeta{} }
 func (m *BlockMeta) String() string { return proto.CompactTextString(m) }
 func (*BlockMeta) ProtoMessage()    {}
 func (*BlockMeta) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{17}
+	return fileDescriptor_d3a6e55e2345de56, []int{14}
 }
 func (m *BlockMeta) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1342,7 +1190,7 @@ func (m *TxProof) Reset()         { *m = TxProof{} }
 func (m *TxProof) String() string { return proto.CompactTextString(m) }
 func (*TxProof) ProtoMessage()    {}
 func (*TxProof) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{18}
+	return fileDescriptor_d3a6e55e2345de56, []int{15}
 }
 func (m *TxProof) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1403,7 +1251,7 @@ func (m *NMTProof) Reset()         { *m = NMTProof{} }
 func (m *NMTProof) String() string { return proto.CompactTextString(m) }
 func (*NMTProof) ProtoMessage()    {}
 func (*NMTProof) Descriptor() ([]byte, []int) {
-	return fileDescriptor_d3a6e55e2345de56, []int{19}
+	return fileDescriptor_d3a6e55e2345de56, []int{16}
 }
 func (m *NMTProof) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1453,6 +1301,338 @@ func (m *NMTProof) GetProof() *crypto.NmtProof {
 	return nil
 }
 
+type Orders struct {
+	NsTransactionOrders           *NsTransactionOrders           `protobuf:"bytes,1,opt,name=ns_transaction_orders,json=nsTransactionOrders,proto3" json:"ns_transaction_orders,omitempty"`
+	NsInterChainTransactionOrders *NsInterChainTransactionOrders `protobuf:"bytes,2,opt,name=ns_inter_chain_transaction_orders,json=nsInterChainTransactionOrders,proto3" json:"ns_inter_chain_transaction_orders,omitempty"`
+}
+
+func (m *Orders) Reset()         { *m = Orders{} }
+func (m *Orders) String() string { return proto.CompactTextString(m) }
+func (*Orders) ProtoMessage()    {}
+func (*Orders) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{17}
+}
+func (m *Orders) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *Orders) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_Orders.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *Orders) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_Orders.Merge(m, src)
+}
+func (m *Orders) XXX_Size() int {
+	return m.Size()
+}
+func (m *Orders) XXX_DiscardUnknown() {
+	xxx_messageInfo_Orders.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_Orders proto.InternalMessageInfo
+
+func (m *Orders) GetNsTransactionOrders() *NsTransactionOrders {
+	if m != nil {
+		return m.NsTransactionOrders
+	}
+	return nil
+}
+
+func (m *Orders) GetNsInterChainTransactionOrders() *NsInterChainTransactionOrders {
+	if m != nil {
+		return m.NsInterChainTransactionOrders
+	}
+	return nil
+}
+
+type NsTransactionOrders struct {
+	Entries []*NsTransactionOrderEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+}
+
+func (m *NsTransactionOrders) Reset()         { *m = NsTransactionOrders{} }
+func (m *NsTransactionOrders) String() string { return proto.CompactTextString(m) }
+func (*NsTransactionOrders) ProtoMessage()    {}
+func (*NsTransactionOrders) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{18}
+}
+func (m *NsTransactionOrders) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsTransactionOrders) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsTransactionOrders.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsTransactionOrders) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsTransactionOrders.Merge(m, src)
+}
+func (m *NsTransactionOrders) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsTransactionOrders) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsTransactionOrders.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsTransactionOrders proto.InternalMessageInfo
+
+func (m *NsTransactionOrders) GetEntries() []*NsTransactionOrderEntry {
+	if m != nil {
+		return m.Entries
+	}
+	return nil
+}
+
+type NsTransactionOrderEntry struct {
+	Namespace uint64                  `protobuf:"varint,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Indexes   []*NsTransactionIndexes `protobuf:"bytes,2,rep,name=indexes,proto3" json:"indexes,omitempty"`
+}
+
+func (m *NsTransactionOrderEntry) Reset()         { *m = NsTransactionOrderEntry{} }
+func (m *NsTransactionOrderEntry) String() string { return proto.CompactTextString(m) }
+func (*NsTransactionOrderEntry) ProtoMessage()    {}
+func (*NsTransactionOrderEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{19}
+}
+func (m *NsTransactionOrderEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsTransactionOrderEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsTransactionOrderEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsTransactionOrderEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsTransactionOrderEntry.Merge(m, src)
+}
+func (m *NsTransactionOrderEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsTransactionOrderEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsTransactionOrderEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsTransactionOrderEntry proto.InternalMessageInfo
+
+func (m *NsTransactionOrderEntry) GetNamespace() uint64 {
+	if m != nil {
+		return m.Namespace
+	}
+	return 0
+}
+
+func (m *NsTransactionOrderEntry) GetIndexes() []*NsTransactionIndexes {
+	if m != nil {
+		return m.Indexes
+	}
+	return nil
+}
+
+type NsTransactionIndexes struct {
+	Indexes []int32 `protobuf:"varint,1,rep,packed,name=Indexes,proto3" json:"Indexes,omitempty"`
+}
+
+func (m *NsTransactionIndexes) Reset()         { *m = NsTransactionIndexes{} }
+func (m *NsTransactionIndexes) String() string { return proto.CompactTextString(m) }
+func (*NsTransactionIndexes) ProtoMessage()    {}
+func (*NsTransactionIndexes) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{20}
+}
+func (m *NsTransactionIndexes) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsTransactionIndexes) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsTransactionIndexes.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsTransactionIndexes) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsTransactionIndexes.Merge(m, src)
+}
+func (m *NsTransactionIndexes) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsTransactionIndexes) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsTransactionIndexes.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsTransactionIndexes proto.InternalMessageInfo
+
+func (m *NsTransactionIndexes) GetIndexes() []int32 {
+	if m != nil {
+		return m.Indexes
+	}
+	return nil
+}
+
+type NsInterChainTransactionOrders struct {
+	Entries []*NsInterChainTransactionOrderEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+}
+
+func (m *NsInterChainTransactionOrders) Reset()         { *m = NsInterChainTransactionOrders{} }
+func (m *NsInterChainTransactionOrders) String() string { return proto.CompactTextString(m) }
+func (*NsInterChainTransactionOrders) ProtoMessage()    {}
+func (*NsInterChainTransactionOrders) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{21}
+}
+func (m *NsInterChainTransactionOrders) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsInterChainTransactionOrders) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsInterChainTransactionOrders.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsInterChainTransactionOrders) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsInterChainTransactionOrders.Merge(m, src)
+}
+func (m *NsInterChainTransactionOrders) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsInterChainTransactionOrders) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsInterChainTransactionOrders.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsInterChainTransactionOrders proto.InternalMessageInfo
+
+func (m *NsInterChainTransactionOrders) GetEntries() []*NsInterChainTransactionOrderEntry {
+	if m != nil {
+		return m.Entries
+	}
+	return nil
+}
+
+type NsInterChainTransactionOrderEntry struct {
+	Indexes []*NsInterChainTransactionIndex `protobuf:"bytes,1,rep,name=indexes,proto3" json:"indexes,omitempty"`
+}
+
+func (m *NsInterChainTransactionOrderEntry) Reset()         { *m = NsInterChainTransactionOrderEntry{} }
+func (m *NsInterChainTransactionOrderEntry) String() string { return proto.CompactTextString(m) }
+func (*NsInterChainTransactionOrderEntry) ProtoMessage()    {}
+func (*NsInterChainTransactionOrderEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{22}
+}
+func (m *NsInterChainTransactionOrderEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsInterChainTransactionOrderEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsInterChainTransactionOrderEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsInterChainTransactionOrderEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsInterChainTransactionOrderEntry.Merge(m, src)
+}
+func (m *NsInterChainTransactionOrderEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsInterChainTransactionOrderEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsInterChainTransactionOrderEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsInterChainTransactionOrderEntry proto.InternalMessageInfo
+
+func (m *NsInterChainTransactionOrderEntry) GetIndexes() []*NsInterChainTransactionIndex {
+	if m != nil {
+		return m.Indexes
+	}
+	return nil
+}
+
+type NsInterChainTransactionIndex struct {
+	Namespace uint64 `protobuf:"varint,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Index     uint64 `protobuf:"varint,2,opt,name=index,proto3" json:"index,omitempty"`
+}
+
+func (m *NsInterChainTransactionIndex) Reset()         { *m = NsInterChainTransactionIndex{} }
+func (m *NsInterChainTransactionIndex) String() string { return proto.CompactTextString(m) }
+func (*NsInterChainTransactionIndex) ProtoMessage()    {}
+func (*NsInterChainTransactionIndex) Descriptor() ([]byte, []int) {
+	return fileDescriptor_d3a6e55e2345de56, []int{23}
+}
+func (m *NsInterChainTransactionIndex) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *NsInterChainTransactionIndex) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_NsInterChainTransactionIndex.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *NsInterChainTransactionIndex) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_NsInterChainTransactionIndex.Merge(m, src)
+}
+func (m *NsInterChainTransactionIndex) XXX_Size() int {
+	return m.Size()
+}
+func (m *NsInterChainTransactionIndex) XXX_DiscardUnknown() {
+	xxx_messageInfo_NsInterChainTransactionIndex.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_NsInterChainTransactionIndex proto.InternalMessageInfo
+
+func (m *NsInterChainTransactionIndex) GetNamespace() uint64 {
+	if m != nil {
+		return m.Namespace
+	}
+	return 0
+}
+
+func (m *NsInterChainTransactionIndex) GetIndex() uint64 {
+	if m != nil {
+		return m.Index
+	}
+	return 0
+}
+
 func init() {
 	proto.RegisterEnum("tendermint.types.SignedMsgType", SignedMsgType_name, SignedMsgType_value)
 	proto.RegisterType((*PartSetHeader)(nil), "tendermint.types.PartSetHeader")
@@ -1460,9 +1640,6 @@ func init() {
 	proto.RegisterType((*BlockID)(nil), "tendermint.types.BlockID")
 	proto.RegisterType((*Header)(nil), "tendermint.types.Header")
 	proto.RegisterType((*NamespaceTableEntries)(nil), "tendermint.types.NamespaceTableEntries")
-	proto.RegisterType((*NamespaceTransactionIndexes)(nil), "tendermint.types.NamespaceTransactionIndexes")
-	proto.RegisterType((*NamespaceTransactionOrderEntries)(nil), "tendermint.types.NamespaceTransactionOrderEntries")
-	proto.RegisterType((*NamespaceInterChainTransactionOrderEntries)(nil), "tendermint.types.NamespaceInterChainTransactionOrderEntries")
 	proto.RegisterType((*Data)(nil), "tendermint.types.Data")
 	proto.RegisterType((*Vote)(nil), "tendermint.types.Vote")
 	proto.RegisterType((*Commit)(nil), "tendermint.types.Commit")
@@ -1475,106 +1652,121 @@ func init() {
 	proto.RegisterType((*BlockMeta)(nil), "tendermint.types.BlockMeta")
 	proto.RegisterType((*TxProof)(nil), "tendermint.types.TxProof")
 	proto.RegisterType((*NMTProof)(nil), "tendermint.types.NMTProof")
+	proto.RegisterType((*Orders)(nil), "tendermint.types.Orders")
+	proto.RegisterType((*NsTransactionOrders)(nil), "tendermint.types.NsTransactionOrders")
+	proto.RegisterType((*NsTransactionOrderEntry)(nil), "tendermint.types.NsTransactionOrderEntry")
+	proto.RegisterType((*NsTransactionIndexes)(nil), "tendermint.types.NsTransactionIndexes")
+	proto.RegisterType((*NsInterChainTransactionOrders)(nil), "tendermint.types.NsInterChainTransactionOrders")
+	proto.RegisterType((*NsInterChainTransactionOrderEntry)(nil), "tendermint.types.NsInterChainTransactionOrderEntry")
+	proto.RegisterType((*NsInterChainTransactionIndex)(nil), "tendermint.types.NsInterChainTransactionIndex")
 }
 
 func init() { proto.RegisterFile("tendermint/types/types.proto", fileDescriptor_d3a6e55e2345de56) }
 
 var fileDescriptor_d3a6e55e2345de56 = []byte{
-	// 1503 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xdc, 0x58, 0xcd, 0x6f, 0x1a, 0xd7,
-	0x16, 0xf7, 0xf0, 0x61, 0xe0, 0x00, 0x36, 0x9e, 0xf8, 0xbd, 0x10, 0x1c, 0x63, 0x1e, 0xd1, 0x7b,
-	0xf1, 0x4b, 0x5b, 0x9c, 0x3a, 0x55, 0x3f, 0x16, 0x59, 0xf8, 0x83, 0x26, 0xa8, 0xc1, 0xa0, 0x81,
-	0xa4, 0x6a, 0x36, 0xd3, 0x81, 0xb9, 0x86, 0x69, 0x60, 0x66, 0x34, 0xf7, 0xe2, 0xda, 0xf9, 0x0b,
-	0x5a, 0xaf, 0xb2, 0xca, 0xce, 0xab, 0x76, 0x51, 0x75, 0xdb, 0x4a, 0xdd, 0x56, 0x5d, 0x65, 0x99,
-	0x65, 0x37, 0x4d, 0x5b, 0xe7, 0x1f, 0xa9, 0xee, 0xb9, 0x77, 0x06, 0x30, 0x90, 0x5a, 0x56, 0xd4,
-	0x4a, 0xdd, 0x58, 0x73, 0xce, 0xf9, 0x9d, 0x8f, 0x39, 0x5f, 0x9c, 0x31, 0x5c, 0x65, 0xc4, 0x36,
-	0x89, 0xd7, 0xb7, 0x6c, 0xb6, 0xc1, 0x8e, 0x5c, 0x42, 0xc5, 0xdf, 0x92, 0xeb, 0x39, 0xcc, 0x51,
-	0x33, 0x43, 0x69, 0x09, 0xf9, 0xb9, 0xe5, 0x8e, 0xd3, 0x71, 0x50, 0xb8, 0xc1, 0x9f, 0x04, 0x2e,
-	0xb7, 0xd6, 0x71, 0x9c, 0x4e, 0x8f, 0x6c, 0x20, 0xd5, 0x1a, 0xec, 0x6f, 0x30, 0xab, 0x4f, 0x28,
-	0x33, 0xfa, 0xae, 0x04, 0xac, 0x8e, 0xb8, 0x69, 0x7b, 0x47, 0x2e, 0x73, 0x38, 0xd6, 0xd9, 0x97,
-	0xe2, 0xfc, 0x88, 0xf8, 0x80, 0x78, 0xd4, 0x72, 0xec, 0xd1, 0x38, 0x72, 0x85, 0x89, 0x28, 0x0f,
-	0x8c, 0x9e, 0x65, 0x1a, 0xcc, 0xf1, 0x04, 0xa2, 0xf8, 0x01, 0xa4, 0xeb, 0x86, 0xc7, 0x1a, 0x84,
-	0xdd, 0x25, 0x86, 0x49, 0x3c, 0x75, 0x19, 0xa2, 0xcc, 0x61, 0x46, 0x2f, 0xab, 0x14, 0x94, 0xf5,
-	0xb4, 0x26, 0x08, 0x55, 0x85, 0x48, 0xd7, 0xa0, 0xdd, 0x6c, 0xa8, 0xa0, 0xac, 0xa7, 0x34, 0x7c,
-	0x2e, 0x76, 0x21, 0xc2, 0x55, 0xb9, 0x86, 0x65, 0x9b, 0xe4, 0xd0, 0xd7, 0x40, 0x82, 0x73, 0x5b,
-	0x47, 0x8c, 0x50, 0xa9, 0x22, 0x08, 0xf5, 0x1d, 0x88, 0x62, 0xfc, 0xd9, 0x70, 0x41, 0x59, 0x4f,
-	0x6e, 0x66, 0x4b, 0x23, 0x89, 0x12, 0xef, 0x57, 0xaa, 0x73, 0xf9, 0x76, 0xe4, 0xd9, 0x8b, 0xb5,
-	0x39, 0x4d, 0x80, 0x8b, 0x3d, 0x88, 0x6d, 0xf7, 0x9c, 0xf6, 0xa3, 0xca, 0x6e, 0x10, 0x88, 0x32,
-	0x0c, 0x44, 0xad, 0xc2, 0xa2, 0x6b, 0x78, 0x4c, 0xa7, 0x84, 0xe9, 0x5d, 0x7c, 0x0b, 0x74, 0x9a,
-	0xdc, 0x5c, 0x2b, 0x9d, 0xad, 0x43, 0x69, 0xec, 0x65, 0xa5, 0x97, 0xb4, 0x3b, 0xca, 0x2c, 0x7e,
-	0x1b, 0x85, 0x79, 0x99, 0x8c, 0xdb, 0x10, 0x93, 0x69, 0x45, 0x87, 0xc9, 0xcd, 0xd5, 0x51, 0x8b,
-	0x52, 0x54, 0xda, 0x71, 0x6c, 0x4a, 0x6c, 0x3a, 0xa0, 0xd2, 0x9e, 0xaf, 0xa3, 0xfe, 0x0f, 0xe2,
-	0xed, 0xae, 0x61, 0xd9, 0xba, 0x65, 0x62, 0x44, 0x89, 0xed, 0xe4, 0xe9, 0x8b, 0xb5, 0xd8, 0x0e,
-	0xe7, 0x55, 0x76, 0xb5, 0x18, 0x0a, 0x2b, 0xa6, 0xfa, 0x6f, 0x98, 0xef, 0x12, 0xab, 0xd3, 0x65,
-	0x98, 0x96, 0xb0, 0x26, 0x29, 0xf5, 0x7d, 0x88, 0xf0, 0x86, 0xc8, 0x46, 0xd0, 0x77, 0xae, 0x24,
-	0xba, 0xa5, 0xe4, 0x77, 0x4b, 0xa9, 0xe9, 0x77, 0xcb, 0x76, 0x9c, 0x3b, 0x7e, 0xf2, 0xeb, 0x9a,
-	0xa2, 0xa1, 0x86, 0xba, 0x03, 0xe9, 0x9e, 0x41, 0x99, 0xde, 0xe2, 0x69, 0xe3, 0xee, 0xa3, 0x68,
-	0xe2, 0xca, 0x64, 0x42, 0x64, 0x62, 0x65, 0xe8, 0x49, 0xae, 0x25, 0x58, 0xa6, 0xba, 0x0e, 0x19,
-	0x34, 0xd2, 0x76, 0xfa, 0x7d, 0x8b, 0xe9, 0x98, 0xf7, 0x79, 0xcc, 0xfb, 0x02, 0xe7, 0xef, 0x20,
-	0xfb, 0x2e, 0xaf, 0xc0, 0x0a, 0x24, 0x4c, 0x83, 0x19, 0x02, 0x12, 0x43, 0x48, 0x9c, 0x33, 0x50,
-	0x78, 0x1d, 0x16, 0x83, 0xae, 0xa3, 0x02, 0x12, 0x17, 0x56, 0x86, 0x6c, 0x04, 0xde, 0x84, 0x65,
-	0x9b, 0x1c, 0x32, 0xfd, 0x2c, 0x3a, 0x81, 0x68, 0x95, 0xcb, 0x1e, 0x8c, 0x6b, 0xfc, 0x17, 0x16,
-	0xda, 0x7e, 0xf2, 0x05, 0x16, 0x10, 0x9b, 0x0e, 0xb8, 0x08, 0xbb, 0x02, 0x71, 0xc3, 0x75, 0x05,
-	0x20, 0x89, 0x80, 0x98, 0xe1, 0xba, 0x28, 0xba, 0x01, 0x4b, 0xf8, 0x8e, 0x1e, 0xa1, 0x83, 0x1e,
-	0x93, 0x46, 0x52, 0x88, 0x59, 0xe4, 0x02, 0x4d, 0xf0, 0x11, 0x7b, 0x0d, 0xd2, 0xe4, 0xc0, 0x32,
-	0x89, 0xdd, 0x26, 0x02, 0x97, 0x46, 0x5c, 0xca, 0x67, 0x22, 0xe8, 0xff, 0x90, 0x71, 0x3d, 0xc7,
-	0x75, 0x28, 0xf1, 0x74, 0xc3, 0x34, 0x3d, 0x42, 0x69, 0x76, 0x41, 0xd8, 0xf3, 0xf9, 0x5b, 0x82,
-	0xad, 0x6e, 0x43, 0xdc, 0xa6, 0x3a, 0x33, 0x5a, 0x3d, 0x92, 0x5d, 0x2c, 0x84, 0xd7, 0x93, 0x9b,
-	0xd7, 0x27, 0xeb, 0xb3, 0x67, 0xf4, 0x09, 0x75, 0x8d, 0x36, 0x69, 0x72, 0x5c, 0xd9, 0x66, 0x9e,
-	0x45, 0xa8, 0x16, 0xb3, 0x29, 0xd2, 0xc5, 0x2a, 0xfc, 0x6b, 0x2a, 0x42, 0xbd, 0x0a, 0x89, 0x40,
-	0x80, 0xcd, 0x1b, 0xd1, 0x86, 0x0c, 0xde, 0x71, 0xb5, 0xfd, 0x7d, 0x4a, 0x18, 0xf6, 0x65, 0x54,
-	0x93, 0x54, 0xf1, 0x3d, 0x58, 0x19, 0x9a, 0xf3, 0x0c, 0x9b, 0x1a, 0x6d, 0x66, 0x39, 0x76, 0x85,
-	0x8f, 0x34, 0xa1, 0x6a, 0x16, 0x62, 0xf2, 0x31, 0x1b, 0x2a, 0x84, 0xd7, 0xa3, 0x9a, 0x4f, 0x16,
-	0xbf, 0x54, 0xa0, 0x30, 0x4d, 0xb3, 0xe6, 0x99, 0xc4, 0x3b, 0x5f, 0x4c, 0x77, 0xc6, 0x8d, 0x27,
-	0x37, 0xdf, 0x7a, 0x55, 0x36, 0x26, 0x82, 0x1b, 0xc6, 0xf2, 0x29, 0xdc, 0x08, 0x70, 0x15, 0x9b,
-	0x11, 0x0f, 0x07, 0xee, 0x62, 0x41, 0x2d, 0x43, 0x14, 0xcd, 0xca, 0x3c, 0x09, 0xa2, 0x98, 0x85,
-	0xc8, 0xae, 0xc1, 0x0c, 0x35, 0x03, 0x61, 0x76, 0x48, 0xb3, 0x4a, 0x21, 0xbc, 0x9e, 0xd2, 0xf8,
-	0x63, 0xf1, 0x87, 0x30, 0x44, 0x1e, 0x38, 0x8c, 0xa8, 0xb7, 0x20, 0xc2, 0x43, 0x46, 0x8b, 0x0b,
-	0xd3, 0x36, 0x51, 0xc3, 0xea, 0xd8, 0xc4, 0xac, 0xd2, 0x4e, 0xf3, 0xc8, 0x25, 0x1a, 0x82, 0x47,
-	0x16, 0x41, 0x68, 0x6c, 0x11, 0x2c, 0x43, 0xd4, 0x73, 0x06, 0xb6, 0x89, 0xfb, 0x21, 0xaa, 0x09,
-	0x42, 0x2d, 0x43, 0x3c, 0x98, 0xef, 0xc8, 0x9f, 0xcd, 0xf7, 0x22, 0x9f, 0x6f, 0xbe, 0x7d, 0x24,
-	0x43, 0x8b, 0xb5, 0xe4, 0x98, 0x6f, 0x43, 0x22, 0xf8, 0xd9, 0x91, 0x7b, 0xe2, 0x7c, 0xab, 0x66,
-	0xa8, 0xa6, 0xbe, 0x01, 0x4b, 0xc1, 0xd4, 0x06, 0x6d, 0x2f, 0x76, 0x45, 0x26, 0x10, 0xf8, 0x7d,
-	0x3f, 0xba, 0x10, 0x74, 0xf1, 0xd3, 0x11, 0xc3, 0xf7, 0x1a, 0x2e, 0x04, 0x4c, 0x33, 0x2f, 0x0d,
-	0xb5, 0x3a, 0xb6, 0xc1, 0x06, 0x1e, 0x91, 0x3b, 0x63, 0xc8, 0xe0, 0x52, 0x72, 0xc8, 0x88, 0x8d,
-	0xeb, 0x59, 0xec, 0x88, 0x21, 0x43, 0xdd, 0x80, 0x4b, 0x01, 0xa1, 0x0f, 0xad, 0x88, 0xfd, 0xa0,
-	0x06, 0xa2, 0x86, 0x2f, 0x29, 0xfe, 0xa8, 0xc0, 0xbc, 0x58, 0x69, 0x23, 0x65, 0x50, 0xa6, 0x97,
-	0x21, 0x34, 0xab, 0x0c, 0xe1, 0x8b, 0x97, 0x61, 0x0b, 0x20, 0x08, 0x93, 0x66, 0x23, 0x38, 0x01,
-	0x2b, 0x93, 0x86, 0x44, 0x88, 0x0d, 0xab, 0x23, 0x37, 0xf6, 0x88, 0x52, 0xf1, 0x17, 0x05, 0x12,
-	0x81, 0x5c, 0xdd, 0x82, 0xb4, 0x1f, 0x97, 0xbe, 0xdf, 0x33, 0x3a, 0xb2, 0x15, 0x57, 0x67, 0x06,
-	0xf7, 0x61, 0xcf, 0xe8, 0x68, 0x49, 0x19, 0x0f, 0x27, 0xa6, 0x97, 0x35, 0x34, 0xa3, 0xac, 0x63,
-	0x7d, 0x14, 0xbe, 0x58, 0x1f, 0x8d, 0x55, 0x3c, 0x72, 0xa6, 0xe2, 0xc5, 0xdf, 0x15, 0x58, 0x28,
-	0x1f, 0x62, 0xf8, 0xe6, 0xdf, 0x59, 0xaa, 0x87, 0xb2, 0xb7, 0x4c, 0x62, 0xea, 0x13, 0x35, 0xbb,
-	0x36, 0x69, 0x71, 0x3c, 0xe6, 0x61, 0xed, 0x54, 0xdf, 0x4a, 0x63, 0x58, 0xc3, 0xef, 0x43, 0xb0,
-	0x34, 0x81, 0xff, 0xe7, 0xd5, 0x72, 0x7c, 0x7a, 0xa3, 0xe7, 0x9c, 0xde, 0xf9, 0x99, 0xd3, 0xfb,
-	0x5d, 0x08, 0xe2, 0x75, 0xfc, 0x7d, 0x35, 0x7a, 0x7f, 0xc5, 0xee, 0x5d, 0x81, 0x84, 0xeb, 0xf4,
-	0x74, 0x21, 0x89, 0xa0, 0x24, 0xee, 0x3a, 0x3d, 0x6d, 0xa2, 0xcd, 0xa2, 0xaf, 0x69, 0x31, 0xcf,
-	0xbf, 0x86, 0x22, 0xc4, 0xce, 0x0e, 0x94, 0x07, 0x29, 0x91, 0x0a, 0x79, 0xef, 0xde, 0xe4, 0x39,
-	0xc0, 0x03, 0x5a, 0x99, 0xbc, 0xcf, 0x45, 0xd8, 0x02, 0xa9, 0x49, 0x1c, 0xd7, 0x10, 0xe7, 0xa1,
-	0x3c, 0xb9, 0xb3, 0xb3, 0x36, 0x96, 0x26, 0x71, 0xc5, 0xa7, 0x0a, 0xc0, 0x3d, 0x9e, 0x59, 0x7c,
-	0x5f, 0x7e, 0xa9, 0x52, 0x0c, 0x41, 0x1f, 0xf3, 0x9c, 0x9f, 0x55, 0x34, 0xe9, 0x3f, 0x45, 0x47,
-	0xe3, 0xde, 0x81, 0xf4, 0xb0, 0xb7, 0xfd, 0xab, 0x66, 0xaa, 0x91, 0xe0, 0x80, 0x6c, 0x10, 0xa6,
-	0xa5, 0x0e, 0x46, 0xa8, 0xe2, 0x4f, 0x0a, 0x24, 0x30, 0xa6, 0x2a, 0x61, 0xc6, 0x58, 0x0d, 0x95,
-	0x8b, 0xd7, 0x70, 0x15, 0x40, 0x98, 0xa1, 0xd6, 0x63, 0x22, 0x3b, 0x2b, 0x81, 0x9c, 0x86, 0xf5,
-	0x98, 0xa8, 0xef, 0x06, 0x09, 0x0f, 0xbf, 0x3a, 0xe1, 0x72, 0x63, 0xf8, 0x69, 0xbf, 0x0c, 0x31,
-	0x7b, 0xd0, 0xd7, 0xf9, 0xf1, 0x11, 0x11, 0xdd, 0x6a, 0x0f, 0xfa, 0xcd, 0x43, 0x5a, 0xfc, 0x0c,
-	0x62, 0xcd, 0x43, 0xfc, 0x84, 0xe2, 0x2d, 0xea, 0x39, 0x8e, 0xbc, 0xdb, 0xc5, 0xf7, 0x52, 0x9c,
-	0x33, 0xf0, 0x4c, 0x55, 0x21, 0xc2, 0x0f, 0x74, 0xff, 0x83, 0x8e, 0x3f, 0xab, 0xa5, 0x73, 0x7e,
-	0x9c, 0xf9, 0x9f, 0x65, 0x36, 0xc4, 0xf7, 0xaa, 0xcd, 0x0b, 0x3a, 0x7b, 0x7b, 0xdc, 0xd9, 0xca,
-	0x14, 0x67, 0x7b, 0x7d, 0x36, 0xea, 0xef, 0xc6, 0xd3, 0x10, 0xa4, 0xc7, 0x26, 0x57, 0x7d, 0x13,
-	0x2e, 0x37, 0x2a, 0x77, 0xf6, 0xca, 0xbb, 0x7a, 0xb5, 0x71, 0x47, 0x6f, 0x7e, 0x52, 0x2f, 0xeb,
-	0xf7, 0xf7, 0x3e, 0xda, 0xab, 0x7d, 0xbc, 0x97, 0x99, 0xcb, 0x2d, 0x1e, 0x9f, 0x14, 0x92, 0xf7,
-	0xed, 0x47, 0xb6, 0xf3, 0xb9, 0x3d, 0x0b, 0x5d, 0xd7, 0xca, 0x0f, 0x6a, 0xcd, 0x72, 0x46, 0x11,
-	0xe8, 0xba, 0x47, 0x0e, 0x1c, 0x46, 0x10, 0x7d, 0x13, 0xae, 0x4c, 0x41, 0xef, 0xd4, 0xaa, 0xd5,
-	0x4a, 0x33, 0x13, 0xca, 0x2d, 0x1d, 0x9f, 0x14, 0xd2, 0x75, 0x8f, 0x88, 0xae, 0x46, 0x8d, 0x12,
-	0x64, 0x27, 0x35, 0x6a, 0xf5, 0x5a, 0x63, 0xeb, 0x5e, 0xa6, 0x90, 0xcb, 0x1c, 0x9f, 0x14, 0x52,
-	0xfe, 0x8a, 0x42, 0xfc, 0x6d, 0x28, 0xcc, 0xc2, 0xeb, 0xcd, 0x4a, 0xb5, 0x5c, 0xbb, 0xdf, 0xcc,
-	0xfc, 0x27, 0x77, 0xf9, 0xf8, 0xa4, 0x70, 0x29, 0xd0, 0xb3, 0xfa, 0xc4, 0x19, 0xa0, 0xbb, 0x5c,
-	0xfc, 0x8b, 0xaf, 0xf2, 0x73, 0xdf, 0x7c, 0x9d, 0x57, 0xb6, 0xab, 0xcf, 0x4e, 0xf3, 0xca, 0xf3,
-	0xd3, 0xbc, 0xf2, 0xdb, 0x69, 0x5e, 0x79, 0xf2, 0x32, 0x3f, 0xf7, 0xfc, 0x65, 0x7e, 0xee, 0xe7,
-	0x97, 0xf9, 0xb9, 0x87, 0xb7, 0x3a, 0x16, 0xeb, 0x0e, 0x5a, 0xa5, 0xb6, 0xd3, 0xdf, 0x68, 0x3b,
-	0x7d, 0xc2, 0x5a, 0xfb, 0x6c, 0xf8, 0x20, 0xfe, 0x1f, 0x71, 0xf6, 0x7f, 0x04, 0xad, 0x79, 0xe4,
-	0xdf, 0xfa, 0x23, 0x00, 0x00, 0xff, 0xff, 0x0f, 0x09, 0xdd, 0xd9, 0xe4, 0x10, 0x00, 0x00,
+	// 1619 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xdc, 0x58, 0xcd, 0x6f, 0x23, 0x49,
+	0x15, 0x4f, 0xfb, 0xdb, 0xcf, 0x76, 0xe2, 0xa9, 0xc9, 0x32, 0x1e, 0xcf, 0xc4, 0xf1, 0xf4, 0x6a,
+	0x77, 0xb3, 0x0b, 0x72, 0x86, 0x04, 0x21, 0x38, 0xac, 0x44, 0x3e, 0xcc, 0x8e, 0xc5, 0x3a, 0xb6,
+	0xda, 0x9e, 0x41, 0x3b, 0x97, 0x56, 0xdb, 0x5d, 0xb1, 0x9b, 0xb5, 0xbb, 0x5b, 0x5d, 0xe5, 0x90,
+	0xec, 0x5f, 0x80, 0x72, 0xda, 0xd3, 0xde, 0x72, 0x82, 0x03, 0xe2, 0x0a, 0x12, 0x57, 0xc4, 0x69,
+	0x8f, 0x7b, 0xe4, 0xc2, 0x00, 0x99, 0x7f, 0x04, 0xd5, 0xab, 0xfe, 0xf0, 0x67, 0x12, 0xa2, 0x11,
+	0x48, 0x5c, 0xa2, 0xae, 0xf7, 0x7e, 0xef, 0xa3, 0xde, 0xfb, 0x55, 0xf9, 0x55, 0xe0, 0x29, 0xa7,
+	0xb6, 0x49, 0xbd, 0xb1, 0x65, 0xf3, 0x5d, 0x7e, 0xe1, 0x52, 0x26, 0xff, 0xd6, 0x5c, 0xcf, 0xe1,
+	0x0e, 0x29, 0x46, 0xda, 0x1a, 0xca, 0xcb, 0x9b, 0x03, 0x67, 0xe0, 0xa0, 0x72, 0x57, 0x7c, 0x49,
+	0x5c, 0x79, 0x7b, 0xe0, 0x38, 0x83, 0x11, 0xdd, 0xc5, 0x55, 0x6f, 0x72, 0xba, 0xcb, 0xad, 0x31,
+	0x65, 0xdc, 0x18, 0xbb, 0x3e, 0x60, 0x6b, 0x2a, 0x4c, 0xdf, 0xbb, 0x70, 0xb9, 0x23, 0xb0, 0xce,
+	0xa9, 0xaf, 0xae, 0x4c, 0xa9, 0xcf, 0xa8, 0xc7, 0x2c, 0xc7, 0x9e, 0xce, 0xa3, 0x5c, 0x5d, 0xc8,
+	0xf2, 0xcc, 0x18, 0x59, 0xa6, 0xc1, 0x1d, 0x4f, 0x22, 0xd4, 0x9f, 0x42, 0xa1, 0x6d, 0x78, 0xbc,
+	0x43, 0xf9, 0x0b, 0x6a, 0x98, 0xd4, 0x23, 0x9b, 0x90, 0xe4, 0x0e, 0x37, 0x46, 0x25, 0xa5, 0xaa,
+	0xec, 0x14, 0x34, 0xb9, 0x20, 0x04, 0x12, 0x43, 0x83, 0x0d, 0x4b, 0xb1, 0xaa, 0xb2, 0x93, 0xd7,
+	0xf0, 0x5b, 0x1d, 0x42, 0x42, 0x98, 0x0a, 0x0b, 0xcb, 0x36, 0xe9, 0x79, 0x60, 0x81, 0x0b, 0x21,
+	0xed, 0x5d, 0x70, 0xca, 0x7c, 0x13, 0xb9, 0x20, 0x3f, 0x82, 0x24, 0xe6, 0x5f, 0x8a, 0x57, 0x95,
+	0x9d, 0xdc, 0x5e, 0xa9, 0x36, 0x55, 0x28, 0xb9, 0xbf, 0x5a, 0x5b, 0xe8, 0x0f, 0x13, 0xdf, 0xbe,
+	0xd9, 0x5e, 0xd3, 0x24, 0x58, 0x1d, 0x41, 0xfa, 0x70, 0xe4, 0xf4, 0xbf, 0x6c, 0x1c, 0x87, 0x89,
+	0x28, 0x51, 0x22, 0xa4, 0x09, 0x1b, 0xae, 0xe1, 0x71, 0x9d, 0x51, 0xae, 0x0f, 0x71, 0x17, 0x18,
+	0x34, 0xb7, 0xb7, 0x5d, 0x9b, 0xef, 0x43, 0x6d, 0x66, 0xb3, 0x7e, 0x94, 0x82, 0x3b, 0x2d, 0x54,
+	0xff, 0x90, 0x84, 0x94, 0x5f, 0x8c, 0x4f, 0x21, 0xed, 0x97, 0x15, 0x03, 0xe6, 0xf6, 0xb6, 0xa6,
+	0x3d, 0xfa, 0xaa, 0xda, 0x91, 0x63, 0x33, 0x6a, 0xb3, 0x09, 0xf3, 0xfd, 0x05, 0x36, 0xe4, 0x43,
+	0xc8, 0xf4, 0x87, 0x86, 0x65, 0xeb, 0x96, 0x89, 0x19, 0x65, 0x0f, 0x73, 0xd7, 0x6f, 0xb6, 0xd3,
+	0x47, 0x42, 0xd6, 0x38, 0xd6, 0xd2, 0xa8, 0x6c, 0x98, 0xe4, 0x7b, 0x90, 0x1a, 0x52, 0x6b, 0x30,
+	0xe4, 0x58, 0x96, 0xb8, 0xe6, 0xaf, 0xc8, 0x4f, 0x20, 0x21, 0x08, 0x51, 0x4a, 0x60, 0xec, 0x72,
+	0x4d, 0xb2, 0xa5, 0x16, 0xb0, 0xa5, 0xd6, 0x0d, 0xd8, 0x72, 0x98, 0x11, 0x81, 0xbf, 0xfe, 0xc7,
+	0xb6, 0xa2, 0xa1, 0x05, 0x39, 0x82, 0xc2, 0xc8, 0x60, 0x5c, 0xef, 0x89, 0xb2, 0x89, 0xf0, 0x49,
+	0x74, 0xf1, 0x78, 0xb1, 0x20, 0x7e, 0x61, 0xfd, 0xd4, 0x73, 0xc2, 0x4a, 0x8a, 0x4c, 0xb2, 0x03,
+	0x45, 0x74, 0xd2, 0x77, 0xc6, 0x63, 0x8b, 0xeb, 0x58, 0xf7, 0x14, 0xd6, 0x7d, 0x5d, 0xc8, 0x8f,
+	0x50, 0xfc, 0x42, 0x74, 0xe0, 0x09, 0x64, 0x4d, 0x83, 0x1b, 0x12, 0x92, 0x46, 0x48, 0x46, 0x08,
+	0x50, 0xf9, 0x11, 0x6c, 0x84, 0xac, 0x63, 0x12, 0x92, 0x91, 0x5e, 0x22, 0x31, 0x02, 0x9f, 0xc3,
+	0xa6, 0x4d, 0xcf, 0xb9, 0x3e, 0x8f, 0xce, 0x22, 0x9a, 0x08, 0xdd, 0xab, 0x59, 0x8b, 0x0f, 0x60,
+	0xbd, 0x1f, 0x14, 0x5f, 0x62, 0x01, 0xb1, 0x85, 0x50, 0x8a, 0xb0, 0xc7, 0x90, 0x31, 0x5c, 0x57,
+	0x02, 0x72, 0x08, 0x48, 0x1b, 0xae, 0x8b, 0xaa, 0x4f, 0xe0, 0x01, 0xee, 0xd1, 0xa3, 0x6c, 0x32,
+	0xe2, 0xbe, 0x93, 0x3c, 0x62, 0x36, 0x84, 0x42, 0x93, 0x72, 0xc4, 0xbe, 0x0f, 0x05, 0x7a, 0x66,
+	0x99, 0xd4, 0xee, 0x53, 0x89, 0x2b, 0x20, 0x2e, 0x1f, 0x08, 0x11, 0xf4, 0x31, 0x14, 0x5d, 0xcf,
+	0x71, 0x1d, 0x46, 0x3d, 0xdd, 0x30, 0x4d, 0x8f, 0x32, 0x56, 0x5a, 0x97, 0xfe, 0x02, 0xf9, 0x81,
+	0x14, 0x93, 0x43, 0xc8, 0xd8, 0x4c, 0xe7, 0x46, 0x6f, 0x44, 0x4b, 0x1b, 0xd5, 0xf8, 0x4e, 0x6e,
+	0xef, 0xa3, 0xc5, 0xfe, 0x9c, 0x18, 0x63, 0xca, 0x5c, 0xa3, 0x4f, 0xbb, 0x02, 0x57, 0xb7, 0xb9,
+	0x67, 0x51, 0xa6, 0xa5, 0x6d, 0x86, 0x6b, 0xb5, 0x09, 0xef, 0x2d, 0x45, 0x90, 0xa7, 0x90, 0x0d,
+	0x15, 0x48, 0xde, 0x84, 0x16, 0x09, 0x04, 0xe3, 0x5a, 0xa7, 0xa7, 0x8c, 0x72, 0xe4, 0x65, 0x52,
+	0xf3, 0x57, 0x6a, 0x09, 0x12, 0xc7, 0x06, 0x37, 0x48, 0x11, 0xe2, 0xfc, 0x9c, 0x95, 0x94, 0x6a,
+	0x7c, 0x27, 0xaf, 0x89, 0x4f, 0xf5, 0xcf, 0x71, 0x48, 0xbc, 0x72, 0x38, 0x25, 0xfb, 0x90, 0x10,
+	0x99, 0xa1, 0xcf, 0xf5, 0x65, 0x47, 0xac, 0x63, 0x0d, 0x6c, 0x6a, 0x36, 0xd9, 0xa0, 0x7b, 0xe1,
+	0x52, 0x0d, 0xc1, 0x53, 0x0c, 0x8f, 0xcd, 0x30, 0x7c, 0x13, 0x92, 0x9e, 0x33, 0xb1, 0x4d, 0x24,
+	0x7e, 0x52, 0x93, 0x0b, 0x52, 0x87, 0x4c, 0x48, 0xdc, 0xc4, 0x6d, 0xc4, 0xdd, 0x10, 0xc4, 0x15,
+	0xc7, 0xca, 0x17, 0x68, 0xe9, 0x9e, 0xcf, 0xdf, 0x43, 0xc8, 0x86, 0xf7, 0xa9, 0x7f, 0x00, 0xee,
+	0x76, 0x86, 0x22, 0x33, 0xf2, 0x7d, 0x78, 0x10, 0xd2, 0x31, 0xec, 0xa7, 0x3c, 0x04, 0xc5, 0x50,
+	0x11, 0x34, 0x74, 0x9a, 0xe9, 0xba, 0xbc, 0x13, 0xd3, 0xb8, 0xaf, 0x88, 0xe9, 0x0d, 0xbc, 0x1c,
+	0x9f, 0x42, 0x96, 0x59, 0x03, 0xdb, 0xe0, 0x13, 0x8f, 0xfa, 0x87, 0x21, 0x12, 0x08, 0x2d, 0x3d,
+	0xe7, 0xd4, 0xc6, 0x7b, 0x47, 0x92, 0x3f, 0x12, 0x90, 0x5d, 0x78, 0x18, 0x2e, 0xf4, 0xc8, 0x8b,
+	0x24, 0x3e, 0x09, 0x55, 0x9d, 0x40, 0xa3, 0xfe, 0x45, 0x81, 0x94, 0x3c, 0xab, 0x53, 0x6d, 0x50,
+	0x96, 0xb7, 0x21, 0xb6, 0xaa, 0x0d, 0xf1, 0xfb, 0xb7, 0xe1, 0x00, 0x20, 0x4c, 0x93, 0x95, 0x12,
+	0x48, 0xf4, 0x27, 0x8b, 0x8e, 0x64, 0x8a, 0x1d, 0x6b, 0xe0, 0x5f, 0x45, 0x53, 0x46, 0xea, 0xdf,
+	0x15, 0xc8, 0x86, 0x7a, 0x72, 0x00, 0x85, 0x20, 0x2f, 0xfd, 0x74, 0x64, 0x0c, 0x7c, 0x2a, 0x6e,
+	0xad, 0x4c, 0xee, 0xe7, 0x23, 0x63, 0xa0, 0xe5, 0xfc, 0x7c, 0xc4, 0x62, 0x79, 0x5b, 0x63, 0x2b,
+	0xda, 0x3a, 0xc3, 0xa3, 0xf8, 0xfd, 0x78, 0x34, 0xd3, 0xf1, 0xc4, 0x5c, 0xc7, 0xd5, 0x7f, 0x29,
+	0xb0, 0x5e, 0x3f, 0xc7, 0xf4, 0xcd, 0xff, 0x65, 0xab, 0x5e, 0xfb, 0xdc, 0x32, 0xa9, 0xa9, 0x2f,
+	0xf4, 0xec, 0xfd, 0x45, 0x8f, 0xb3, 0x39, 0x47, 0xbd, 0x23, 0x81, 0x97, 0x4e, 0xd4, 0xc3, 0x3f,
+	0xc5, 0xe0, 0xc1, 0x02, 0xfe, 0xff, 0xaf, 0x97, 0xb3, 0xa7, 0x37, 0x79, 0xc7, 0xd3, 0x9b, 0x5a,
+	0x79, 0x7a, 0xff, 0x18, 0x83, 0x4c, 0x1b, 0x7f, 0x38, 0x8c, 0xd1, 0x7f, 0xe3, 0xee, 0x7d, 0x02,
+	0x59, 0xd7, 0x19, 0xe9, 0x52, 0x93, 0x40, 0x4d, 0xc6, 0x75, 0x46, 0xda, 0x02, 0xcd, 0x92, 0xef,
+	0xe8, 0x62, 0x4e, 0xbd, 0x83, 0x26, 0xa4, 0xe7, 0x0f, 0x94, 0x07, 0x79, 0x59, 0x0a, 0x7f, 0x90,
+	0x7b, 0x2e, 0x6a, 0x80, 0x93, 0xa1, 0xb2, 0x38, 0x78, 0xca, 0xb4, 0x25, 0x52, 0xf3, 0x71, 0xc2,
+	0x42, 0xce, 0x3d, 0xfe, 0x2c, 0x59, 0x5a, 0x75, 0x63, 0x69, 0x3e, 0x4e, 0xfd, 0x46, 0x01, 0xf8,
+	0x5c, 0x54, 0x16, 0xf7, 0x2b, 0x46, 0x30, 0x86, 0x29, 0xe8, 0x33, 0x91, 0x2b, 0xab, 0x9a, 0xe6,
+	0xc7, 0xcf, 0xb3, 0xe9, 0xbc, 0x8f, 0xa0, 0x10, 0x71, 0x3b, 0xf8, 0xb9, 0x5e, 0xea, 0x24, 0x9c,
+	0x8c, 0x3a, 0x94, 0x6b, 0xf9, 0xb3, 0xa9, 0x95, 0xfa, 0x57, 0x05, 0xb2, 0x98, 0x53, 0x93, 0x72,
+	0x63, 0xa6, 0x87, 0xca, 0xfd, 0x7b, 0xb8, 0x05, 0x20, 0xdd, 0x30, 0xeb, 0x2b, 0xea, 0x33, 0x2b,
+	0x8b, 0x92, 0x8e, 0xf5, 0x15, 0x25, 0x3f, 0x0e, 0x0b, 0x1e, 0xbf, 0xb9, 0xe0, 0xfe, 0x8d, 0x11,
+	0x94, 0xfd, 0x11, 0xa4, 0xed, 0xc9, 0x58, 0x17, 0xc3, 0x47, 0x42, 0xb2, 0xd5, 0x9e, 0x8c, 0xbb,
+	0xe7, 0x4c, 0xfd, 0x15, 0xa4, 0xbb, 0xe7, 0xf8, 0x36, 0x10, 0x14, 0xf5, 0x1c, 0xc7, 0x1f, 0x48,
+	0xe5, 0x43, 0x20, 0x23, 0x04, 0x38, 0x7f, 0x11, 0x48, 0x88, 0xc9, 0x33, 0x78, 0xa9, 0x88, 0x6f,
+	0x52, 0xbb, 0xe3, 0xab, 0x23, 0x78, 0x6f, 0xd8, 0x90, 0x39, 0x69, 0x76, 0xef, 0x19, 0xec, 0x87,
+	0xb3, 0xc1, 0x9e, 0x2c, 0x09, 0x76, 0x32, 0xe6, 0x33, 0xf1, 0xde, 0x28, 0x90, 0x6a, 0x79, 0x26,
+	0xf5, 0x18, 0xf9, 0x02, 0xde, 0x13, 0x33, 0xa1, 0x67, 0xd8, 0xcc, 0xe8, 0x73, 0x71, 0x49, 0x38,
+	0xa8, 0xf0, 0x5b, 0xf5, 0xc1, 0x92, 0x01, 0x91, 0x75, 0x23, 0xb4, 0xf4, 0xa2, 0x3d, 0xb4, 0x17,
+	0x85, 0xe4, 0x02, 0x9e, 0xd9, 0x4c, 0xb7, 0x6c, 0x4e, 0x3d, 0x5d, 0x3e, 0x4b, 0x96, 0x84, 0x91,
+	0xfc, 0xda, 0x5d, 0x16, 0xa6, 0x21, 0x2c, 0xf1, 0xed, 0xb2, 0x18, 0x70, 0xcb, 0xbe, 0x49, 0xad,
+	0xbe, 0x86, 0x87, 0x4b, 0xd2, 0x24, 0x47, 0x90, 0xa6, 0x72, 0x5c, 0xc5, 0x49, 0x33, 0xb7, 0xf7,
+	0xf1, 0x5d, 0xb6, 0x27, 0x26, 0xdc, 0x0b, 0x2d, 0xb0, 0x54, 0x2f, 0xe0, 0xd1, 0x0a, 0x8c, 0xb8,
+	0x23, 0xec, 0xf9, 0x19, 0x38, 0x14, 0x90, 0x9f, 0x41, 0x1a, 0x67, 0x34, 0x7c, 0xa3, 0x8a, 0xe8,
+	0x1f, 0xde, 0x12, 0xbd, 0x21, 0xd1, 0x5a, 0x60, 0xa6, 0x3e, 0x87, 0xcd, 0x65, 0x00, 0x52, 0x82,
+	0xb4, 0xff, 0x89, 0xfb, 0x4a, 0x6a, 0xc1, 0x52, 0xb5, 0x61, 0xeb, 0xc6, 0x42, 0x92, 0xe6, 0x7c,
+	0x49, 0xf6, 0xff, 0xb3, 0x56, 0xcc, 0x15, 0x67, 0x0c, 0xcf, 0x6e, 0x45, 0x93, 0x17, 0x51, 0x21,
+	0x64, 0xcc, 0xda, 0x9d, 0x63, 0xe2, 0xbe, 0xa2, 0x82, 0x68, 0xf0, 0xf4, 0x26, 0xe0, 0x2d, 0x0d,
+	0x09, 0xff, 0x91, 0x10, 0x43, 0x8d, 0x5c, 0x7c, 0xf2, 0x4d, 0x0c, 0x0a, 0x33, 0x3f, 0x6b, 0xe4,
+	0x07, 0xf0, 0xa8, 0xd3, 0xf8, 0xec, 0xa4, 0x7e, 0xac, 0x37, 0x3b, 0x9f, 0xe9, 0xdd, 0x2f, 0xda,
+	0x75, 0xfd, 0xe5, 0xc9, 0x2f, 0x4e, 0x5a, 0xbf, 0x3c, 0x29, 0xae, 0x95, 0x37, 0x2e, 0xaf, 0xaa,
+	0xb9, 0x97, 0xf6, 0x97, 0xb6, 0xf3, 0x6b, 0x7b, 0x15, 0xba, 0xad, 0xd5, 0x5f, 0xb5, 0xba, 0xf5,
+	0xa2, 0x22, 0xd1, 0x6d, 0x8f, 0x9e, 0x39, 0x9c, 0x22, 0xfa, 0x39, 0x3c, 0x5e, 0x82, 0x3e, 0x6a,
+	0x35, 0x9b, 0x8d, 0x6e, 0x31, 0x56, 0x7e, 0x70, 0x79, 0x55, 0x2d, 0xb4, 0x3d, 0x2a, 0xaf, 0x7c,
+	0xb4, 0xa8, 0x41, 0x69, 0xd1, 0xa2, 0xd5, 0x6e, 0x75, 0x0e, 0x3e, 0x2f, 0x56, 0xcb, 0xc5, 0xcb,
+	0xab, 0x6a, 0x3e, 0xf8, 0xfd, 0x46, 0xfc, 0xa7, 0x50, 0x5d, 0x85, 0xd7, 0xbb, 0x8d, 0x66, 0xbd,
+	0xf5, 0xb2, 0x5b, 0x7c, 0x56, 0x7e, 0x74, 0x79, 0x55, 0x7d, 0x18, 0xda, 0x59, 0x63, 0xea, 0x4c,
+	0x30, 0x5c, 0x39, 0xf3, 0x9b, 0xdf, 0x56, 0xd6, 0x7e, 0xff, 0xbb, 0x8a, 0x72, 0xd8, 0xfc, 0xf6,
+	0xba, 0xa2, 0x7c, 0x77, 0x5d, 0x51, 0xfe, 0x79, 0x5d, 0x51, 0xbe, 0x7e, 0x5b, 0x59, 0xfb, 0xee,
+	0x6d, 0x65, 0xed, 0x6f, 0x6f, 0x2b, 0x6b, 0xaf, 0xf7, 0x07, 0x16, 0x1f, 0x4e, 0x7a, 0xb5, 0xbe,
+	0x33, 0xde, 0xed, 0x3b, 0x63, 0xca, 0x7b, 0xa7, 0x3c, 0xfa, 0x90, 0xff, 0x85, 0x9a, 0xff, 0xcf,
+	0x50, 0x2f, 0x85, 0xf2, 0xfd, 0x7f, 0x07, 0x00, 0x00, 0xff, 0xff, 0x38, 0xc7, 0xcb, 0xcb, 0xda,
+	0x12, 0x00, 0x00,
 }
 
 func (m *PartSetHeader) Marshal() (dAtA []byte, err error) {
@@ -1870,123 +2062,6 @@ func (m *NamespaceTableEntries) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *NamespaceTransactionIndexes) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *NamespaceTransactionIndexes) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *NamespaceTransactionIndexes) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Indexes) > 0 {
-		dAtA7 := make([]byte, len(m.Indexes)*10)
-		var j6 int
-		for _, num1 := range m.Indexes {
-			num := uint64(num1)
-			for num >= 1<<7 {
-				dAtA7[j6] = uint8(uint64(num)&0x7f | 0x80)
-				num >>= 7
-				j6++
-			}
-			dAtA7[j6] = uint8(num)
-			j6++
-		}
-		i -= j6
-		copy(dAtA[i:], dAtA7[:j6])
-		i = encodeVarintTypes(dAtA, i, uint64(j6))
-		i--
-		dAtA[i] = 0x12
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *NamespaceTransactionOrderEntries) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *NamespaceTransactionOrderEntries) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *NamespaceTransactionOrderEntries) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Indexes) > 0 {
-		for iNdEx := len(m.Indexes) - 1; iNdEx >= 0; iNdEx-- {
-			{
-				size, err := m.Indexes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
-				if err != nil {
-					return 0, err
-				}
-				i -= size
-				i = encodeVarintTypes(dAtA, i, uint64(size))
-			}
-			i--
-			dAtA[i] = 0x12
-		}
-	}
-	if m.Namespace != 0 {
-		i = encodeVarintTypes(dAtA, i, uint64(m.Namespace))
-		i--
-		dAtA[i] = 0x8
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.Index != 0 {
-		i = encodeVarintTypes(dAtA, i, uint64(m.Index))
-		i--
-		dAtA[i] = 0x10
-	}
-	if m.Namespace != 0 {
-		i = encodeVarintTypes(dAtA, i, uint64(m.Namespace))
-		i--
-		dAtA[i] = 0x8
-	}
-	return len(dAtA) - i, nil
-}
-
 func (m *Data) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -2072,12 +2147,12 @@ func (m *Vote) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x32
 	}
-	n8, err8 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
-	if err8 != nil {
-		return 0, err8
+	n6, err6 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
+	if err6 != nil {
+		return 0, err6
 	}
-	i -= n8
-	i = encodeVarintTypes(dAtA, i, uint64(n8))
+	i -= n6
+	i = encodeVarintTypes(dAtA, i, uint64(n6))
 	i--
 	dAtA[i] = 0x2a
 	{
@@ -2192,12 +2267,12 @@ func (m *CommitSig) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x22
 	}
-	n11, err11 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
-	if err11 != nil {
-		return 0, err11
+	n9, err9 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
+	if err9 != nil {
+		return 0, err9
 	}
-	i -= n11
-	i = encodeVarintTypes(dAtA, i, uint64(n11))
+	i -= n9
+	i = encodeVarintTypes(dAtA, i, uint64(n9))
 	i--
 	dAtA[i] = 0x1a
 	if len(m.ValidatorAddress) > 0 {
@@ -2313,12 +2388,12 @@ func (m *ExtendedCommitSig) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x22
 	}
-	n13, err13 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
-	if err13 != nil {
-		return 0, err13
+	n11, err11 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
+	if err11 != nil {
+		return 0, err11
 	}
-	i -= n13
-	i = encodeVarintTypes(dAtA, i, uint64(n13))
+	i -= n11
+	i = encodeVarintTypes(dAtA, i, uint64(n11))
 	i--
 	dAtA[i] = 0x1a
 	if len(m.ValidatorAddress) > 0 {
@@ -2363,12 +2438,12 @@ func (m *Proposal) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x3a
 	}
-	n14, err14 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
-	if err14 != nil {
-		return 0, err14
+	n12, err12 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Timestamp, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Timestamp):])
+	if err12 != nil {
+		return 0, err12
 	}
-	i -= n14
-	i = encodeVarintTypes(dAtA, i, uint64(n14))
+	i -= n12
+	i = encodeVarintTypes(dAtA, i, uint64(n12))
 	i--
 	dAtA[i] = 0x32
 	{
@@ -2649,6 +2724,281 @@ func (m *NMTProof) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *Orders) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *Orders) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Orders) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.NsInterChainTransactionOrders != nil {
+		{
+			size, err := m.NsInterChainTransactionOrders.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintTypes(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.NsTransactionOrders != nil {
+		{
+			size, err := m.NsTransactionOrders.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintTypes(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsTransactionOrders) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsTransactionOrders) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsTransactionOrders) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintTypes(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsTransactionOrderEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsTransactionOrderEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsTransactionOrderEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Indexes) > 0 {
+		for iNdEx := len(m.Indexes) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Indexes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintTypes(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	if m.Namespace != 0 {
+		i = encodeVarintTypes(dAtA, i, uint64(m.Namespace))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsTransactionIndexes) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsTransactionIndexes) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsTransactionIndexes) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Indexes) > 0 {
+		dAtA25 := make([]byte, len(m.Indexes)*10)
+		var j24 int
+		for _, num1 := range m.Indexes {
+			num := uint64(num1)
+			for num >= 1<<7 {
+				dAtA25[j24] = uint8(uint64(num)&0x7f | 0x80)
+				num >>= 7
+				j24++
+			}
+			dAtA25[j24] = uint8(num)
+			j24++
+		}
+		i -= j24
+		copy(dAtA[i:], dAtA25[:j24])
+		i = encodeVarintTypes(dAtA, i, uint64(j24))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsInterChainTransactionOrders) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsInterChainTransactionOrders) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsInterChainTransactionOrders) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintTypes(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsInterChainTransactionOrderEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsInterChainTransactionOrderEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsInterChainTransactionOrderEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Indexes) > 0 {
+		for iNdEx := len(m.Indexes) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Indexes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintTypes(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *NsInterChainTransactionIndex) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *NsInterChainTransactionIndex) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *NsInterChainTransactionIndex) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Index != 0 {
+		i = encodeVarintTypes(dAtA, i, uint64(m.Index))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.Namespace != 0 {
+		i = encodeVarintTypes(dAtA, i, uint64(m.Namespace))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintTypes(dAtA []byte, offset int, v uint64) int {
 	offset -= sovTypes(v)
 	base := offset
@@ -2784,55 +3134,6 @@ func (m *NamespaceTableEntries) Size() (n int) {
 	}
 	if m.Offset != 0 {
 		n += 1 + sovTypes(uint64(m.Offset))
-	}
-	return n
-}
-
-func (m *NamespaceTransactionIndexes) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if len(m.Indexes) > 0 {
-		l = 0
-		for _, e := range m.Indexes {
-			l += sovTypes(uint64(e))
-		}
-		n += 1 + sovTypes(uint64(l)) + l
-	}
-	return n
-}
-
-func (m *NamespaceTransactionOrderEntries) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Namespace != 0 {
-		n += 1 + sovTypes(uint64(m.Namespace))
-	}
-	if len(m.Indexes) > 0 {
-		for _, e := range m.Indexes {
-			l = e.Size()
-			n += 1 + l + sovTypes(uint64(l))
-		}
-	}
-	return n
-}
-
-func (m *NamespaceInterChainTransactionOrderEntries) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Namespace != 0 {
-		n += 1 + sovTypes(uint64(m.Namespace))
-	}
-	if m.Index != 0 {
-		n += 1 + sovTypes(uint64(m.Index))
 	}
 	return n
 }
@@ -3111,6 +3412,117 @@ func (m *NMTProof) Size() (n int) {
 	if m.Proof != nil {
 		l = m.Proof.Size()
 		n += 1 + l + sovTypes(uint64(l))
+	}
+	return n
+}
+
+func (m *Orders) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.NsTransactionOrders != nil {
+		l = m.NsTransactionOrders.Size()
+		n += 1 + l + sovTypes(uint64(l))
+	}
+	if m.NsInterChainTransactionOrders != nil {
+		l = m.NsInterChainTransactionOrders.Size()
+		n += 1 + l + sovTypes(uint64(l))
+	}
+	return n
+}
+
+func (m *NsTransactionOrders) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for _, e := range m.Entries {
+			l = e.Size()
+			n += 1 + l + sovTypes(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *NsTransactionOrderEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Namespace != 0 {
+		n += 1 + sovTypes(uint64(m.Namespace))
+	}
+	if len(m.Indexes) > 0 {
+		for _, e := range m.Indexes {
+			l = e.Size()
+			n += 1 + l + sovTypes(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *NsTransactionIndexes) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Indexes) > 0 {
+		l = 0
+		for _, e := range m.Indexes {
+			l += sovTypes(uint64(e))
+		}
+		n += 1 + sovTypes(uint64(l)) + l
+	}
+	return n
+}
+
+func (m *NsInterChainTransactionOrders) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for _, e := range m.Entries {
+			l = e.Size()
+			n += 1 + l + sovTypes(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *NsInterChainTransactionOrderEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Indexes) > 0 {
+		for _, e := range m.Indexes {
+			l = e.Size()
+			n += 1 + l + sovTypes(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *NsInterChainTransactionIndex) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Namespace != 0 {
+		n += 1 + sovTypes(uint64(m.Namespace))
+	}
+	if m.Index != 0 {
+		n += 1 + sovTypes(uint64(m.Index))
 	}
 	return n
 }
@@ -4080,323 +4492,6 @@ func (m *NamespaceTableEntries) Unmarshal(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.Offset |= int32(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTypes(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTypes
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *NamespaceTransactionIndexes) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTypes
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: NamespaceTransactionIndexes: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: NamespaceTransactionIndexes: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 2:
-			if wireType == 0 {
-				var v int32
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return ErrIntOverflowTypes
-					}
-					if iNdEx >= l {
-						return io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					v |= int32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				m.Indexes = append(m.Indexes, v)
-			} else if wireType == 2 {
-				var packedLen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return ErrIntOverflowTypes
-					}
-					if iNdEx >= l {
-						return io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					packedLen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if packedLen < 0 {
-					return ErrInvalidLengthTypes
-				}
-				postIndex := iNdEx + packedLen
-				if postIndex < 0 {
-					return ErrInvalidLengthTypes
-				}
-				if postIndex > l {
-					return io.ErrUnexpectedEOF
-				}
-				var elementCount int
-				var count int
-				for _, integer := range dAtA[iNdEx:postIndex] {
-					if integer < 128 {
-						count++
-					}
-				}
-				elementCount = count
-				if elementCount != 0 && len(m.Indexes) == 0 {
-					m.Indexes = make([]int32, 0, elementCount)
-				}
-				for iNdEx < postIndex {
-					var v int32
-					for shift := uint(0); ; shift += 7 {
-						if shift >= 64 {
-							return ErrIntOverflowTypes
-						}
-						if iNdEx >= l {
-							return io.ErrUnexpectedEOF
-						}
-						b := dAtA[iNdEx]
-						iNdEx++
-						v |= int32(b&0x7F) << shift
-						if b < 0x80 {
-							break
-						}
-					}
-					m.Indexes = append(m.Indexes, v)
-				}
-			} else {
-				return fmt.Errorf("proto: wrong wireType = %d for field Indexes", wireType)
-			}
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTypes(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTypes
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *NamespaceTransactionOrderEntries) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTypes
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: NamespaceTransactionOrderEntries: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: NamespaceTransactionOrderEntries: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			m.Namespace = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTypes
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Namespace |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Indexes", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTypes
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthTypes
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthTypes
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Indexes = append(m.Indexes, &NamespaceTransactionIndexes{})
-			if err := m.Indexes[len(m.Indexes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTypes(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTypes
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *NamespaceInterChainTransactionOrderEntries) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTypes
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: NamespaceInterChainTransactionOrderEntries: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: NamespaceInterChainTransactionOrderEntries: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			m.Namespace = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTypes
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Namespace |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 2:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Index", wireType)
-			}
-			m.Index = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTypes
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Index |= int32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -6461,6 +6556,697 @@ func (m *NMTProof) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *Orders) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: Orders: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: Orders: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NsTransactionOrders", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.NsTransactionOrders == nil {
+				m.NsTransactionOrders = &NsTransactionOrders{}
+			}
+			if err := m.NsTransactionOrders.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NsInterChainTransactionOrders", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.NsInterChainTransactionOrders == nil {
+				m.NsInterChainTransactionOrders = &NsInterChainTransactionOrders{}
+			}
+			if err := m.NsInterChainTransactionOrders.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsTransactionOrders) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsTransactionOrders: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsTransactionOrders: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Entries", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Entries = append(m.Entries, &NsTransactionOrderEntry{})
+			if err := m.Entries[len(m.Entries)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsTransactionOrderEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsTransactionOrderEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsTransactionOrderEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
+			}
+			m.Namespace = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Namespace |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Indexes", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Indexes = append(m.Indexes, &NsTransactionIndexes{})
+			if err := m.Indexes[len(m.Indexes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsTransactionIndexes) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsTransactionIndexes: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsTransactionIndexes: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType == 0 {
+				var v int32
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return ErrIntOverflowTypes
+					}
+					if iNdEx >= l {
+						return io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					v |= int32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				m.Indexes = append(m.Indexes, v)
+			} else if wireType == 2 {
+				var packedLen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return ErrIntOverflowTypes
+					}
+					if iNdEx >= l {
+						return io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					packedLen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if packedLen < 0 {
+					return ErrInvalidLengthTypes
+				}
+				postIndex := iNdEx + packedLen
+				if postIndex < 0 {
+					return ErrInvalidLengthTypes
+				}
+				if postIndex > l {
+					return io.ErrUnexpectedEOF
+				}
+				var elementCount int
+				var count int
+				for _, integer := range dAtA[iNdEx:postIndex] {
+					if integer < 128 {
+						count++
+					}
+				}
+				elementCount = count
+				if elementCount != 0 && len(m.Indexes) == 0 {
+					m.Indexes = make([]int32, 0, elementCount)
+				}
+				for iNdEx < postIndex {
+					var v int32
+					for shift := uint(0); ; shift += 7 {
+						if shift >= 64 {
+							return ErrIntOverflowTypes
+						}
+						if iNdEx >= l {
+							return io.ErrUnexpectedEOF
+						}
+						b := dAtA[iNdEx]
+						iNdEx++
+						v |= int32(b&0x7F) << shift
+						if b < 0x80 {
+							break
+						}
+					}
+					m.Indexes = append(m.Indexes, v)
+				}
+			} else {
+				return fmt.Errorf("proto: wrong wireType = %d for field Indexes", wireType)
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsInterChainTransactionOrders) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsInterChainTransactionOrders: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsInterChainTransactionOrders: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Entries", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Entries = append(m.Entries, &NsInterChainTransactionOrderEntry{})
+			if err := m.Entries[len(m.Entries)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsInterChainTransactionOrderEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsInterChainTransactionOrderEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsInterChainTransactionOrderEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Indexes", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTypes
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Indexes = append(m.Indexes, &NsInterChainTransactionIndex{})
+			if err := m.Indexes[len(m.Indexes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTypes(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTypes
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *NsInterChainTransactionIndex) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTypes
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: NsInterChainTransactionIndex: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: NsInterChainTransactionIndex: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
+			}
+			m.Namespace = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Namespace |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Index", wireType)
+			}
+			m.Index = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTypes
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Index |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipTypes(dAtA[iNdEx:])

@@ -258,12 +258,11 @@ func (state State) MakeBlock(
 	evidence []types.Evidence,
 	proposerAddress []byte,
 	table types.NamespaceTable,
-	nsTransactionOrders []*cmtproto.NamespaceTransactionOrderEntries,
-	nsInterChainTransactionOrders []*cmtproto.NamespaceInterChainTransactionOrderEntries,
+	orders *cmtproto.Orders,
 ) *types.Block {
 
 	// Build base block with block data.
-	block := types.MakeBlock(height, txs, lastCommit, evidence, table, nsTransactionOrders, nsInterChainTransactionOrders)
+	block := types.MakeBlock(height, txs, lastCommit, evidence, table, orders)
 
 	// Set time.
 	var timestamp time.Time
