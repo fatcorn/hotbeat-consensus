@@ -575,7 +575,7 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 	if overflow {
 		overflowRatio = float64(maxBytes) / float64(totalBytes)
 	} else {
-		//return txs, *nsTable
+		return txs, *nsTable
 	}
 	for _, nsMemTx := range nsMemTxs {
 		memTxs := nsMemTx.txs
