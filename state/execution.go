@@ -321,6 +321,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		Misbehavior:        block.Evidence.Evidence.ToABCI(),
 		Txs:                block.Txs.ToSliceOfBytes(),
 		NsTable:            block.NsTable,
+		Orders:             block.Orders,
 	})
 	endTime := time.Now().UnixNano()
 	blockExec.metrics.BlockProcessingTime.Observe(float64(endTime-startTime) / 1000000)

@@ -213,6 +213,8 @@ message RequestFinalizeBlock {
   bytes proposer_address = 8;
   // namespace table info
   repeated types.NamespaceTableEntries ns_table = 9;
+
+  types.Orders orders = 10;
 }
 
 //----------------------------------------
