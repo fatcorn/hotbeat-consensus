@@ -221,5 +221,5 @@ message NsInterChainTransactionOrderEntry {
 
 message NsInterChainTransactionIndex {
   uint64 namespace = 1;
-  uint64 index = 2;
+  int32 index = 2;
 }
