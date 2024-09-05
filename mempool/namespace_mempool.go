@@ -817,7 +817,7 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.Namesp
 			txs = append(txs, memTx.tx)
 			offset++
 		}
-		if offset > 0 {
+		if tx.txs.Len() > 0 {
 			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
 				NamespaceId: namespaceId,
 				Offset:      offset,
