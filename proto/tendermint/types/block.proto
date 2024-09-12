@@ -16,6 +16,7 @@ message Block {
   Data                          data        = 2 [(gogoproto.nullable) = false];
   tendermint.types.EvidenceList evidence    = 3 [(gogoproto.nullable) = false];
   Commit                        last_commit = 4;
+  Orders                        orders      = 5;
 }
 
 message BlockTxKeys {
@@ -23,4 +24,5 @@ message BlockTxKeys {
   repeated TxKey tx_keys = 2 ;
   tendermint.types.EvidenceList evidence    = 3 [(gogoproto.nullable) = false];
   Commit                        last_commit = 4;
+  Orders                        orders      = 5;
 }

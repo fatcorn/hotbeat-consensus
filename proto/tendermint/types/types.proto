@@ -191,3 +191,35 @@ message NMTProof {
   bytes                   data      = 2;
   tendermint.crypto.NmtProof proof     = 3;
 }
+
+
+message Orders {
+  NsTransactionOrders ns_transaction_orders = 1;
+  NsInterChainTransactionOrders ns_inter_chain_transaction_orders = 2;
+}
+
+message NsTransactionOrders {
+  repeated NsTransactionOrderEntry entries = 1;
+}
+
+message NsTransactionOrderEntry {
+  uint64 namespace = 1;
+  repeated NsTransactionIndexes indexes = 2;
+}
+
+message NsTransactionIndexes {
+  repeated int32 Indexes = 1;
+}
+
+message NsInterChainTransactionOrders {
+  repeated NsInterChainTransactionOrderEntry entries = 1;
+}
+
+message NsInterChainTransactionOrderEntry {
+  repeated NsInterChainTransactionIndex indexes = 1;
+}
+
+message NsInterChainTransactionIndex {
+  uint64 namespace = 1;
+  int32 index = 2;
+}

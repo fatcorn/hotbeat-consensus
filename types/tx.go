@@ -190,6 +190,44 @@ func ToTxs(txl [][]byte) Txs {
 	return txs
 }
 
+func ToOrdersHash(orders *cmtproto.Orders) []byte {
+	if orders == nil {
+		return []byte{}
+	}
+
+	var tableBytes bytes.Buffer
+
+	for _, entry := range orders.NsTransactionOrders.Entries {
+		nsId := make([]byte, 8)
+		binary.LittleEndian.PutUint64(nsId, entry.Namespace)
+		tableBytes.Write(nsId)
+
+		for _, idxes := range entry.Indexes {
+			for _, idx := range idxes.Indexes {
+				nsIndx := make([]byte, 4)
+				binary.LittleEndian.PutUint32(nsIndx, uint32(idx))
+				tableBytes.Write(nsIndx)
+			}
+		}
+
+	}
+	for _, entry := range orders.NsInterChainTransactionOrders.Entries {
+		for _, idx := range entry.Indexes {
+			nsId := make([]byte, 8)
+			binary.LittleEndian.PutUint64(nsId, idx.Namespace)
+			tableBytes.Write(nsId)
+
+			nsIndx := make([]byte, 4)
+			binary.LittleEndian.PutUint32(nsIndx, uint32(idx.Index))
+			tableBytes.Write(nsIndx)
+		}
+	}
+	// Convert the buffer's content to a byte slice
+	hashBytes := make([]byte, tableBytes.Len())
+	copy(hashBytes, tableBytes.Bytes())
+	return tmhash.Sum(hashBytes)
+}
+
 func ToNsTable(protoTable []*cmtproto.NamespaceTableEntries) NamespaceTable {
 	var nsTable NamespaceTable
 	nsTable.Entries = make([]NamespaceTableEntries, 0)

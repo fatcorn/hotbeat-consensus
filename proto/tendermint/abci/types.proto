@@ -212,6 +212,8 @@ message RequestFinalizeBlock {
   bytes proposer_address = 8;
   // namespace table info
   repeated types.NamespaceTableEntries ns_table = 9;
+
+  types.Orders orders = 10;
 }
 
 //----------------------------------------
@@ -347,6 +349,7 @@ message ResponsePrepareProposal {
 message ResponseSortTxs {
   repeated bytes txs = 1;
   repeated types.NamespaceTableEntries ns_table = 2;
+  types.Orders orders = 3;
 }
 
 message ResponseProcessProposal {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"os"
 	"time"
 
@@ -257,10 +258,11 @@ func (state State) MakeBlock(
 	evidence []types.Evidence,
 	proposerAddress []byte,
 	table types.NamespaceTable,
+	orders *cmtproto.Orders,
 ) *types.Block {
 
 	// Build base block with block data.
-	block := types.MakeBlock(height, txs, lastCommit, evidence, table)
+	block := types.MakeBlock(height, txs, lastCommit, evidence, table, orders)
 
 	// Set time.
 	var timestamp time.Time
