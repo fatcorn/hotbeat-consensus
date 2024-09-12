@@ -48,6 +48,8 @@ func AddNodeFlags(cmd *cobra.Command) {
 			" 'persistent_kvstore' or 'noop' for local testing.")
 	cmd.Flags().String("abci", config.ABCI, "specify abci transport (socket | grpc)")
 
+	cmd.Flags().String("signer", config.TxSignerName, "validator pibc tx signer account name")
+
 	// rpc flags
 	cmd.Flags().String("rpc.laddr", config.RPC.ListenAddress, "RPC listen address. Port required")
 	cmd.Flags().String(

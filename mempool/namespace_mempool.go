@@ -408,6 +408,27 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				return
 			}
 
+			defer func() {
+				if r.CheckTx.PacketMsg != nil {
+					packetMemTx := &mempoolTx{
+						height:      mem.height.Load(),
+						gasWanted:   r.CheckTx.GasWanted, // todo use check transfer tx gas wanted ok?
+						tx:          r.CheckTx.PacketMsg,
+						namespaceId: txInfo.NamespaceId, // use the same namespaceId with the first tx
+					}
+					packetMemTx.addSender(txInfo.SenderID)
+					mem.logger.Debug(
+						"added good transaction",
+						"tx", hex.EncodeToString(types.Tx(packetMemTx.tx).Hash()),
+						"res", r,
+						"height", mem.height.Load(),
+						"total", mem.Size(),
+					)
+					mem.addTx(packetMemTx)
+					mem.notifyTxsAvailable()
+				}
+			}()
+
 			// Check transaction not already in the mempool
 			if e, ok := mem.txsMap.Load(types.Tx(tx).Key()); ok {
 				memTx := e.(*clist.CElement).Value.(*mempoolTx)
