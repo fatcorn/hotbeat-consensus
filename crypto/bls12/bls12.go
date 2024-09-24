@@ -4,6 +4,7 @@ package bls12
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto"
@@ -372,6 +373,7 @@ func (bls *bls12Base) VerifyOne(s AggregateSignature, message []byte, pubKey [][
 	if n == 1 {
 		blsPublicKey := PublicKey{}
 		blsPublicKey.FromBytes(pubKey[0])
+		bls.logger.Info("verify one sign", "message", hex.EncodeToString(message), "sign", hex.EncodeToString(s.ToBytes()), "pubkey", hex.EncodeToString(pubKey[0]))
 		return bls.coreVerify(&blsPublicKey, message, &s.sig, domain)
 	}
 
