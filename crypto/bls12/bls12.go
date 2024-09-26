@@ -4,7 +4,6 @@ package bls12
 import (
 	"bytes"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto"
@@ -373,22 +372,6 @@ func (bls *bls12Base) VerifyOne(s AggregateSignature, message []byte, pubKey [][
 	if n == 1 {
 		blsPublicKey := PublicKey{}
 		blsPublicKey.FromBytes(pubKey[0])
-		if message == nil {
-			println("==========", "message is nil")
-		} else {
-			println("==========", "message ", hex.EncodeToString(message))
-		}
-		if s.ToBytes() == nil {
-			println("==========", "sign is nil")
-		} else {
-			println("==========", "sign ", hex.EncodeToString(s.ToBytes()))
-		}
-
-		if pubKey == nil || pubKey[0] == nil {
-			println("==========", "pubkey is nil")
-		} else {
-			println("==========", "pubkey ", hex.EncodeToString(pubKey[0]))
-		}
 		return bls.coreVerify(&blsPublicKey, message, &s.sig, domain)
 	}
 
