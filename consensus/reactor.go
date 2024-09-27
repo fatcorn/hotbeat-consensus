@@ -30,7 +30,7 @@ const (
 	VoteSetBitsChannel = byte(0x23)
 	TxChannel          = byte(0x24)
 
-	maxMsgSize = 10485760 // 1MB; NOTE/TODO: keep in sync with types.PartSet sizes.
+	maxMsgSize = 104857600 // 1MB; NOTE/TODO: keep in sync with types.PartSet sizes.
 
 	blocksToContributeToBecomeGoodPeer = 10000
 	votesToContributeToBecomeGoodPeer  = 10000
@@ -180,7 +180,7 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 		{
 			ID:                  VoteSetBitsChannel,
 			Priority:            1,
-			SendQueueCapacity:   2,
+			SendQueueCapacity:   100,
 			RecvBufferCapacity:  1024,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
