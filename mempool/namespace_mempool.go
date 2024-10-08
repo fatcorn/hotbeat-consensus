@@ -984,7 +984,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		if memOk {
 			mem.recheckCursor = recheckCursor
 			mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
-			res, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
 				Tx:          memTx,
 				Type:        abci.CheckTxType_Recheck,
 				NamespaceId: uint64(namespaceId),
@@ -995,7 +995,6 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 				return
 			}
 
-			mem.logger.Error("recheckTx tx async ", "res", res)
 		}
 		mem.recheckCursor = nil
 	}
