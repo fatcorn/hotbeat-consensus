@@ -2305,8 +2305,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 					cs.Logger.Info("send time 20,not fine key", "key", hex.EncodeToString(notFindKey.ToProto().TxKey))
 				}
 			}
-
-			time.Sleep(cs.config.TransactionNotExistSleepTime)
+			duration := time.Duration(sendTime)
+			time.Sleep(cs.config.TransactionNotExistSleepTime * duration)
 		}
 		if cs.ValidRound < 0 {
 			cs.Height = cs.Height + 1

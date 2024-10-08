@@ -929,7 +929,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			recheckCursor = e
 			memTx := e.Value.(*mempoolTx)
-			mem.logger.Info("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()), "recheckCursor", recheckCursor, "e", e, "tx", hex.EncodeToString(memTx.tx))
+			mem.logger.Debug("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()), "recheckCursor", recheckCursor, "e", e, "tx", hex.EncodeToString(memTx.tx))
 			txs = append(txs, memTx.tx)
 			mempoolTxs = append(mempoolTxs, *memTx)
 			offset++
@@ -971,7 +971,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		txHash := hex.EncodeToString(types.Tx(memTx).Hash())
 		namespace, ok := recheckTxNamespace[txHash]
 		if ok {
-			mem.logger.Info("re check internal tx", "tx hash", txHash, "now time", cmttime.Now().String())
+			mem.logger.Debug("re check internal tx", "tx hash", txHash, "now time", cmttime.Now().String())
 			txInfo := TxInfo{NamespaceId: types.Namespace(namespace)}
 
 			err := mem.internalCheckTx(memTx, nil, txInfo)
@@ -983,7 +983,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		namespaceId, memOk := memTxNamespace[txHash]
 		if memOk {
 			mem.recheckCursor = recheckCursor
-			mem.logger.Info("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
+			mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
 			res, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
 				Tx:          memTx,
 				Type:        abci.CheckTxType_Recheck,

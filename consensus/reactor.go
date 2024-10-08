@@ -188,8 +188,8 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 		{
 			ID:                  TxChannel,
 			Priority:            7,
-			SendQueueCapacity:   100 * 100,
-			RecvBufferCapacity:  100 * 100,
+			SendQueueCapacity:   50 * 4096,
+			RecvBufferCapacity:  50 * 4096,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
 		},
