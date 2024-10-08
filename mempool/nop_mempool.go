@@ -66,6 +66,7 @@ func (*NopMempool) Update(
 	PostCheckFunc,
 	bool,
 	[]mempool.Txs,
+	SortTxFunc,
 ) error {
 	return nil
 }

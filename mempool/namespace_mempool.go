@@ -1,7 +1,6 @@
 package mempool
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -260,10 +259,9 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
-	mem.updateMtx.Lock()
+	mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
-	defer mem.updateMtx.Unlock()
-
+	defer mem.updateMtx.RUnlock()
 	return mem.internalCheckTx(tx, cb, txInfo)
 }
 
@@ -487,35 +485,6 @@ func (mem *NamespaceMempool) resCbRecheck(req *abci.Request, res *abci.Response)
 	switch r := res.Value.(type) {
 	case *abci.Response_CheckTx:
 		tx := req.GetCheckTx().Tx
-		memTx := mem.recheckCursor.Value.(*mempoolTx)
-
-		// Search through the remaining list of tx to recheck for a transaction that matches
-		// the one we received from the ABCI application.
-		for {
-			if bytes.Equal(tx, memTx.tx) {
-				// We've found a tx in the recheck list that matches the tx that we
-				// received from the ABCI application.
-				// Break, and use this transaction for further checks.
-				break
-			}
-
-			mem.logger.Error(
-				"re-CheckTx transaction mismatch",
-				"got", types.Tx(tx),
-				"expected", memTx.tx,
-			)
-
-			if mem.recheckCursor == mem.recheckEnd {
-				// we reached the end of the recheckTx list without finding a tx
-				// matching the one we received from the ABCI application.
-				// Return without processing any tx.
-				mem.recheckCursor = nil
-				return
-			}
-
-			mem.recheckCursor = mem.recheckCursor.Next()
-			memTx = mem.recheckCursor.Value.(*mempoolTx)
-		}
 
 		var postCheckErr error
 		if mem.postCheck != nil {
@@ -525,26 +494,12 @@ func (mem *NamespaceMempool) resCbRecheck(req *abci.Request, res *abci.Response)
 		if (r.CheckTx.Code != abci.CodeTypeOK) || postCheckErr != nil {
 			// Tx became invalidated due to newly committed block.
 			mem.logger.Info("tx is no longer valid", "tx", hex.EncodeToString(types.Tx(tx).Hash()), "res", r, "err", postCheckErr)
-			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
+			if err := mem.RemoveTxByKey(types.Tx(tx).Key()); err != nil {
 				mem.logger.Debug("Transaction could not be removed from mempool", "err", err)
 			}
 			// We remove the invalid tx from the cache because it might be good later
 			if !mem.config.KeepInvalidTxsInCache {
 				mem.cache.Remove(tx)
-			}
-		}
-		if mem.recheckCursor == mem.recheckEnd {
-			mem.recheckCursor = nil
-		} else {
-			mem.recheckCursor = mem.recheckCursor.Next()
-		}
-		if mem.recheckCursor == nil {
-			// Done!
-			mem.logger.Debug("done rechecking txs")
-
-			// incase the recheck removed all txs
-			if mem.Size() > 0 {
-				mem.notifyTxsAvailable()
 			}
 		}
 	default:
@@ -857,6 +812,7 @@ func (mem *NamespaceMempool) Update(
 	postCheck PostCheckFunc,
 	recheck bool,
 	recheckTxs []mempool.Txs,
+	sortTx SortTxFunc,
 ) error {
 	// Set height
 	mem.height.Store(height)
@@ -901,7 +857,7 @@ func (mem *NamespaceMempool) Update(
 	// or just notify there're some txs left.
 	if mem.config.Recheck && recheck {
 		mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
-		mem.recheckTxs(recheckTxs)
+		mem.recheckTxs(recheckTxs, sortTx)
 		// At this point, mem.txs are being rechecked.
 		// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
 		// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
@@ -918,61 +874,130 @@ func (mem *NamespaceMempool) Update(
 	return nil
 }
 
-func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs) {
-	s1 := cmttime.Now().String()
+func (mem *NamespaceMempool) recheckTxs2(recheckTxs []mempool.Txs, sortTx SortTxFunc) {
+	if mem.Size() == 0 {
+		return
+	}
 
-	var mempoolTxs []mempoolTx
 	for _, tx := range mem.txs {
+		mem.recheckCursor = tx.txs.Front()
+		mem.recheckEnd = tx.txs.Back()
+
 		// Push txs to proxyAppConn
 		// NOTE: globalCb may be called concurrently.
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			mem.logger.Debug("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()))
-			mem.cache.Remove(memTx.tx)
-			if err := mem.RemoveTxByKey(memTx.tx.Key()); err != nil {
-				mem.logger.Info("Committed transaction not in local mempool (not an error)",
-					"key", memTx.tx.Key(),
-					"error", err.Error())
+			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+				Tx:          memTx.tx,
+				Type:        abci.CheckTxType_Recheck,
+				NamespaceId: uint64(memTx.namespaceId),
+			})
+			if err != nil {
+				mem.logger.Error("recheckTx", err, "err")
+				return
 			}
-			mempoolTxs = append(mempoolTxs, *memTx)
 		}
 	}
+}
 
-	s2 := cmttime.Now().String()
+func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxFunc) {
+	s1 := cmttime.Now().String()
 
-	recheckTxMap := make(map[string]bool)
+	recheckTxMap := make(map[types.Namespace][]types.Tx)
+	recheckTxNamespace := make(map[string]types.Namespace)
 	for _, tx := range recheckTxs {
-		txInfo := TxInfo{NamespaceId: types.Namespace(tx.Namespace)}
-		mem.cache.Remove(tx.Txs[0])
-		err := mem.internalCheckTx(tx.Txs[0], nil, txInfo)
+		txs := recheckTxMap[types.Namespace(tx.Namespace)]
+		txs = append(txs, tx.Txs[0])
+		recheckTxMap[types.Namespace(tx.Namespace)] = txs
 		txHash := hex.EncodeToString(types.Tx(tx.Txs[0]).Hash())
-		if err != nil {
-			mem.logger.Error("recheckTx list", "tx hash", txHash, "err", err)
-			return
-		}
-		mem.logger.Debug("re check old tx", "tx hash", txHash, "now time", cmttime.Now().String())
-		recheckTxMap[txHash] = true
+		recheckTxNamespace[txHash] = types.Namespace(tx.Namespace)
 	}
-	s3 := cmttime.Now().String()
 
-	for _, memTx := range mempoolTxs {
+	var txs types.Txs
+
+	var mempoolTxs []mempoolTx
+	var nsTable types.NamespaceTable
+	nsTable.Entries = make([]types.NamespaceTableEntries, 0)
+
+	offset := 0
+	memTxNamespace := make(map[string]types.Namespace)
+	recheckCursor := &clist.CElement{}
+	for namespaceId, tx := range mem.txs {
 
 		// Push txs to proxyAppConn
 		// NOTE: globalCb may be called concurrently.
-		txHash := hex.EncodeToString(memTx.tx.Hash())
-		if !recheckTxMap[txHash] {
-			mem.logger.Debug("re check tx", "tx hash", hex.EncodeToString(memTx.tx.Hash()), "now time", cmttime.Now().String())
-			txInfo := TxInfo{NamespaceId: types.Namespace(memTx.namespaceId)}
-
-			err := mem.internalCheckTx(memTx.tx, nil, txInfo)
-			if err != nil {
-				mem.logger.Error("recheckTx", "err", err)
-				return
-			}
-		} else {
-			mem.logger.Info("I have already checked it, there is no need to check again", "tx hash", txHash, "now time", cmttime.Now().String())
+		for e := tx.txs.Front(); e != nil; e = e.Next() {
+			recheckCursor = e
+			memTx := e.Value.(*mempoolTx)
+			mem.logger.Info("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()), "recheckCursor", recheckCursor, "e", e, "tx", hex.EncodeToString(memTx.tx))
+			txs = append(txs, memTx.tx)
+			mempoolTxs = append(mempoolTxs, *memTx)
+			offset++
+			txHash := hex.EncodeToString(memTx.tx.Hash())
+			memTxNamespace[txHash] = namespaceId
+		}
+		namespaceTxs := recheckTxMap[namespaceId]
+		if len(namespaceTxs) > 0 {
+			txs = append(txs, namespaceTxs...)
+			offset = offset + len(namespaceTxs)
+			delete(recheckTxMap, namespaceId)
 		}
 
+		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+			NamespaceId: namespaceId,
+			Offset:      offset,
+		})
+	}
+	for namespaceId, namespaceTx := range recheckTxMap {
+		offset += len(namespaceTx)
+		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+			NamespaceId: namespaceId,
+			Offset:      offset,
+		})
+	}
+	s2 := cmttime.Now().String()
+
+	tx, err := sortTx(txs, nsTable)
+	if err != nil {
+		mem.logger.Error("recheckTx sort tx error", "err", err)
+		return
+	}
+	s3 := cmttime.Now().String()
+
+	for _, memTx := range tx.Txs {
+
+		// Push txs to proxyAppConn
+		// NOTE: globalCb may be called concurrently.
+		txHash := hex.EncodeToString(types.Tx(memTx).Hash())
+		namespace, ok := recheckTxNamespace[txHash]
+		if ok {
+			mem.logger.Info("re check internal tx", "tx hash", txHash, "now time", cmttime.Now().String())
+			txInfo := TxInfo{NamespaceId: types.Namespace(namespace)}
+
+			err := mem.internalCheckTx(memTx, nil, txInfo)
+			if err != nil {
+				mem.logger.Error("recheckTx internal check tx ", "err", err)
+				return
+			}
+		}
+		namespaceId, memOk := memTxNamespace[txHash]
+		if memOk {
+			mem.recheckCursor = recheckCursor
+			mem.logger.Info("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
+			res, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+				Tx:          memTx,
+				Type:        abci.CheckTxType_Recheck,
+				NamespaceId: uint64(namespaceId),
+			})
+			if err != nil {
+				mem.logger.Error("recheckTx tx async ", "err", err)
+				mem.recheckCursor = nil
+				return
+			}
+
+			mem.logger.Error("recheckTx tx async ", "res", res)
+		}
+		mem.recheckCursor = nil
 	}
 
 	s4 := cmttime.Now().String()

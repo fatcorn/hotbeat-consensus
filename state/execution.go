@@ -448,6 +448,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		TxPostCheck(state),
 		recheck,
 		txs,
+		nil,
 	)
 }
 
@@ -518,8 +519,12 @@ func (blockExec *BlockExecutor) Commit(
 	block *types.Block,
 	abciResponse *abci.ResponseFinalizeBlock,
 ) (int64, error) {
+	s1 := cmttime.Now().String()
+
 	blockExec.mempool.Lock()
+
 	defer blockExec.mempool.Unlock()
+	s2 := cmttime.Now().String()
 
 	// while mempool is Locked, flush to ensure all async requests have completed
 	// in the ABCI app before Commit.
@@ -535,6 +540,20 @@ func (blockExec *BlockExecutor) Commit(
 		blockExec.logger.Error("client error during proxyAppConn.CommitSync", "err", err)
 		return 0, err
 	}
+	s3 := cmttime.Now().String()
+	sortFunc := func(txs types.Txs, nsTable types.NamespaceTable) (*abci.ResponseSortTxs, error) {
+		txsRpp, err := blockExec.proxyApp.SortTxs(
+			context.TODO(),
+			&abci.RequestSortTxs{
+				Txs:     txs.ToSliceOfBytes(),
+				NsTable: nsTable.ToProtoTable(),
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+		return txsRpp, err
+	}
 
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
@@ -547,12 +566,19 @@ func (blockExec *BlockExecutor) Commit(
 		TxPostCheck(state),
 		true,
 		state.LastBlockTxs,
+		sortFunc,
 	)
+	s4 := cmttime.Now().String()
+
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
 		"committed state",
 		"height", block.Height,
 		"block_app_hash", fmt.Sprintf("%X", block.AppHash),
+		"lock time", s1,
+		"s2", s2,
+		"s3", s3,
+		"s4", s4,
 	)
 
 	return res.RetainHeight, err
