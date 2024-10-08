@@ -1050,7 +1050,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 		return ErrTxInCache
 	}
 
-	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId)})
+	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
 	if err != nil {
 		mem.logger.Error("RequestCheckTx", "err", err)
 		return ErrCheckTxAsync{Err: err}

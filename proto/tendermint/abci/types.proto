@@ -104,6 +104,7 @@ message RequestCheckTx {
   bytes       tx   = 1;
   CheckTxType type = 2;
   uint64      namespace_id = 3;
+  bool        need_generate_packet = 4;
 }
 
 message RequestCommit {}
