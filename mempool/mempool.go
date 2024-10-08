@@ -80,6 +80,7 @@ type Mempool interface {
 		newPostFn PostCheckFunc,
 		recheck bool,
 		recheckTxs []mempool.Txs,
+		sortTx SortTxFunc,
 	) error
 
 	// FlushAppConn flushes the mempool connection to ensure async callback calls
@@ -156,3 +157,5 @@ func PostCheckMaxGas(maxGas int64) PostCheckFunc {
 
 // TxKey is the fixed length array key used as an index.
 type TxKey [sha256.Size]byte
+
+type SortTxFunc func(txs types.Txs, nsTable types.NamespaceTable) (*abci.ResponseSortTxs, error)

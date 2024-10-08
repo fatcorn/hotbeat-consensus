@@ -448,6 +448,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		TxPostCheck(state),
 		recheck,
 		txs,
+		nil,
 	)
 }
 
@@ -521,6 +522,7 @@ func (blockExec *BlockExecutor) Commit(
 	s1 := cmttime.Now().String()
 
 	blockExec.mempool.Lock()
+
 	defer blockExec.mempool.Unlock()
 	s2 := cmttime.Now().String()
 
@@ -539,6 +541,19 @@ func (blockExec *BlockExecutor) Commit(
 		return 0, err
 	}
 	s3 := cmttime.Now().String()
+	sortFunc := func(txs types.Txs, nsTable types.NamespaceTable) (*abci.ResponseSortTxs, error) {
+		txsRpp, err := blockExec.proxyApp.SortTxs(
+			context.TODO(),
+			&abci.RequestSortTxs{
+				Txs:     txs.ToSliceOfBytes(),
+				NsTable: nsTable.ToProtoTable(),
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+		return txsRpp, err
+	}
 
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
@@ -551,6 +566,7 @@ func (blockExec *BlockExecutor) Commit(
 		TxPostCheck(state),
 		true,
 		state.LastBlockTxs,
+		sortFunc,
 	)
 	s4 := cmttime.Now().String()
 

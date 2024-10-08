@@ -638,6 +638,7 @@ func (mem *CListMempool) Update(
 	postCheck PostCheckFunc,
 	recheck bool,
 	checkTxs []mempool.Txs,
+	sortTx SortTxFunc,
 ) error {
 	// Set height
 	mem.height.Store(height)

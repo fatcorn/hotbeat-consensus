@@ -55,6 +55,7 @@ func (emptyMempool) Update(
 	mempl.PostCheckFunc,
 	bool,
 	[]mempool.Txs,
+	mempl.SortTxFunc,
 ) error {
 	return nil
 }
