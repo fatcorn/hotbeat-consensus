@@ -2251,7 +2251,10 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			return added, nil
 		}
 		for {
-			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, lastBlockTxs, cs.PeerTxList)
+			txsCopy := make(types.Txs, len(lastBlockTxs))
+			copy(txsCopy, lastBlockTxs)
+
+			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList)
 			for i, oldTx := range oldCheckTxs {
 				if len(oldTx) > 0 {
 					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)

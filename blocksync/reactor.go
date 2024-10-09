@@ -452,6 +452,8 @@ FOR_LOOP:
 			for index, vv := range state.LastValidators.Validators {
 				bcR.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 			}
+
+			lastRound := int32(-1)
 			if first.Height == state.LastBlockHeight {
 				if first.Hash().String() == state.LastBlockID.Hash.String() {
 					//state.AppHash = first.AppHash
@@ -464,6 +466,7 @@ FOR_LOOP:
 				state.LastResultsHash = first.LastResultsHash
 				loadBlock := bcR.store.LoadBlock(state.LastBlockHeight)
 				state.LastBlockTime = loadBlock.Time
+				lastRound = loadBlock.LastCommit.Round
 			}
 			// Some sanity checks on heights
 			if state.LastBlockHeight > 0 && state.LastBlockHeight+1 != first.Height {
@@ -594,15 +597,24 @@ FOR_LOOP:
 			vP := state.Validators.Copy().GetProposer().Address.String()
 			if first.Height > state.InitialHeight {
 				if first.LastCommit.Round > 0 {
-					bcR.Logger.Info("update val", "state leader", state.Validators.Copy().GetProposer().Address.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "round", first.LastCommit.Round)
+					priority := first.LastCommit.Round
+					if lastRound >= 0 {
+						priority = priority - lastRound - 1
+					}
+					if priority > 0 {
+						bcR.Logger.Info("update val", "state leader", state.Validators.Copy().GetProposer().Address.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "round", first.LastCommit.Round, "lastRound", lastRound, "priority", priority)
 
-					nValSet := state.Validators.Copy()
-					nValSet.IncrementProposerPriority(first.LastCommit.Round)
-					state.Validators = nValSet
+						nValSet := state.Validators.Copy()
+						nValSet.IncrementProposerPriority(first.LastCommit.Round)
+						state.Validators = nValSet
 
-					nextValSet := state.Validators.Copy()
-					nextValSet.IncrementProposerPriority(1)
-					state.NextValidators = nextValSet
+						nextValSet := state.Validators.Copy()
+						nextValSet.IncrementProposerPriority(1)
+						state.NextValidators = nextValSet
+					} else {
+						bcR.Logger.Info("priority is zero", "state leader", state.Validators.Copy().GetProposer().Address.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "round", first.LastCommit.Round, "lastRound", lastRound)
+					}
+
 				}
 			}
 			preVal := ""
