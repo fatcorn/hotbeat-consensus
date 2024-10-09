@@ -1983,6 +1983,11 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 				cs.Logger.Error("received proposal,check sign error", " pre proposal", proposal, " pre proposer addr", pubKey.Address(), "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round, "Pre leader", cs.state.PreValidators.Proposer.Address.String(), "valid round", cs.ValidRound)
 				return ErrInvalidProposalSignature
 			}
+			if pubKey.Address().String() == cs.privValidatorPubKey.Address().String() {
+				cs.Logger.Error("received last not round proposal", " pre proposal", proposal, "proposal.POLRound", proposal.POLRound, "proposal.Round", proposal.Round)
+				return ErrInvalidProposalSignature
+			}
+
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
 			cs.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
 			cs.state.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
