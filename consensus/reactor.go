@@ -690,7 +690,7 @@ OUTER_LOOP:
 			if totalBlock >= int(heightDiff) {
 				proposals := rs.GetProposalBlock(prs.Height)
 				if proposals.Proposal == nil {
-					logger.Info("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
+					logger.Debug("Get proposal block part nil", "prs height", prs.Height, "rs height", rs.Height)
 				}
 				if proposals.Proposal != nil && proposals.ProposalBlockParts == nil {
 					block := conR.conS.blockStore.LoadBlock(prs.Height)

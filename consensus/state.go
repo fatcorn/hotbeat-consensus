@@ -639,7 +639,7 @@ func (cs *State) reconstructLastCommit(state sm.State) int32 {
 	if state.LastBlockHeight > state.InitialHeight {
 		validRound := cs.blockStore.LoadBlock(state.LastBlockHeight).LastCommit.Round
 
-		extensionsEnabled := state.ConsensusParams.ABCI.VoteExtensionsEnabled(state.LastBlockHeight - 2)
+		extensionsEnabled := state.ConsensusParams.ABCI.VoteExtensionsEnabled(state.LastBlockHeight)
 		if !extensionsEnabled {
 			cs.reconstructSeenCommit(state)
 			return validRound
