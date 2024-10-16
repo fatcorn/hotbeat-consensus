@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"github.com/cometbft/cometbft/types"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/libs/bytes"
@@ -20,12 +21,16 @@ func (env *Environment) ABCIQuery(
 	prove bool,
 	namespaceId uint64,
 ) (*ctypes.ResultABCIQuery, error) {
+	nsId, err := GetTxNamespaceId(env.NamespacePort.NamespaceId, types.Namespace(namespaceId))
+	if err != nil {
+		return nil, err
+	}
 	resQuery, err := env.ProxyAppQuery.Query(context.TODO(), &abci.RequestQuery{
 		Path:        path,
 		Data:        data,
 		Height:      height,
 		Prove:       prove,
-		NamespaceId: namespaceId,
+		NamespaceId: uint64(nsId),
 	})
 	if err != nil {
 		return nil, err
