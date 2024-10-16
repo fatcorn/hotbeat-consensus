@@ -3,7 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
+	abci "github.com/cometbft/cometbft/abci/types"
 	"sort"
+	"strconv"
 
 	"github.com/cometbft/cometbft/libs/bytes"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
@@ -216,6 +218,51 @@ func (env *Environment) BlockResults(_ *rpctypes.Context, heightPtr *int64) (*ct
 		Height:                height,
 		TxsResults:            results.TxResults,
 		FinalizeBlockEvents:   results.Events,
+		ValidatorUpdates:      results.ValidatorUpdates,
+		ConsensusParamUpdates: results.ConsensusParamUpdates,
+	}, nil
+}
+
+func (env *Environment) BlockResultsByNamespace(_ *rpctypes.Context, heightPtr *int64, namespacePtr *uint64) (*ctypes.ResultBlockResults, error) {
+	height, err := env.getHeight(env.BlockStore.Height(), heightPtr)
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := env.StateStore.LoadFinalizeBlockResponse(height)
+	if err != nil {
+		return nil, err
+	}
+
+	resultEvents := make([]abci.Event, 0)
+	if namespacePtr != nil {
+		for _, resultEvent := range results.Events {
+			namespaceId := uint64(0)
+			flag := false
+			for _, attr := range resultEvent.Attributes {
+				if attr.Key == types.EventAttributeKeyNamespace {
+					namespaceId, _ = strconv.ParseUint(attr.Value, 10, 64)
+					flag = true
+					break
+				}
+			}
+			if flag {
+				if *namespacePtr == namespaceId {
+					resultEvents = append(resultEvents, resultEvent)
+				}
+			} else {
+				resultEvents = append(resultEvents, resultEvent)
+			}
+		}
+
+	} else {
+		resultEvents = results.Events
+	}
+
+	return &ctypes.ResultBlockResults{
+		Height:                height,
+		TxsResults:            results.TxResults,
+		FinalizeBlockEvents:   resultEvents,
 		ValidatorUpdates:      results.ValidatorUpdates,
 		ConsensusParamUpdates: results.ConsensusParamUpdates,
 	}, nil

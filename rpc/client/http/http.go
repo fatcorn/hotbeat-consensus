@@ -465,6 +465,24 @@ func (c *baseRPCClient) BlockResults(
 	return result, nil
 }
 
+func (c *baseRPCClient) BlockResultsByNamespace(
+	ctx context.Context,
+	height *int64,
+	namespace *uint64,
+) (*ctypes.ResultBlockResults, error) {
+	result := new(ctypes.ResultBlockResults)
+	params := make(map[string]interface{})
+	if height != nil {
+		params["height"] = height
+	}
+	params["namespace"] = namespace
+	_, err := c.caller.Call(ctx, "block_results_by_namespace", params, result)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (c *baseRPCClient) Header(ctx context.Context, height *int64) (*ctypes.ResultHeader, error) {
 	result := new(ctypes.ResultHeader)
 	params := make(map[string]interface{})

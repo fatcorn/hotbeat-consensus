@@ -171,6 +171,10 @@ func (c *Local) BlockResults(_ context.Context, height *int64) (*ctypes.ResultBl
 	return c.env.BlockResults(c.ctx, height)
 }
 
+func (c *Local) BlockResultsByNamespace(_ context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockResults, error) {
+	return c.env.BlockResultsByNamespace(c.ctx, height, namespace)
+}
+
 func (c *Local) Header(_ context.Context, height *int64) (*ctypes.ResultHeader, error) {
 	return c.env.Header(c.ctx, height)
 }

@@ -430,6 +430,49 @@ func (c *Client) BlockResults(ctx context.Context, height *int64) (*ctypes.Resul
 	return res, nil
 }
 
+func (c *Client) BlockResultsByNamespace(ctx context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockResults, error) {
+	var h int64
+	if height == nil {
+		res, err := c.next.Status(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("can't get latest height: %w", err)
+		}
+		// Can't return the latest block results here because we won't be able to
+		// prove them. Return the results for the previous block instead.
+		h = res.SyncInfo.LatestBlockHeight - 1
+	} else {
+		h = *height
+	}
+
+	res, err := c.next.BlockResultsByNamespace(ctx, &h, namespace)
+	if err != nil {
+		return nil, err
+	}
+
+	// Validate res.
+	if res.Height <= 0 {
+		return nil, errNegOrZeroHeight
+	}
+
+	// Update the light client if we're behind.
+	nextHeight := h + 1
+	trustedBlock, err := c.updateLightClientIfNeededTo(ctx, &nextHeight)
+	if err != nil {
+		return nil, err
+	}
+
+	// Build a Merkle tree out of the above 3 binary slices.
+	rH := state.TxResultsHash(res.TxsResults)
+
+	// Verify block results.
+	if !bytes.Equal(rH, trustedBlock.LastResultsHash) {
+		return nil, fmt.Errorf("last results %X does not match with trusted last results %X",
+			rH, trustedBlock.LastResultsHash)
+	}
+
+	return res, nil
+}
+
 // Header fetches and verifies the header directly via the light client
 func (c *Client) Header(ctx context.Context, height *int64) (*ctypes.ResultHeader, error) {
 	lb, err := c.updateLightClientIfNeededTo(ctx, height)

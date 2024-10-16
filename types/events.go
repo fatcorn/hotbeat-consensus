@@ -40,6 +40,8 @@ const (
 	EventPropose          = "Propose"
 	EventRequestTx        = "RequestTx"
 	EventResponseTx       = "ResponseTx"
+
+	EventAttributeKeyNamespace = "namespace"
 )
 
 // ENCODING / DECODING

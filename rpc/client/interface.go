@@ -93,6 +93,7 @@ type SignClient interface {
 	) (*ctypes.ResultBlockSearch, error)
 
 	BlockTxsByNamespace(_ context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockTxs, error)
+	BlockResultsByNamespace(ctx context.Context, height *int64, namespace *uint64) (*ctypes.ResultBlockResults, error)
 }
 
 // HistoryClient provides access to data from genesis to now in large chunks.
