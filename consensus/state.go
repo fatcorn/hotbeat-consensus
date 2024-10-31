@@ -13,7 +13,6 @@ import (
 	"os"
 	"runtime/debug"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/cosmos/gogoproto/proto"
@@ -2355,13 +2354,13 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		stateCopy := cs.state.Copy()
 		// Execute and commit the block, update and save the state, and update the mempool.
 		// NOTE The block.AppHash wont reflect these txs until the next block.
-		lastBlockHeight := cs.state.LastBlockHeight
-		csHeight := cs.Height
-		lastBlockId := cs.state.LastBlockID
-		appHash := cs.state.AppHash
-		lastResultsHash := cs.state.LastResultsHash
-		lastBlockTime := cs.state.LastBlockTime
-		deplicateBlock := false
+		//lastBlockHeight := cs.state.LastBlockHeight
+		//csHeight := cs.Height
+		//lastBlockId := cs.state.LastBlockID
+		//appHash := cs.state.AppHash
+		//lastResultsHash := cs.state.LastResultsHash
+		//lastBlockTime := cs.state.LastBlockTime
+		//deplicateBlock := false
 		if block.Height == stateCopy.LastBlockHeight {
 			loadBlock := cs.blockStore.LoadBlock(block.Height)
 			preLoadBlock := cs.blockStore.LoadBlock(block.Height - 1)
@@ -2387,7 +2386,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockTime = preLoadBlock.Time
 			stateCopy.LastBlockTime = preLoadBlock.Time
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
-			deplicateBlock = true
+			//deplicateBlock = true
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}
@@ -2396,40 +2395,40 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 		}
 
-		var wg sync.WaitGroup
-		defer wg.Wait()
-		// Validate proposal block, from consensus' perspective
-		err := cs.blockExec.ValidateBlockWithFallBack(cs.state, proposalBlockPart.ProposalBlock, func() {
-			wg.Add(1)
-			defer wg.Done()
-			voteType := cmtproto.ProposalTimeoutType
-			//meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
-
-			prsBlock := cs.blockStore.LoadBlock(block.Height - 1)
-
-			blockTxKeys, err := prsBlock.ToTxKeys()
-			if err != nil {
-				cs.Logger.Error("Could not load block", "err", err)
-				return
-			}
-			txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
-			lastRound := block.LastCommit.Round + 1
-			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound)
-		})
-		if err != nil {
-			// ProposalBlock is invalid
-			cs.Logger.Error("handle complete proposal : consensus deems this block invalid;",
-				"err", err)
-			if deplicateBlock {
-				cs.state.LastBlockHeight = lastBlockHeight
-				cs.Height = csHeight
-				cs.state.LastBlockID = lastBlockId
-				cs.state.AppHash = appHash
-				cs.state.LastResultsHash = lastResultsHash
-				cs.state.LastBlockTime = lastBlockTime
-			}
-			return
-		}
+		//var wg sync.WaitGroup
+		//defer wg.Wait()
+		//// Validate proposal block, from consensus' perspective
+		//err := cs.blockExec.ValidateBlockWithFallBack(cs.state, proposalBlockPart.ProposalBlock, func() {
+		//	wg.Add(1)
+		//	defer wg.Done()
+		//	voteType := cmtproto.ProposalTimeoutType
+		//	//meta := cs.blockStore.LoadBlockMeta(block.Height - 1)
+		//
+		//	prsBlock := cs.blockStore.LoadBlock(block.Height - 1)
+		//
+		//	blockTxKeys, err := prsBlock.ToTxKeys()
+		//	if err != nil {
+		//		cs.Logger.Error("Could not load block", "err", err)
+		//		return
+		//	}
+		//	txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
+		//	lastRound := block.LastCommit.Round + 1
+		//	go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound)
+		//})
+		//if err != nil {
+		//	// ProposalBlock is invalid
+		//	cs.Logger.Error("handle complete proposal : consensus deems this block invalid;",
+		//		"err", err)
+		//	if deplicateBlock {
+		//		cs.state.LastBlockHeight = lastBlockHeight
+		//		cs.Height = csHeight
+		//		cs.state.LastBlockID = lastBlockId
+		//		cs.state.AppHash = appHash
+		//		cs.state.LastResultsHash = lastResultsHash
+		//		cs.state.LastBlockTime = lastBlockTime
+		//	}
+		//	return
+		//}
 
 		go cs.enterPrevote(blockHeight, round)
 
