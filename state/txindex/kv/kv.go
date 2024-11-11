@@ -108,8 +108,9 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 			return err
 		}
 	}
+	err := storeBatch.Write()
 
-	return storeBatch.WriteSync()
+	return err
 }
 
 // Index indexes a single transaction using the given list of events. Each key

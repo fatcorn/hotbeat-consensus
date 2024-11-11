@@ -26,8 +26,18 @@ type DBProvider func(*DBContext) (dbm.DB, error)
 func DefaultDBProvider(ctx *DBContext) (dbm.DB, error) {
 	dbType := dbm.BackendType(ctx.Config.DBBackend)
 	opts := ctx.Config.DBOpts
+	var err error
+	var db dbm.DB
 	if opts != "" {
-		return dbm.NewDBWithOpts(ctx.ID, dbType, ctx.Config.DBDir(), opts)
+		db, err = dbm.NewDBWithOpts(ctx.ID, dbType, ctx.Config.DBDir(), opts)
+		if err != nil {
+			return db, err
+		}
+	} else {
+		db, err = dbm.NewDB(ctx.ID, dbType, ctx.Config.DBDir())
+		if err != nil {
+			return db, err
+		}
 	}
-	return dbm.NewDB(ctx.ID, dbType, ctx.Config.DBDir())
+	return dbm.NewCacheDB(db, 10000)
 }

@@ -82,8 +82,8 @@ func (idx *BlockerIndexer) Index(bh types.EventDataNewBlockEvents) error {
 	if err := idx.indexEvents(batch, bh.Events, height); err != nil {
 		return fmt.Errorf("failed to index FinalizeBlock events: %w", err)
 	}
-
-	return batch.WriteSync()
+	err = batch.Write()
+	return err
 }
 
 // Search performs a query for block heights that match a given FinalizeBlock

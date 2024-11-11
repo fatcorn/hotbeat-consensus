@@ -3,14 +3,13 @@ package types
 import (
 	"context"
 	"fmt"
-
 	"github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/libs/log"
 	cmtpubsub "github.com/cometbft/cometbft/libs/pubsub"
 	"github.com/cometbft/cometbft/libs/service"
 )
 
-const defaultCapacity = 0
+const defaultCapacity = 6000
 
 type EventBusSubscriber interface {
 	Subscribe(ctx context.Context, subscriber string, query cmtpubsub.Query, outCapacity ...int) (Subscription, error)
@@ -188,7 +187,7 @@ func (b *EventBus) PublishEventPropose(data EventDataRoundState) error {
 // will be overwritten.
 func (b *EventBus) PublishEventTx(data EventDataTx) error {
 	// no explicit deadline for publishing events
-	ctx := context.Background()
+	//ctx := context.Background()
 
 	events := b.validateAndStringifyEvents(data.Result.Events, b.Logger.With("tx", data.Tx))
 
@@ -196,8 +195,8 @@ func (b *EventBus) PublishEventTx(data EventDataTx) error {
 	events[EventTypeKey] = append(events[EventTypeKey], EventTx)
 	events[TxHashKey] = append(events[TxHashKey], fmt.Sprintf("%X", Tx(data.Tx).Hash()))
 	events[TxHeightKey] = append(events[TxHeightKey], fmt.Sprintf("%d", data.Height))
-
-	return b.pubsub.PublishWithEvents(ctx, data, events)
+	//return nil
+	return b.pubsub.PublishWithEvents(context.Background(), data, events)
 }
 
 func (b *EventBus) PublishEventNewRoundStep(data EventDataRoundState) error {

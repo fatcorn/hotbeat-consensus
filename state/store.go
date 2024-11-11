@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cosmos/gogoproto/proto"
 
@@ -500,6 +501,7 @@ func (store dbStore) LoadLastFinalizeBlockResponse(height int64) (*abci.Response
 //
 // CONTRACT: height must be monotonically increasing every time this is called.
 func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.ResponseFinalizeBlock) error {
+	t1 := time.Now()
 	var dtxs []*abci.ExecTxResult
 	// strip nil values,
 	for _, tx := range resp.TxResults {
@@ -508,6 +510,7 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 		}
 	}
 	resp.TxResults = dtxs
+	t2 := time.Now()
 
 	// If the flag is false then we save the ABCIResponse. This can be used for the /BlockResults
 	// query or to reindex an event using the command line.
@@ -520,6 +523,7 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 			return err
 		}
 	}
+	t3 := time.Now()
 
 	// We always save the last ABCI response for crash recovery.
 	// This overwrites the previous saved ABCI Response.
@@ -531,8 +535,11 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	if err != nil {
 		return err
 	}
-
-	return store.db.SetSync(lastABCIResponseKey, bz)
+	t4 := time.Now()
+	err = store.db.Set(lastABCIResponseKey, bz)
+	t5 := time.Now()
+	println("save response ", "append tx", t2.Sub(t1).String(), "db set", t3.Sub(t2).String(), "marshal", t4.Sub(t3).String(), "set sync", t5.Sub(t4).String())
+	return err
 }
 
 //-----------------------------------------------------------------------------

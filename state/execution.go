@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmttime "github.com/cometbft/cometbft/types/time"
+	"sync"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -308,7 +309,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	if err := validateBlock(state, block); err != nil {
 		return state, ErrInvalidBlock(err)
 	}
-	s0 := cmttime.Now().String()
+	s0 := cmttime.Now()
 
 	startTime := time.Now().UnixNano()
 	abciResponse, err := blockExec.proxyApp.FinalizeBlock(context.TODO(), &abci.RequestFinalizeBlock{
@@ -347,12 +348,13 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	fail.Fail() // XXX
 
-	s1 := cmttime.Now().String()
+	s1 := cmttime.Now()
 
 	// Save the results before we commit.
 	if err := blockExec.store.SaveFinalizeBlockResponse(block.Height, abciResponse); err != nil {
 		return state, err
 	}
+	s11 := cmttime.Now()
 
 	fail.Fail() // XXX
 
@@ -373,6 +375,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	if abciResponse.ConsensusParamUpdates != nil {
 		blockExec.metrics.ConsensusParamUpdates.Add(1)
 	}
+	s12 := cmttime.Now()
 
 	state.AppHash = abciResponse.AppHash
 	state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
@@ -386,7 +389,8 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	blockExec.evpool.Update(state, block.Evidence.Evidence)
 
 	fail.Fail() // XXX
-	s2 := cmttime.Now().String()
+	s2 := cmttime.Now()
+	println("save finalized block time", "save time", s11.Sub(s1).String(), "validator updates", s12.Sub(s11).String(), "uddate state ", s2.Sub(s12).String())
 
 	// Lock mempool, commit app state, update mempoool.
 	retainHeight, err := blockExec.Commit(state, block, abciResponse)
@@ -408,14 +412,14 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
 		}
 	}
-	s3 := cmttime.Now().String()
+	s3 := cmttime.Now()
 
 	// Events are fired after everything else.
 	// NOTE: if we crash between Commit and Save, events wont be fired during replay
 	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
-	s4 := cmttime.Now().String()
+	s4 := cmttime.Now()
 
-	blockExec.logger.Info("block exec ", "s0", s0, "s1", s1, "s2", s2, "s3", s3, "s4", s4, "len", block.Txs.Len())
+	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "save response", s2.Sub(s1).String(), "commit block", s3.Sub(s2).String(), "fireEvents", s4.Sub(s3).String(), "len", block.Txs.Len())
 	return state, nil
 }
 
@@ -831,6 +835,7 @@ func fireEvents(
 	abciResponse *abci.ResponseFinalizeBlock,
 	validatorUpdates []*types.Validator,
 ) {
+	t1 := time.Now()
 	if err := eventBus.PublishEventNewBlock(types.EventDataNewBlock{
 		Block:               block,
 		BlockID:             blockID,
@@ -838,12 +843,14 @@ func fireEvents(
 	}); err != nil {
 		logger.Error("failed publishing new block", "err", err)
 	}
+	t2 := time.Now()
 
 	if err := eventBus.PublishEventNewBlockHeader(types.EventDataNewBlockHeader{
 		Header: block.Header,
 	}); err != nil {
 		logger.Error("failed publishing new block header", "err", err)
 	}
+	t3 := time.Now()
 
 	if err := eventBus.PublishEventNewBlockEvents(types.EventDataNewBlockEvents{
 		Height: block.Height,
@@ -852,6 +859,7 @@ func fireEvents(
 	}); err != nil {
 		logger.Error("failed publishing new block events", "err", err)
 	}
+	t4 := time.Now()
 
 	if len(block.Evidence.Evidence) != 0 {
 		for _, ev := range block.Evidence.Evidence {
@@ -863,21 +871,29 @@ func fireEvents(
 			}
 		}
 	}
-
+	t5 := time.Now()
+	var wg sync.WaitGroup
+	wg.Add(block.Data.Txs.Len())
 	for i, tx := range block.Data.Txs {
-		namespaceId, err := block.GetTxNamespaceIdByIndex(int32(i))
-		if err != nil {
-			logger.Error("failed get tx namespace by index", "err", err)
-		}
-		if err := eventBus.PublishEventTx(types.EventDataTx{NamespaceId: types.Namespace(namespaceId), TxResult: abci.TxResult{
-			Height: block.Height,
-			Index:  uint32(i),
-			Tx:     tx,
-			Result: *(abciResponse.TxResults[i]),
-		}}); err != nil {
-			logger.Error("failed publishing event TX", "err", err)
-		}
+		go func(index int, newTx types.Tx) {
+			defer wg.Done()
+			namespaceId, err := block.GetTxNamespaceIdByIndex(int32(index))
+			if err != nil {
+				logger.Error("failed get tx namespace by index", "err", err)
+			}
+			if err := eventBus.PublishEventTx(types.EventDataTx{NamespaceId: types.Namespace(namespaceId), TxResult: abci.TxResult{
+				Height: block.Height,
+				Index:  uint32(index),
+				Tx:     newTx,
+				Result: *(abciResponse.TxResults[index]),
+			}}); err != nil {
+				logger.Error("failed publishing event TX", "err", err)
+			}
+		}(i, tx)
+
 	}
+	wg.Wait()
+	t6 := time.Now()
 
 	if len(validatorUpdates) > 0 {
 		if err := eventBus.PublishEventValidatorSetUpdates(
@@ -885,6 +901,8 @@ func fireEvents(
 			logger.Error("failed publishing event", "err", err)
 		}
 	}
+	t7 := time.Now()
+	println("fire event", "publish new block", t2.Sub(t1).String(), "publish new block header", t3.Sub(t2).String(), "new block event", t4.Sub(t3).String(), "NewEvidence", t5.Sub(t4).String(), "event tx data", t6.Sub(t5).String(), "PublishEventValidatorSetUpdates", t7.Sub(t6).String())
 }
 
 //----------------------------------------------------------------------------------------------------
