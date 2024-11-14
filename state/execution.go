@@ -303,7 +303,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 // from outside this package to process and commit an entire block.
 // It takes a blockID to avoid recomputing the parts hash.
 func (blockExec *BlockExecutor) ApplyBlock(
-	state State, blockID types.BlockID, block *types.Block,
+	state State, blockID types.BlockID, block *types.Block, blockTxKeys *types.BlockTxKeys,
 ) (State, error) {
 
 	if err := validateBlock(state, block); err != nil {
@@ -416,7 +416,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	// Events are fired after everything else.
 	// NOTE: if we crash between Commit and Save, events wont be fired during replay
-	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates)
+	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates, blockTxKeys)
 	s4 := cmttime.Now()
 
 	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "save response", s2.Sub(s1).String(), "commit block", s3.Sub(s2).String(), "fireEvents", s4.Sub(s3).String(), "len", block.Txs.Len())
@@ -834,6 +834,7 @@ func fireEvents(
 	blockID types.BlockID,
 	abciResponse *abci.ResponseFinalizeBlock,
 	validatorUpdates []*types.Validator,
+	blockTxKeys *types.BlockTxKeys,
 ) {
 	t1 := time.Now()
 	if err := eventBus.PublishEventNewBlock(types.EventDataNewBlock{
@@ -875,9 +876,15 @@ func fireEvents(
 	var wg sync.WaitGroup
 	wg.Add(block.Data.Txs.Len())
 	for i, tx := range block.Data.Txs {
-		go func(index int, newTx types.Tx) {
+		var hash []byte
+		if blockTxKeys != nil {
+			hash = blockTxKeys.TxKeys[i][:]
+		}
+		go func(index int, newTx types.Tx, hash []byte) {
 			defer wg.Done()
+			//startTime := time.Now()
 			namespaceId, err := block.GetTxNamespaceIdByIndex(int32(index))
+			//t1 := time.Now()
 			if err != nil {
 				logger.Error("failed get tx namespace by index", "err", err)
 			}
@@ -886,10 +893,12 @@ func fireEvents(
 				Index:  uint32(index),
 				Tx:     newTx,
 				Result: *(abciResponse.TxResults[index]),
-			}}); err != nil {
+			}}, hash); err != nil {
 				logger.Error("failed publishing event TX", "err", err)
 			}
-		}(i, tx)
+			//t2 := time.Now()
+			//fmt.Printf("event tx data get namespaceId use time %v,  PublishEventTx use time %v\n", t1.Sub(startTime).String(), t2.Sub(t1).String())
+		}(i, tx, hash)
 
 	}
 	wg.Wait()

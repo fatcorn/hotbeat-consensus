@@ -543,7 +543,7 @@ func (h *Handshaker) replayBlock(state sm.State, height int64, proxyApp proxy.Ap
 		state.Validators = state.Validators.CopyIncrementProposerPriority(block.LastCommit.Round)
 		state.NextValidators = state.Validators.CopyIncrementProposerPriority(1)
 	}
-	state, err = blockExec.ApplyBlock(state, blockId, block)
+	state, err = blockExec.ApplyBlock(state, blockId, block, keys)
 	if err != nil {
 		return sm.State{}, err
 	}
