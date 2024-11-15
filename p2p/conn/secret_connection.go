@@ -219,13 +219,13 @@ func (sc *SecretConnection) Write(data []byte) (n int, err error) {
 
 			// encrypt the frame
 			if sc.remPubKey != nil {
-				println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame), "remPubKey", sc.remPubKey.Address())
+				println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame), "remPubKey", sc.remPubKey.Address().String())
 			} else {
 				println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame))
 			}
 			sc.sendAead.Seal(sealedFrame[:0], sc.sendNonce[:], frame, nil)
 			if sc.remPubKey != nil {
-				println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]), "remPubKey", sc.remPubKey.Address(), "sealedFrame", hex.EncodeToString(sealedFrame))
+				println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]), "remPubKey", sc.remPubKey.Address().String(), "sealedFrame", hex.EncodeToString(sealedFrame))
 			} else {
 				println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]), "sealedFrame", hex.EncodeToString(sealedFrame))
 			}
