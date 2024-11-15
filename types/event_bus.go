@@ -9,7 +9,7 @@ import (
 	"github.com/cometbft/cometbft/libs/service"
 )
 
-const defaultCapacity = 6000
+const defaultCapacity = 20000
 
 type EventBusSubscriber interface {
 	Subscribe(ctx context.Context, subscriber string, query cmtpubsub.Query, outCapacity ...int) (Subscription, error)
@@ -110,20 +110,22 @@ func (b *EventBus) Publish(eventType string, eventData TMEventData) error {
 // "{event.Type}.{attribute.Key}" and the value is each attribute's value.
 func (b *EventBus) validateAndStringifyEvents(events []types.Event, logger log.Logger) map[string][]string {
 	result := make(map[string][]string)
-	for _, event := range events {
-		if len(event.Type) == 0 {
-			logger.Debug("Got an event with an empty type (skipping)", "event", event)
+	for i := 0; i < len(events); i++ {
+		if len(events[i].Type) == 0 {
+			logger.Debug("Got an event with an empty type (skipping)", "event", events[i])
 			continue
 		}
+		//fmt.Printf("validateAndStringifyEvents event Attributes len %v \n", len(event.GetAttributes()))
 
-		for _, attr := range event.Attributes {
-			if len(attr.Key) == 0 {
-				logger.Debug("Got an event attribute with an empty key(skipping)", "event", event)
+		for j := 0; j < len(events[i].Attributes); j++ {
+
+			if len(events[i].Attributes[j].Key) == 0 {
+				logger.Debug("Got an event attribute with an empty key(skipping)", "event", events[i])
 				continue
 			}
 
-			compositeTag := fmt.Sprintf("%s.%s", event.Type, attr.Key)
-			result[compositeTag] = append(result[compositeTag], attr.Value)
+			compositeTag := fmt.Sprintf("%s.%s", events[i].Type, events[i].Attributes[j].Key)
+			result[compositeTag] = append(result[compositeTag], events[i].Attributes[j].Value)
 		}
 	}
 
@@ -185,18 +187,32 @@ func (b *EventBus) PublishEventPropose(data EventDataRoundState) error {
 // PublishEventTx publishes tx event with events from Result. Note it will add
 // predefined keys (EventTypeKey, TxHashKey). Existing events with the same keys
 // will be overwritten.
-func (b *EventBus) PublishEventTx(data EventDataTx) error {
+func (b *EventBus) PublishEventTx(data EventDataTx, hash []byte) error {
 	// no explicit deadline for publishing events
 	//ctx := context.Background()
 
+	var txHash []byte
+	if hash != nil {
+		txHash = hash
+	} else {
+		txHash = Tx(data.Tx).Hash()
+	}
+
+	//startTime := time.Now()
 	events := b.validateAndStringifyEvents(data.Result.Events, b.Logger.With("tx", data.Tx))
+	//t1 := time.Now()
 
 	// add predefined compositeKeys
 	events[EventTypeKey] = append(events[EventTypeKey], EventTx)
-	events[TxHashKey] = append(events[TxHashKey], fmt.Sprintf("%X", Tx(data.Tx).Hash()))
+	events[TxHashKey] = append(events[TxHashKey], fmt.Sprintf("%X", txHash))
 	events[TxHeightKey] = append(events[TxHeightKey], fmt.Sprintf("%d", data.Height))
+
+	result := b.pubsub.PublishWithEvents(context.Background(), data, events)
+	//t2 := time.Now()
+
+	//fmt.Printf("PublishEventTx t1 spend %v, t2 spend %v\n", t1.Sub(startTime).String(), t2.Sub(t1).String())
 	//return nil
-	return b.pubsub.PublishWithEvents(context.Background(), data, events)
+	return result
 }
 
 func (b *EventBus) PublishEventNewRoundStep(data EventDataRoundState) error {
@@ -279,7 +295,7 @@ func (NopEventBus) PublishEventVote(EventDataVote) error {
 	return nil
 }
 
-func (NopEventBus) PublishEventTx(EventDataTx) error {
+func (NopEventBus) PublishEventTx(EventDataTx, []byte) error {
 	return nil
 }
 

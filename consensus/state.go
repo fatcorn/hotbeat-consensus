@@ -1834,6 +1834,8 @@ func (cs *State) finalizeCommit(height int64) {
 	// Create a copy of the state for staging and an event cache for txs.
 	stateCopy := cs.state.Copy()
 
+	proposalBlockPart := cs.RoundState.GetProposalBlockPart(height, cs.Round)
+
 	// Execute and commit the block, update and save the state, and update the mempool.
 	// NOTE The block.AppHash wont reflect these txs until the next block.
 	stateCopy, err := cs.blockExec.ApplyBlock(
@@ -1843,6 +1845,7 @@ func (cs *State) finalizeCommit(height int64) {
 			PartSetHeader: blockParts.Header(),
 		},
 		block,
+		proposalBlockPart.BlockTxKeys,
 	)
 	if err != nil {
 		panic(fmt.Sprintf("failed to apply block; error %v", err))
@@ -2525,6 +2528,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 				PartSetHeader: blockParts.Header(),
 			},
 			block,
+			proposalBlockPart.BlockTxKeys,
 		)
 
 		if len(cs.state.LastBlockTxs) > 0 {
