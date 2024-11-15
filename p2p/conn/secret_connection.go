@@ -6,6 +6,7 @@ import (
 	crand "crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -217,7 +218,9 @@ func (sc *SecretConnection) Write(data []byte) (n int, err error) {
 			copy(frame[dataLenSize:], chunk)
 
 			// encrypt the frame
+			println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame))
 			sc.sendAead.Seal(sealedFrame[:0], sc.sendNonce[:], frame, nil)
+			println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]))
 			incrNonce(sc.sendNonce)
 			// end encryption
 
