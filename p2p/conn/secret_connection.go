@@ -218,9 +218,9 @@ func (sc *SecretConnection) Write(data []byte) (n int, err error) {
 			copy(frame[dataLenSize:], chunk)
 
 			// encrypt the frame
-			println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame))
+			println("sc send aead seal", "sealed frame", hex.EncodeToString(sealedFrame[:0]), "send nonce", hex.EncodeToString(sc.sendNonce[:]), "frame", hex.EncodeToString(frame), "remPubKey", sc.remPubKey.Address())
 			sc.sendAead.Seal(sealedFrame[:0], sc.sendNonce[:], frame, nil)
-			println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]))
+			println("sen aead end=======", "nonce", hex.EncodeToString(sc.sendNonce[:]), "remPubKey", sc.remPubKey.Address(), "sealedFrame", hex.EncodeToString(sealedFrame))
 			incrNonce(sc.sendNonce)
 			// end encryption
 
