@@ -512,6 +512,26 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	resp.TxResults = dtxs
 	t2 := time.Now()
 
+	type ResponseMarshalRet struct {
+		ret []byte
+		err error
+	}
+
+	respChan := make(chan ResponseMarshalRet, 1)
+	go func() {
+		// We always save the last ABCI response for crash recovery.
+		// This overwrites the previous saved ABCI Response.
+		response := &cmtstate.ABCIResponsesInfo{
+			ResponseFinalizeBlock: resp,
+			Height:                height,
+		}
+		bz, err := response.Marshal()
+		respChan <- ResponseMarshalRet{
+			ret: bz,
+			err: err,
+		}
+	}()
+
 	// If the flag is false then we save the ABCIResponse. This can be used for the /BlockResults
 	// query or to reindex an event using the command line.
 	if !store.DiscardABCIResponses {
@@ -525,18 +545,13 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	}
 	t3 := time.Now()
 
-	// We always save the last ABCI response for crash recovery.
-	// This overwrites the previous saved ABCI Response.
-	response := &cmtstate.ABCIResponsesInfo{
-		ResponseFinalizeBlock: resp,
-		Height:                height,
+	ret := <-respChan
+	if ret.err != nil {
+		return ret.err
 	}
-	bz, err := response.Marshal()
-	if err != nil {
-		return err
-	}
+
 	t4 := time.Now()
-	err = store.db.Set(lastABCIResponseKey, bz)
+	err := store.db.Set(lastABCIResponseKey, ret.ret)
 	t5 := time.Now()
 	println("save response ", "append tx", t2.Sub(t1).String(), "db set", t3.Sub(t2).String(), "marshal", t4.Sub(t3).String(), "set sync", t5.Sub(t4).String())
 	return err
