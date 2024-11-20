@@ -790,12 +790,12 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.Namesp
 
 	offset := 0
 	for namespaceId, tx := range mem.txs {
-		for e := tx.txs.Front(); e != nil; e = e.Next() {
+		for e := tx.txs.Front(); e != nil && len(txs) < max; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
 			txs = append(txs, memTx.tx)
 			offset++
 		}
-		if tx.txs.Len() > 0 {
+		if len(txs) > 0 {
 			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
 				NamespaceId: namespaceId,
 				Offset:      offset,
@@ -862,8 +862,10 @@ func (mem *NamespaceMempool) Update(
 	// Either recheck non-committed txs to see if they became invalid
 	// or just notify there're some txs left.
 	if mem.config.Recheck && recheck {
-		mem.logger.Debug("recheck txs", "numtxs", mem.Size(), "height", height)
+		s1 := time.Now()
 		mem.recheckTxs(recheckTxs, sortTx)
+		mem.logger.Info("recheck txs", "numtxs", mem.Size(), "height", height, "use", time.Since(s1).String())
+
 		// At this point, mem.txs are being rechecked.
 		// mem.recheckCursor re-scans mem.txs and possibly removes some txs.
 		// Before mem.Reap(), we should wait for mem.recheckCursor to be nil.
