@@ -3,6 +3,7 @@ package mempool
 import (
 	"context"
 	"encoding/hex"
+	"fmt"
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
@@ -17,6 +18,7 @@ import (
 	"math"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // NamespaceMempool is an ordered in-memory pool for transactions before they are
@@ -814,6 +816,7 @@ func (mem *NamespaceMempool) Update(
 	recheckTxs []mempool.Txs,
 	sortTx SortTxFunc,
 ) error {
+	startTime := time.Now()
 	// Set height
 	mem.height.Store(height)
 	mem.notifiedTxsAvailable.Store(false)
@@ -824,6 +827,7 @@ func (mem *NamespaceMempool) Update(
 	if postCheck != nil {
 		mem.postCheck = postCheck
 	}
+	t1 := time.Now()
 
 	for i, tx := range txs {
 		if txResults[i].Code == abci.CodeTypeOK {
@@ -853,6 +857,8 @@ func (mem *NamespaceMempool) Update(
 		}
 	}
 
+	t2 := time.Now()
+
 	// Either recheck non-committed txs to see if they became invalid
 	// or just notify there're some txs left.
 	if mem.config.Recheck && recheck {
@@ -870,6 +876,10 @@ func (mem *NamespaceMempool) Update(
 	// Update metrics
 	mem.metrics.Size.Set(float64(mem.Size()))
 	mem.metrics.SizeBytes.Set(float64(mem.SizeBytes()))
+
+	t3 := time.Now()
+
+	fmt.Printf("NamespaceMempool Update spend time t1 %v, t2 %v, t3 %v \n", t1.Sub(startTime).String(), t2.Sub(t1).String(), t3.Sub(t2).String())
 
 	return nil
 }

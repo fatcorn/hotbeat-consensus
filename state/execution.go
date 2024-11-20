@@ -350,76 +350,126 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	s1 := cmttime.Now()
 
-	// Save the results before we commit.
-	if err := blockExec.store.SaveFinalizeBlockResponse(block.Height, abciResponse); err != nil {
-		return state, err
-	}
-	s11 := cmttime.Now()
-
-	fail.Fail() // XXX
-
-	// validate the validator updates and convert to CometBFT types
-	err = validateValidatorUpdates(abciResponse.ValidatorUpdates, state.ConsensusParams.Validator)
-	if err != nil {
-		return state, fmt.Errorf("error in validator updates: %v", err)
+	funcExeRetChans := make([]chan interface{}, 3)
+	for i := 0; i < 3; i++ {
+		funcExeRetChans[i] = make(chan interface{}, 1)
 	}
 
 	validatorUpdates, err := types.PB2TM.ValidatorUpdates(abciResponse.ValidatorUpdates)
-	if err != nil {
-		return state, err
-	}
-	if len(validatorUpdates) > 0 {
-		blockExec.logger.Info("updates to validators", "updates", types.ValidatorListString(validatorUpdates))
-		blockExec.metrics.ValidatorSetUpdates.Add(1)
-	}
-	if abciResponse.ConsensusParamUpdates != nil {
-		blockExec.metrics.ConsensusParamUpdates.Add(1)
-	}
-	s12 := cmttime.Now()
 
-	state.AppHash = abciResponse.AppHash
-	state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
-	// Update the state with the block and responses.
-	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
-	if err != nil {
-		return state, fmt.Errorf("commit failed for application: %v", err)
-	}
-
-	// Update evpool with the latest state.
-	blockExec.evpool.Update(state, block.Evidence.Evidence)
-
-	fail.Fail() // XXX
 	s2 := cmttime.Now()
-	println("save finalized block time", "save time", s11.Sub(s1).String(), "validator updates", s12.Sub(s11).String(), "uddate state ", s2.Sub(s12).String())
 
-	// Lock mempool, commit app state, update mempoool.
-	retainHeight, err := blockExec.Commit(state, block, abciResponse)
-	if err != nil {
-		return state, fmt.Errorf("commit failed for application: %v", err)
-	}
-	// Update the app hash and save the state.
-	if err := blockExec.store.Save(state); err != nil {
-		return state, err
-	}
+	func0 := func() {
+		// Save the results before we commit.
+		if err := blockExec.store.SaveFinalizeBlockResponse(block.Height, abciResponse); err != nil {
+			funcExeRetChans[0] <- err
+			return
+		}
+		s11 := cmttime.Now()
 
-	fail.Fail() // XXX
+		fail.Fail() // XXX
 
-	if retainHeight > 0 {
-		pruned, err := blockExec.pruneBlocks(retainHeight, state)
+		// validate the validator updates and convert to CometBFT types
+		err = validateValidatorUpdates(abciResponse.ValidatorUpdates, state.ConsensusParams.Validator)
 		if err != nil {
-			blockExec.logger.Error("failed to prune blocks", "retain_height", retainHeight, "err", err)
-		} else {
-			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
+			funcExeRetChans[0] <- fmt.Errorf("error in validator updates: %v", err)
+			return
+		}
+
+		if err != nil {
+			funcExeRetChans[0] <- err
+			return
+		}
+		if len(validatorUpdates) > 0 {
+			blockExec.logger.Info("updates to validators", "updates", types.ValidatorListString(validatorUpdates))
+			blockExec.metrics.ValidatorSetUpdates.Add(1)
+		}
+		if abciResponse.ConsensusParamUpdates != nil {
+			blockExec.metrics.ConsensusParamUpdates.Add(1)
+		}
+		s12 := cmttime.Now()
+
+		state.AppHash = abciResponse.AppHash
+		state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
+		// Update the state with the block and responses.
+		state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
+		if err != nil {
+			funcExeRetChans[0] <- fmt.Errorf("commit failed for application: %v", err)
+			return
+		}
+
+		// Update evpool with the latest state.
+		blockExec.evpool.Update(state, block.Evidence.Evidence)
+
+		fail.Fail() // XXX
+		s2 := cmttime.Now()
+		println("save finalized block time", "save time", s11.Sub(s1).String(), "validator updates", s12.Sub(s11).String(), "uddate state ", s2.Sub(s12).String())
+
+		funcExeRetChans[0] <- nil
+	}
+
+	type func2Ret struct {
+		retainHeight int64
+		err          error
+	}
+	// Lock mempool, commit app state, update mempoool.
+	func1 := func() {
+		startTime := time.Now()
+		retainHeight, err := blockExec.Commit(state, block, abciResponse)
+		fail.Fail() // XXX
+		funcExeRetChans[1] <- func2Ret{
+			retainHeight,
+			err,
+		}
+		fmt.Printf("Commit spend time %v \n", time.Now().Sub(startTime).String())
+	}
+
+	func2 := func() {
+		// Events are fired after everything else.
+		// NOTE: if we crash between Commit and Save, events wont be fired during replay
+		fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates, blockTxKeys)
+		funcExeRetChans[2] <- nil
+	}
+
+	//s3 := time.Now()
+	go func0()
+	go func1()
+	go func2()
+
+	for i, retChan := range funcExeRetChans {
+		ret := <-retChan
+		switch i {
+		case 0:
+			if ret != nil {
+				return state, ret.(error)
+			}
+		case 1:
+			func2Ret := ret.(func2Ret)
+			if func2Ret.err != nil {
+				return state, func2Ret.err
+			}
+			// Update the app hash and save the state.
+			if err := blockExec.store.Save(state); err != nil {
+				return state, err
+			}
+
+			if func2Ret.retainHeight > 0 {
+				pruned, err := blockExec.pruneBlocks(func2Ret.retainHeight, state)
+				if err != nil {
+					blockExec.logger.Error("failed to prune blocks", "retain_height", func2Ret.retainHeight, "err", err)
+				} else {
+					blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", func2Ret.retainHeight)
+				}
+			}
+		case 2:
+			if ret != nil {
+				return state, ret.(error)
+			}
 		}
 	}
-	s3 := cmttime.Now()
+	s4 := time.Now()
 
-	// Events are fired after everything else.
-	// NOTE: if we crash between Commit and Save, events wont be fired during replay
-	fireEvents(blockExec.logger, blockExec.eventBus, block, blockID, abciResponse, validatorUpdates, blockTxKeys)
-	s4 := cmttime.Now()
-
-	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "save response", s2.Sub(s1).String(), "commit block", s3.Sub(s2).String(), "fireEvents", s4.Sub(s3).String(), "len", block.Txs.Len())
+	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "ValidatorUpdates", s2.Sub(s1).String(), "step 3", s4.Sub(s1).String(), "len", block.Txs.Len())
 	return state, nil
 }
 
@@ -538,12 +588,25 @@ func (blockExec *BlockExecutor) Commit(
 		return 0, err
 	}
 
-	// Commit block, get hash back
-	res, err := blockExec.proxyApp.Commit(context.TODO())
-	if err != nil {
-		blockExec.logger.Error("client error during proxyAppConn.CommitSync", "err", err)
-		return 0, err
+	type commitRet struct {
+		res *abci.ResponseCommit
+		err error
 	}
+	commitChan := make(chan commitRet, 1)
+	commitFunc := func() {
+		// Commit block, get hash back
+		res, err := blockExec.proxyApp.Commit(context.TODO())
+		if err != nil {
+			blockExec.logger.Error("client error during proxyAppConn.CommitSync", "err", err)
+		}
+		commitChan <- commitRet{
+			res,
+			err,
+		}
+	}
+
+	go commitFunc()
+
 	s3 := cmttime.Now().String()
 	sortFunc := func(txs types.Txs, nsTable types.NamespaceTable) (*abci.ResponseSortTxs, error) {
 		txsRpp, err := blockExec.proxyApp.SortTxs(
@@ -585,7 +648,12 @@ func (blockExec *BlockExecutor) Commit(
 		"s4", s4,
 	)
 
-	return res.RetainHeight, err
+	ret := <-commitChan
+	if ret.err != nil {
+		return 0, ret.err
+	}
+
+	return ret.res.RetainHeight, err
 }
 
 //---------------------------------------------------------
@@ -846,13 +914,6 @@ func fireEvents(
 	}
 	t2 := time.Now()
 
-	if err := eventBus.PublishEventNewBlockHeader(types.EventDataNewBlockHeader{
-		Header: block.Header,
-	}); err != nil {
-		logger.Error("failed publishing new block header", "err", err)
-	}
-	t3 := time.Now()
-
 	if err := eventBus.PublishEventNewBlockEvents(types.EventDataNewBlockEvents{
 		Height: block.Height,
 		Events: abciResponse.Events,
@@ -860,7 +921,7 @@ func fireEvents(
 	}); err != nil {
 		logger.Error("failed publishing new block events", "err", err)
 	}
-	t4 := time.Now()
+	t3 := time.Now()
 
 	if len(block.Evidence.Evidence) != 0 {
 		for _, ev := range block.Evidence.Evidence {
@@ -872,7 +933,7 @@ func fireEvents(
 			}
 		}
 	}
-	t5 := time.Now()
+	t4 := time.Now()
 	var wg sync.WaitGroup
 	wg.Add(block.Data.Txs.Len())
 	for i, tx := range block.Data.Txs {
@@ -902,6 +963,13 @@ func fireEvents(
 
 	}
 	wg.Wait()
+	t5 := time.Now()
+
+	if err := eventBus.PublishEventNewBlockHeader(types.EventDataNewBlockHeader{
+		Header: block.Header,
+	}); err != nil {
+		logger.Error("failed publishing new block header", "err", err)
+	}
 	t6 := time.Now()
 
 	if len(validatorUpdates) > 0 {
@@ -911,7 +979,7 @@ func fireEvents(
 		}
 	}
 	t7 := time.Now()
-	println("fire event", "publish new block", t2.Sub(t1).String(), "publish new block header", t3.Sub(t2).String(), "new block event", t4.Sub(t3).String(), "NewEvidence", t5.Sub(t4).String(), "event tx data", t6.Sub(t5).String(), "PublishEventValidatorSetUpdates", t7.Sub(t6).String())
+	println("fire event", "publish new block", t2.Sub(t1).String(), "new block event", t3.Sub(t2).String(), "NewEvidence", t4.Sub(t3).String(), "event tx data", t5.Sub(t4).String(), "publish new block header", t6.Sub(t5).String(), "PublishEventValidatorSetUpdates", t7.Sub(t6).String())
 }
 
 //----------------------------------------------------------------------------------------------------
