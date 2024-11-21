@@ -263,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
+	conR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
@@ -290,9 +290,9 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 			ps.ApplyHasVoteMessage(msg)
 		case *VoteSetMaj23Message:
 			cs := conR.conS
-			cs.mtx.Lock()
+			//cs.mtx.RLock()
 			height, votes := cs.Height, cs.Votes
-			cs.mtx.Unlock()
+			//cs.mtx.RUnlock()
 			if height != msg.Height {
 				return
 			}
@@ -337,6 +337,8 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		}
 		switch msg := msg.(type) {
 		case *ProposalMessage:
+			conR.Logger.Info("Received proposal message", "msg", msg, "peer id", e.Src.ID(), "now time", time.Now().String())
+
 			ps.SetHasProposal(msg.Proposal)
 			conR.conS.peerProposeMsgQueue <- msgInfo{msg, e.Src.ID()}
 		case *ProposalPOLMessage:
@@ -400,6 +402,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 
 		switch msg := msg.(type) {
 		case *RequestTxMessage:
+			conR.Logger.Info("reactor request tx mes", "e id", e.Src.ID())
 
 			cs := conR.conS
 			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
@@ -541,7 +544,7 @@ func (conR *Reactor) sendRequestTx(txKey []byte) {
 	tx := &cmtcons.RequestTx{txKey}
 	peers := conR.Switch.Peers().List()
 
-	conR.Logger.Debug("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
+	conR.Logger.Info("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
 
 	conR.Switch.Broadcast(p2p.Envelope{
 		ChannelID: TxChannel,
@@ -712,7 +715,7 @@ OUTER_LOOP:
 					if err != nil {
 						panic(err)
 					}
-					logger.Info("Sending histories proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+					logger.Info("Sending histories proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "now time", time.Now().String())
 					if peer.Send(p2p.Envelope{
 						ChannelID: DataChannel,
 						Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
@@ -727,7 +730,7 @@ OUTER_LOOP:
 		}
 
 		if proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.LastHeight && proposals.Proposal.Round > prs.LastRound && !prs.LastProposal {
-			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total())
+			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total(), "now time", time.Now().String())
 			part := proposals.ProposalBlockParts.GetPart(0)
 			parts, err := part.ToProto()
 			if err != nil {
@@ -752,7 +755,7 @@ OUTER_LOOP:
 				if err != nil {
 					panic(err)
 				}
-				logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+				logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "now time", time.Now().String())
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
 					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},

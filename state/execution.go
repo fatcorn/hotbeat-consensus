@@ -573,20 +573,20 @@ func (blockExec *BlockExecutor) Commit(
 	block *types.Block,
 	abciResponse *abci.ResponseFinalizeBlock,
 ) (int64, error) {
-	s1 := cmttime.Now().String()
+	s1 := cmttime.Now()
 
-	blockExec.mempool.Lock()
-
-	defer blockExec.mempool.Unlock()
-	s2 := cmttime.Now().String()
+	//blockExec.mempool.Lock()
+	//
+	//defer blockExec.mempool.Unlock()
+	s2 := cmttime.Now()
 
 	// while mempool is Locked, flush to ensure all async requests have completed
 	// in the ABCI app before Commit.
-	err := blockExec.mempool.FlushAppConn()
-	if err != nil {
-		blockExec.logger.Error("client error during mempool.FlushAppConn", "err", err)
-		return 0, err
-	}
+	//err := blockExec.mempool.FlushAppConn()
+	//if err != nil {
+	//	blockExec.logger.Error("client error during mempool.FlushAppConn", "err", err)
+	//	return 0, err
+	//}
 
 	type commitRet struct {
 		res *abci.ResponseCommit
@@ -607,7 +607,7 @@ func (blockExec *BlockExecutor) Commit(
 
 	go commitFunc()
 
-	s3 := cmttime.Now().String()
+	s3 := cmttime.Now()
 	sortFunc := func(txs types.Txs, nsTable types.NamespaceTable) (*abci.ResponseSortTxs, error) {
 		txsRpp, err := blockExec.proxyApp.SortTxs(
 			context.TODO(),
@@ -625,7 +625,7 @@ func (blockExec *BlockExecutor) Commit(
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
 	// Update mempool.
-	err = blockExec.mempool.Update(
+	err := blockExec.mempool.Update(
 		block.Height,
 		block.Txs,
 		abciResponse.TxResults,
@@ -635,17 +635,16 @@ func (blockExec *BlockExecutor) Commit(
 		state.LastBlockTxs,
 		sortFunc,
 	)
-	s4 := cmttime.Now().String()
+	s4 := cmttime.Now()
 
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
 		"committed state",
 		"height", block.Height,
 		"block_app_hash", fmt.Sprintf("%X", block.AppHash),
-		"lock time", s1,
-		"s2", s2,
-		"s3", s3,
-		"s4", s4,
+		"lock time", s2.Sub(s1).String(),
+		"proxy app commit time", s3.Sub(s2).String(),
+		"update mempool time", s4.Sub(s3).String(),
 	)
 
 	ret := <-commitChan
