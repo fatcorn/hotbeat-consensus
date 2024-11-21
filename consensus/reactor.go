@@ -263,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
+	conR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
@@ -402,6 +402,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 
 		switch msg := msg.(type) {
 		case *RequestTxMessage:
+			conR.Logger.Info("reactor request tx mes", "e id", e.Src.ID())
 
 			cs := conR.conS
 			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
@@ -543,7 +544,7 @@ func (conR *Reactor) sendRequestTx(txKey []byte) {
 	tx := &cmtcons.RequestTx{txKey}
 	peers := conR.Switch.Peers().List()
 
-	conR.Logger.Debug("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
+	conR.Logger.Info("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
 
 	conR.Switch.Broadcast(p2p.Envelope{
 		ChannelID: TxChannel,
