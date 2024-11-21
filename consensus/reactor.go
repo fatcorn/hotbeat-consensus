@@ -337,6 +337,8 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		}
 		switch msg := msg.(type) {
 		case *ProposalMessage:
+			conR.Logger.Info("Received proposal message", "msg", msg, "peer id", e.Src.ID(), "now time", time.Now().String())
+
 			ps.SetHasProposal(msg.Proposal)
 			conR.conS.peerProposeMsgQueue <- msgInfo{msg, e.Src.ID()}
 		case *ProposalPOLMessage:
@@ -712,7 +714,7 @@ OUTER_LOOP:
 					if err != nil {
 						panic(err)
 					}
-					logger.Info("Sending histories proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+					logger.Info("Sending histories proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "now time", time.Now().String())
 					if peer.Send(p2p.Envelope{
 						ChannelID: DataChannel,
 						Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
@@ -727,7 +729,7 @@ OUTER_LOOP:
 		}
 
 		if proposals.Proposal != nil && proposals.ProposalBlockParts != nil && proposals.Proposal.Height == prs.LastHeight && proposals.Proposal.Round > prs.LastRound && !prs.LastProposal {
-			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total())
+			logger.Info("Sending last proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "proposals.ProposalBlockParts", proposals.ProposalBlockParts.Total(), "now time", time.Now().String())
 			part := proposals.ProposalBlockParts.GetPart(0)
 			parts, err := part.ToProto()
 			if err != nil {
@@ -752,7 +754,7 @@ OUTER_LOOP:
 				if err != nil {
 					panic(err)
 				}
-				logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round)
+				logger.Info("Sending proposal", "height", proposals.Proposal.Height, "round", proposals.Proposal.Round, "now time", time.Now().String())
 				if peer.Send(p2p.Envelope{
 					ChannelID: DataChannel,
 					Message:   &cmtcons.Proposal{Proposal: *proposals.Proposal.ToProto(), BlockPart: *parts},
