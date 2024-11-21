@@ -290,9 +290,9 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 			ps.ApplyHasVoteMessage(msg)
 		case *VoteSetMaj23Message:
 			cs := conR.conS
-			cs.mtx.Lock()
+			//cs.mtx.RLock()
 			height, votes := cs.Height, cs.Votes
-			cs.mtx.Unlock()
+			//cs.mtx.RUnlock()
 			if height != msg.Height {
 				return
 			}
