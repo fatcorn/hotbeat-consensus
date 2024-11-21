@@ -583,10 +583,10 @@ func (blockExec *BlockExecutor) Commit(
 	// while mempool is Locked, flush to ensure all async requests have completed
 	// in the ABCI app before Commit.
 	//err := blockExec.mempool.FlushAppConn()
-	if err != nil {
-		blockExec.logger.Error("client error during mempool.FlushAppConn", "err", err)
-		return 0, err
-	}
+	//if err != nil {
+	//	blockExec.logger.Error("client error during mempool.FlushAppConn", "err", err)
+	//	return 0, err
+	//}
 
 	type commitRet struct {
 		res *abci.ResponseCommit
@@ -652,7 +652,7 @@ func (blockExec *BlockExecutor) Commit(
 		return 0, ret.err
 	}
 
-	return ret.res.RetainHeight, err
+	return ret.res.RetainHeight, nil
 }
 
 //---------------------------------------------------------
