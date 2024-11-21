@@ -625,7 +625,7 @@ func (blockExec *BlockExecutor) Commit(
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
 	// Update mempool.
-	err = blockExec.mempool.Update(
+	err := blockExec.mempool.Update(
 		block.Height,
 		block.Txs,
 		abciResponse.TxResults,
@@ -652,7 +652,7 @@ func (blockExec *BlockExecutor) Commit(
 		return 0, ret.err
 	}
 
-	return ret.res.RetainHeight, nil
+	return ret.res.RetainHeight, err
 }
 
 //---------------------------------------------------------
