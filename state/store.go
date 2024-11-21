@@ -525,7 +525,18 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 			ResponseFinalizeBlock: resp,
 			Height:                height,
 		}
-		bz, err := response.Marshal()
+		bz, err := response.ParellerMarshal()
+		//bz1, err := response.ParellerMarshal()
+		//if !bytes.Equal(bz, bz1) {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//var r2 cmtstate.ABCIResponsesInfo
+		//if err = proto.Unmarshal(bz1, &r2); err != nil {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//if response.String() != r2.String() {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
 		respChan <- ResponseMarshalRet{
 			ret: bz,
 			err: err,
@@ -535,10 +546,26 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	// If the flag is false then we save the ABCIResponse. This can be used for the /BlockResults
 	// query or to reindex an event using the command line.
 	if !store.DiscardABCIResponses {
-		bz, err := resp.Marshal()
+		bz, err := resp.ParellerMarshal()
 		if err != nil {
 			return err
 		}
+		//re := new(abci.ResponseFinalizeBlock)
+		//err = re.Unmarshal(bz)
+		//if err != nil || resp.String() != re.String() {
+		//	panic("ResponseFinalizeBlock not equeal")
+		//}
+		//bz1, err := resp.ParellerMarshal()
+		//if !bytes.Equal(bz, bz1) {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//var r2 abci.ResponseFinalizeBlock
+		//if err = proto.Unmarshal(bz1, &r2); err != nil {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//if resp.String() != r2.String() {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
 		if err := store.db.Set(calcABCIResponsesKey(height), bz); err != nil {
 			return err
 		}
