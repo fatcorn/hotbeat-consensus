@@ -817,6 +817,8 @@ func (mem *NamespaceMempool) Update(
 	sortTx SortTxFunc,
 ) error {
 	startTime := time.Now()
+	mem.updateMtx.RLock()
+	defer mem.updateMtx.RUnlock()
 	// Set height
 	mem.height.Store(height)
 	mem.notifiedTxsAvailable.Store(false)
