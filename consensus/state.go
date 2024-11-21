@@ -2446,6 +2446,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			Please see `PrepareProosal`-`ProcessProposal` coherence and determinism properties
 			in the ABCI++ specification.
 		*/
+		t1 := time.Now()
 		isAppValid, err := cs.blockExec.ProcessProposal(proposalBlockPart.ProposalBlock, cs.state)
 		if err != nil {
 			panic(fmt.Sprintf(
@@ -2453,7 +2454,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 		cs.metrics.MarkProposalProcessed(isAppValid)
-		cs.Logger.Info("process proposal !", "height", blockHeight, "round", round)
+		cs.Logger.Info("process proposal !", "height", blockHeight, "round", round, "process proposal time", time.Since(t1).String())
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
 			cs.Height = cs.Height + 1
@@ -2469,13 +2470,14 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		seenExtendedCommit := proposalBlockPart.ProposalBlock.LastCommit.WrappedExtendedCommit()
 		seenExtendedCommit.BlockID = cs.state.LastBlockID
 		seenExtendedCommit.Height = proposalBlockPart.ProposalBlock.Height
+		t2 := time.Now()
 
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
 			cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
 		} else {
 			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
 		}
-		cs.Logger.Info("save block !", "height", blockHeight, "now time", cmttime.Now().String())
+		cs.Logger.Info("save block !", "height", blockHeight, "save block time", time.Since(t2).String())
 
 		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
 			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
