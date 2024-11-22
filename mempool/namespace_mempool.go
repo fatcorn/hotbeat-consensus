@@ -917,6 +917,10 @@ func (mem *NamespaceMempool) recheckTxs2(recheckTxs []mempool.Txs, sortTx SortTx
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxFunc) {
 	s1 := cmttime.Now()
 
+	if len(recheckTxs) == 0 {
+		return
+	}
+
 	recheckTxMap := make(map[types.Namespace][]types.Tx)
 	recheckTxNamespace := make(map[string]types.Namespace)
 	for _, tx := range recheckTxs {
@@ -934,34 +938,34 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0)
 
 	offset := 0
-	memTxNamespace := make(map[string]types.Namespace)
-	recheckCursor := &clist.CElement{}
-	for namespaceId, tx := range mem.txs {
-
-		// Push txs to proxyAppConn
-		// NOTE: globalCb may be called concurrently.
-		for e := tx.txs.Front(); e != nil; e = e.Next() {
-			recheckCursor = e
-			memTx := e.Value.(*mempoolTx)
-			mem.logger.Debug("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()), "recheckCursor", recheckCursor, "e", e, "tx", hex.EncodeToString(memTx.tx))
-			txs = append(txs, memTx.tx)
-			mempoolTxs = append(mempoolTxs, *memTx)
-			offset++
-			txHash := hex.EncodeToString(memTx.tx.Hash())
-			memTxNamespace[txHash] = namespaceId
-		}
-		namespaceTxs := recheckTxMap[namespaceId]
-		if len(namespaceTxs) > 0 {
-			txs = append(txs, namespaceTxs...)
-			offset = offset + len(namespaceTxs)
-			delete(recheckTxMap, namespaceId)
-		}
-
-		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
-			NamespaceId: namespaceId,
-			Offset:      offset,
-		})
-	}
+	//memTxNamespace := make(map[string]types.Namespace)
+	//recheckCursor := &clist.CElement{}
+	//for namespaceId, tx := range mem.txs {
+	//
+	//	// Push txs to proxyAppConn
+	//	// NOTE: globalCb may be called concurrently.
+	//	for e := tx.txs.Front(); e != nil; e = e.Next() {
+	//		recheckCursor = e
+	//		memTx := e.Value.(*mempoolTx)
+	//		mem.logger.Debug("Recheck remove tx by key ", "hash", hex.EncodeToString(memTx.tx.Hash()), "recheckCursor", recheckCursor, "e", e, "tx", hex.EncodeToString(memTx.tx))
+	//		txs = append(txs, memTx.tx)
+	//		mempoolTxs = append(mempoolTxs, *memTx)
+	//		offset++
+	//		txHash := hex.EncodeToString(memTx.tx.Hash())
+	//		memTxNamespace[txHash] = namespaceId
+	//	}
+	//	namespaceTxs := recheckTxMap[namespaceId]
+	//	if len(namespaceTxs) > 0 {
+	//		txs = append(txs, namespaceTxs...)
+	//		offset = offset + len(namespaceTxs)
+	//		delete(recheckTxMap, namespaceId)
+	//	}
+	//
+	//	nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
+	//		NamespaceId: namespaceId,
+	//		Offset:      offset,
+	//	})
+	//}
 	for namespaceId, namespaceTx := range recheckTxMap {
 		offset += len(namespaceTx)
 		nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
@@ -994,25 +998,23 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 				return
 			}
 		}
-		namespaceId, memOk := memTxNamespace[txHash]
-		if memOk {
-			//mem.updateMtx.Lock()
-			mem.recheckCursor = recheckCursor
-			mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
-			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
-				Tx:          memTx,
-				Type:        abci.CheckTxType_Recheck,
-				NamespaceId: uint64(namespaceId),
-			})
-			if err != nil {
-				mem.logger.Error("recheckTx tx async ", "err", err)
-				mem.recheckCursor = nil
-				//mem.updateMtx.Unlock()
-				return
-			}
-			//mem.updateMtx.Unlock()
-		}
-		mem.recheckCursor = nil
+		//namespaceId, memOk := memTxNamespace[txHash]
+		//if memOk {
+		//	mem.recheckCursor = recheckCursor
+		//	mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
+		//	_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
+		//		Tx:          memTx,
+		//		Type:        abci.CheckTxType_Recheck,
+		//		NamespaceId: uint64(namespaceId),
+		//	})
+		//	if err != nil {
+		//		mem.logger.Error("recheckTx tx async ", "err", err)
+		//		mem.recheckCursor = nil
+		//		return
+		//	}
+		//
+		//}
+		//mem.recheckCursor = nil
 	}
 
 	s4 := cmttime.Now()
