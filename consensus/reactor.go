@@ -155,8 +155,8 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 	return []*p2p.ChannelDescriptor{
 		{
 			ID:                  StateChannel,
-			Priority:            6,
-			SendQueueCapacity:   100,
+			Priority:            1,
+			SendQueueCapacity:   500,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
 		},
@@ -486,6 +486,8 @@ func (conR *Reactor) broadcastNewRoundStepMessage(rs *cstypes.RoundState) {
 		ChannelID: StateChannel,
 		Message:   nrsMsg,
 	})
+	conR.Logger.Info("Broad cast new round step message", "rs height", rs.Height, "count peer", len(conR.Switch.Peers().List()))
+
 }
 
 func (conR *Reactor) broadcastNewValidBlockMessage(rs *cstypes.RoundState) {
