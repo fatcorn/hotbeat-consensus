@@ -546,7 +546,7 @@ func (c *MConnection) sendPacketMsg() bool {
 	if leastChannel == nil {
 		return true
 	}
-	// c.Logger.Info("Found a msgPacket to send")
+	c.Logger.Info("Found a msgPacket to send", "ID", leastChannel.desc.ID, "Priority", leastChannel.desc.Priority, "MessageType", leastChannel.desc.MessageType)
 
 	// Make & send a PacketMsg from this channel
 	//println("write send start ===========", "now time", cmttime.Now().String())
