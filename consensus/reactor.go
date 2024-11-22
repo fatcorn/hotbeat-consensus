@@ -155,7 +155,7 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 	return []*p2p.ChannelDescriptor{
 		{
 			ID:                  StateChannel,
-			Priority:            6,
+			Priority:            1,
 			SendQueueCapacity:   500,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
