@@ -817,8 +817,7 @@ func (mem *NamespaceMempool) Update(
 	sortTx SortTxFunc,
 ) error {
 	startTime := time.Now()
-	mem.updateMtx.RLock()
-	defer mem.updateMtx.RUnlock()
+
 	// Set height
 	mem.height.Store(height)
 	mem.notifiedTxsAvailable.Store(false)
@@ -996,6 +995,8 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		}
 		namespaceId, memOk := memTxNamespace[txHash]
 		if memOk {
+			mem.updateMtx.Lock()
+
 			mem.recheckCursor = recheckCursor
 			mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
 			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
@@ -1006,8 +1007,10 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 			if err != nil {
 				mem.logger.Error("recheckTx tx async ", "err", err)
 				mem.recheckCursor = nil
+				mem.updateMtx.Unlock()
 				return
 			}
+			mem.updateMtx.Unlock()
 
 		}
 		mem.recheckCursor = nil
