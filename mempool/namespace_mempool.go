@@ -177,6 +177,7 @@ func WithMetricsNamespace(metrics *Metrics) NamespaceMempoolOption {
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Lock() {
+	println("namespace mempool lock", "now time ", time.Now().String())
 	mem.updateMtx.Lock()
 }
 
@@ -914,7 +915,7 @@ func (mem *NamespaceMempool) recheckTxs2(recheckTxs []mempool.Txs, sortTx SortTx
 }
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxFunc) {
-	s1 := cmttime.Now().String()
+	s1 := cmttime.Now()
 
 	recheckTxMap := make(map[types.Namespace][]types.Tx)
 	recheckTxNamespace := make(map[string]types.Namespace)
@@ -968,14 +969,14 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 			Offset:      offset,
 		})
 	}
-	s2 := cmttime.Now().String()
+	s2 := cmttime.Now()
 
 	tx, err := sortTx(txs, nsTable)
 	if err != nil {
 		mem.logger.Error("recheckTx sort tx error", "err", err)
 		return
 	}
-	s3 := cmttime.Now().String()
+	s3 := cmttime.Now()
 
 	for _, memTx := range tx.Txs {
 
@@ -1014,9 +1015,9 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		mem.recheckCursor = nil
 	}
 
-	s4 := cmttime.Now().String()
+	s4 := cmttime.Now()
 
-	mem.logger.Info("recheck tx =================", "s1", s1, "s2", s2, "s3", s3, "s4", s4, "mempooltxs", len(mempoolTxs))
+	mem.logger.Info("recheck tx =================", "appent txs", s2.Sub(s1).String(), "sort txs ", s3.Sub(s2).String(), "recheck tx", s4.Sub(s3).String(), "mempool txs", len(mempoolTxs), "total txs", len(tx.Txs))
 
 }
 
