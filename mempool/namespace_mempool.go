@@ -303,10 +303,10 @@ func (mem *NamespaceMempool) reqResCb(
 	externalCb func(*abci.ResponseCheckTx),
 ) func(res *abci.Response) {
 	return func(res *abci.Response) {
-		if mem.recheckCursor != nil {
-			// this should never happen
-			panic("recheck cursor is not nil in reqResCb")
-		}
+		//if mem.recheckCursor != nil {
+		//	// this should never happen
+		//	panic("recheck cursor is not nil in reqResCb")
+		//}
 
 		mem.resCbFirstTime(tx, txInfo, res)
 
@@ -995,8 +995,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		}
 		namespaceId, memOk := memTxNamespace[txHash]
 		if memOk {
-			mem.updateMtx.Lock()
-
+			//mem.updateMtx.Lock()
 			mem.recheckCursor = recheckCursor
 			mem.logger.Debug("re check async tx", "tx hash", txHash, "now time", cmttime.Now().String(), "tx", hex.EncodeToString(memTx))
 			_, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{
@@ -1007,11 +1006,10 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 			if err != nil {
 				mem.logger.Error("recheckTx tx async ", "err", err)
 				mem.recheckCursor = nil
-				mem.updateMtx.Unlock()
+				//mem.updateMtx.Unlock()
 				return
 			}
-			mem.updateMtx.Unlock()
-
+			//mem.updateMtx.Unlock()
 		}
 		mem.recheckCursor = nil
 	}
