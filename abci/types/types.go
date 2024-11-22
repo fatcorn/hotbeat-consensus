@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"fmt"
 	"github.com/cosmos/gogoproto/jsonpb"
+	"sync"
 )
 
 const (
@@ -176,6 +178,9 @@ func (m *ResponseFinalizeBlock) ParellerMarshal() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n != size {
+		panic("ParellerMarshal failed")
+	}
 	return dAtA[:n], nil
 }
 
@@ -258,44 +263,69 @@ func (m *ResponseFinalizeBlock) ParellerMarshalToSizedBuffer(dAtA []byte) (int, 
 	}
 	func3 := func() {
 		if len(m.TxResults) > 0 {
-			ret := make([][]byte, 0)
-			for iNdEx := len(m.TxResults) - 1; iNdEx >= 0; iNdEx-- {
-				{
-					data, err := m.TxResults[iNdEx].Marshal()
+			lenth := len(m.TxResults)
+			ret := make([][]byte, lenth)
+
+			errCount := 0
+			errCountMutex := sync.Mutex{}
+			wg := sync.WaitGroup{}
+			for iNdEx := lenth - 1; iNdEx >= 0; iNdEx-- {
+				wg.Add(1)
+				go func(index int) {
+					defer wg.Done()
+					data, err := m.TxResults[index].Marshal()
 					if err != nil {
-						marshalDataChans[3] <- MarshalRet{err: err}
+						//marshalDataChans[4] <- MarshalRet{err: err}
+						errCountMutex.Lock()
+						errCount++
+						errCountMutex.Unlock()
 						return
 					}
-					ret = append(ret, data)
-					//i -= size
-					//i = encodeVarintTypes(dAtA, i, uint64(size))
-				}
+					ret[lenth-index-1] = data
+				}(iNdEx)
 				//i--
 				//dAtA[i] = 0x12
 			}
-			marshalDataChans[3] <- MarshalRet{ret: ret}
+			wg.Wait()
+			if errCount > 0 {
+				marshalDataChans[3] <- MarshalRet{err: fmt.Errorf("marshal TxResult failed")}
+			} else {
+				marshalDataChans[3] <- MarshalRet{ret: ret}
+			}
 		} else {
 			marshalDataChans[3] <- MarshalRet{}
 		}
 	}
 	func4 := func() {
 		if len(m.Events) > 0 {
-			ret := make([][]byte, 0)
-			for iNdEx := len(m.Events) - 1; iNdEx >= 0; iNdEx-- {
-				{
-					data, err := m.Events[iNdEx].Marshal()
+			lenth := len(m.Events)
+			ret := make([][]byte, lenth)
+			errCount := 0
+			errCountMutex := sync.Mutex{}
+			wg := sync.WaitGroup{}
+			for iNdEx := lenth - 1; iNdEx >= 0; iNdEx-- {
+				wg.Add(1)
+				go func(index int) {
+					defer wg.Done()
+					data, err := m.Events[index].Marshal()
 					if err != nil {
-						marshalDataChans[4] <- MarshalRet{err: err}
+						//marshalDataChans[4] <- MarshalRet{err: err}
+						errCountMutex.Lock()
+						errCount++
+						errCountMutex.Unlock()
 						return
 					}
-					//i -= size
-					//i = encodeVarintTypes(dAtA, i, uint64(size))
-					ret = append(ret, data)
-				}
+					ret[lenth-index-1] = data
+				}(iNdEx)
 				//i--
 				//dAtA[i] = 0xa
 			}
-			marshalDataChans[4] <- MarshalRet{ret: ret}
+			wg.Wait()
+			if errCount > 0 {
+				marshalDataChans[4] <- MarshalRet{err: fmt.Errorf("marshal event failed")}
+			} else {
+				marshalDataChans[4] <- MarshalRet{ret: ret}
+			}
 		} else {
 			marshalDataChans[4] <- MarshalRet{}
 		}
