@@ -486,7 +486,7 @@ func (conR *Reactor) broadcastNewRoundStepMessage(rs *cstypes.RoundState) {
 		ChannelID: StateChannel,
 		Message:   nrsMsg,
 	})
-	conR.Logger.Info("Broad cast new round step message", "rs height", rs.Height, "count peer", len(conR.Switch.Peers().List()))
+	conR.Logger.Info("Broad cast new round step message", "rs height", rs.Height, "count peer", len(conR.Switch.Peers().List()), "now time", time.Now().String())
 
 }
 
