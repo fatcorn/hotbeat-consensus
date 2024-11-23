@@ -439,7 +439,10 @@ func (h *Handshaker) ReplayBlocksWithContext(
 			// We ran Commit, but didn't save the state, so replayBlock with mock app.
 			finalizeBlockResponse, err := h.stateStore.LoadLastFinalizeBlockResponse(storeBlockHeight)
 			if err != nil {
-				return nil, err
+				h.logger.Info("Replay last block using real app", "loadFinalizeBlock failed reason", err.Error())
+				state, err = h.replayBlock(state, storeBlockHeight, proxyApp.Consensus())
+				return state.AppHash, err
+				//return nil, err
 			}
 			// NOTE: There is a rare edge case where a node has upgraded from
 			// v0.37 with endblock to v0.38 with finalize block and thus
