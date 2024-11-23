@@ -518,6 +518,12 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	}
 
 	respChan := make(chan ResponseMarshalRet, 1)
+
+	bz, err := resp.ParellerMarshal()
+	if err != nil {
+		return err
+	}
+
 	go func() {
 		// We always save the last ABCI response for crash recovery.
 		// This overwrites the previous saved ABCI Response.
@@ -525,31 +531,28 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 			ResponseFinalizeBlock: resp,
 			Height:                height,
 		}
-		bz, err := response.ParellerMarshal()
+		ret, err := response.MarshalFromBlockData(bz)
 		//bz1, err := response.ParellerMarshal()
 		//if !bytes.Equal(bz, bz1) {
 		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
 		//}
 		//var r2 cmtstate.ABCIResponsesInfo
-		//if err = proto.Unmarshal(bz1, &r2); err != nil {
+		//if err = proto.Unmarshal(ret, &r2); err != nil {
 		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
 		//}
 		//if response.String() != r2.String() {
 		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
 		//}
 		respChan <- ResponseMarshalRet{
-			ret: bz,
-			err: err,
+			ret,
+			err,
 		}
 	}()
 
 	// If the flag is false then we save the ABCIResponse. This can be used for the /BlockResults
 	// query or to reindex an event using the command line.
 	if !store.DiscardABCIResponses {
-		bz, err := resp.ParellerMarshal()
-		if err != nil {
-			return err
-		}
+
 		//re := new(abci.ResponseFinalizeBlock)
 		//err = re.Unmarshal(bz)
 		//if err != nil || resp.String() != re.String() {
@@ -570,6 +573,7 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 			return err
 		}
 	}
+
 	t3 := time.Now()
 
 	ret := <-respChan
@@ -578,7 +582,7 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 	}
 
 	t4 := time.Now()
-	err := store.db.Set(lastABCIResponseKey, ret.ret)
+	err = store.db.Set(lastABCIResponseKey, ret.ret)
 	t5 := time.Now()
 	println("save response ", "append tx", t2.Sub(t1).String(), "db set", t3.Sub(t2).String(), "marshal", t4.Sub(t3).String(), "set sync", t5.Sub(t4).String())
 	return err
