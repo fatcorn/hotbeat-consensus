@@ -551,7 +551,7 @@ func (c *MConnection) sendPacketMsg() bool {
 	if leastChannel == nil {
 		return true
 	}
-	c.Logger.Info("Found a msgPacket to send", "ID", leastChannel.desc.ID, "Priority", leastChannel.desc.Priority, "MessageType", leastChannel.desc.MessageType)
+	c.Logger.Info("Found a msgPacket to send", "ID", leastChannel.desc.ID, "Priority", leastChannel.desc.Priority, "MessageType", leastChannel.desc.MessageType, "RecvRate", c.config.RecvRate, "SendRate", c.config.SendRate)
 
 	// Make & send a PacketMsg from this channel
 	//println("write send start ===========", "now time", cmttime.Now().String())
@@ -660,7 +660,7 @@ FOR_LOOP:
 			}
 
 			if msgBytes != nil {
-				c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)))
+				c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)), "RecvRate", c.config.RecvRate, "SendRate", c.config.SendRate)
 				// NOTE: This means the reactor.Receive runs in the same thread as the p2p recv routine
 				c.onReceive(channelID, msgBytes)
 			}
