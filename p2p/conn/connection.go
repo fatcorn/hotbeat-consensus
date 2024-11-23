@@ -360,7 +360,9 @@ func (c *MConnection) Send(chID byte, msgBytes []byte) bool {
 		return false
 	}
 
-	c.Logger.Info("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
+	if chID == 32 {
+		c.Logger.Info("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
+	}
 
 	// Send message to channel.
 	channel, ok := c.channelsIdx[chID]
@@ -867,7 +869,9 @@ func (ch *Channel) writePacketMsgTo(w io.Writer) (n int, err error) {
 // complete. NOTE message bytes may change on next call to recvPacketMsg.
 // Not goroutine-safe
 func (ch *Channel) recvPacketMsg(packet tmp2p.PacketMsg) ([]byte, error) {
-	ch.Logger.Info("Read PacketMsg", "conn", ch.conn, "packet", packet, "now time", time.Now().String())
+	if packet.ChannelID == 32 {
+		ch.Logger.Info("Read PacketMsg", "conn", ch.conn, "packet", packet, "now time", time.Now().String())
+	}
 	recvCap, recvReceived := ch.desc.RecvMessageCapacity, len(ch.recving)+len(packet.Data)
 	if recvCap < recvReceived {
 		return nil, fmt.Errorf("received message exceeds available capacity: %v < %v", recvCap, recvReceived)
