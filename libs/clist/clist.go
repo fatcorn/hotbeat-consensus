@@ -361,15 +361,15 @@ func (l *CList) Remove(e *CElement) interface{} {
 
 	if l.head == nil || l.tail == nil {
 		l.mtx.Unlock()
-		panic("Remove(e) on empty CList")
+		return nil
 	}
 	if prev == nil && l.head != e {
 		l.mtx.Unlock()
-		panic("Remove(e) with false head")
+		return nil
 	}
 	if next == nil && l.tail != e {
 		l.mtx.Unlock()
-		panic("Remove(e) with false tail")
+		return nil
 	}
 
 	// If we're removing the only item, make CList FrontWait/BackWait wait.
