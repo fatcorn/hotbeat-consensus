@@ -662,7 +662,7 @@ FOR_LOOP:
 			if msgBytes != nil {
 				c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)), "RecvRate", c.config.RecvRate, "SendRate", c.config.SendRate)
 				// NOTE: This means the reactor.Receive runs in the same thread as the p2p recv routine
-				go c.onReceive(channelID, msgBytes)
+				c.onReceive(channelID, msgBytes)
 			}
 		default:
 			err := fmt.Errorf("unknown message type %v", reflect.TypeOf(packet))

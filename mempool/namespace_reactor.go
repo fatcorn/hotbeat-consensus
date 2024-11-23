@@ -184,6 +184,12 @@ func (memR *NamespaceReactor) RemovePeer(peer p2p.Peer, _ interface{}) {
 // Receive implements Reactor.
 // It adds any received transactions to the mempool.
 func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
+	go memR.ReceiveTxCheck(e)
+
+	// broadcasting happens from go routines per peer
+}
+
+func (memR *NamespaceReactor) ReceiveTxCheck(e p2p.Envelope) {
 	memR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 	switch msg := e.Message.(type) {
 	case *protomem.Txs:
@@ -214,7 +220,6 @@ func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	// broadcasting happens from go routines per peer
 }
 
 // Send new mempool txs to peer.
