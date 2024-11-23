@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/crypto/tmhash"
 	"io"
 	"math"
 	"net"
@@ -363,6 +364,7 @@ func (c *MConnection) Send(chID byte, msgBytes []byte) bool {
 	if chID == 32 {
 		c.Logger.Info("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
 	}
+	c.Logger.Info("MConnection send message", "channel id", chID, "conn", c, "now time", time.Now().String(), "hash msg", tmhash.Sum(msgBytes))
 
 	// Send message to channel.
 	channel, ok := c.channelsIdx[chID]
@@ -638,7 +640,6 @@ FOR_LOOP:
 			}
 		case *tmp2p.Packet_PacketMsg:
 			channelID := byte(pkt.PacketMsg.ChannelID)
-			c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c)
 
 			channel, ok := c.channelsIdx[channelID]
 			if pkt.PacketMsg.ChannelID < 0 || pkt.PacketMsg.ChannelID > math.MaxUint8 || !ok || channel == nil {
@@ -656,7 +657,9 @@ FOR_LOOP:
 				}
 				break FOR_LOOP
 			}
+
 			if msgBytes != nil {
+				c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c, "now time", time.Now().String(), "hash msg", tmhash.Sum(msgBytes))
 				// NOTE: This means the reactor.Receive runs in the same thread as the p2p recv routine
 				c.onReceive(channelID, msgBytes)
 			}
