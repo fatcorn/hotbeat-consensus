@@ -328,10 +328,10 @@ func (c *MConnection) String() string {
 }
 
 func (c *MConnection) flush() {
-	c.Logger.Debug("Flush", "conn", c)
+	c.Logger.Info("Flush", "conn", c)
 	err := c.bufConnWriter.Flush()
 	if err != nil {
-		c.Logger.Debug("MConnection flush failed", "err", err)
+		c.Logger.Info("MConnection flush failed", "err", err)
 	}
 }
 
@@ -638,6 +638,7 @@ FOR_LOOP:
 			}
 		case *tmp2p.Packet_PacketMsg:
 			channelID := byte(pkt.PacketMsg.ChannelID)
+			c.Logger.Info("Connection Packet_PacketMsg", "channel id", channelID, "conn", c)
 
 			channel, ok := c.channelsIdx[channelID]
 			if pkt.PacketMsg.ChannelID < 0 || pkt.PacketMsg.ChannelID > math.MaxUint8 || !ok || channel == nil {
