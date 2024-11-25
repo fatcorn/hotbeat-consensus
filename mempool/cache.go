@@ -78,8 +78,8 @@ func (c *LRUTxCache) Push(tx types.Tx) bool {
 	if c.list.Len() >= c.size {
 		front := c.list.Front()
 		if front != nil {
-			frontKey := front.Value.(types.TxKey)
-			delete(c.cacheMap, frontKey)
+			frontKey := front.Value.(types.Tx)
+			delete(c.cacheMap, frontKey.Key())
 			c.list.Remove(front)
 		}
 	}
