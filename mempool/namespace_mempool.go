@@ -644,8 +644,8 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 			txs = append(txs, tx.tx)
 		} else if elem, ok := mem.cache.Get(txKey); ok {
 			mem.logger.Info("Get tx by hash not find,at mempool cache find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "elem value", elem.Value)
-			tx := elem.Value.(*mempoolTx)
-			txs = append(txs, tx.tx)
+			tx := elem.Value.(types.Tx)
+			txs = append(txs, tx)
 		} else {
 			find := false
 			for i, tx := range oldTxs {
