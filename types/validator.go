@@ -22,7 +22,7 @@ type Validator struct {
 	VotingPower int64         `json:"voting_power"`
 
 	ProposerPriority int64           `json:"proposer_priority"`
-	SignPubKey       bls12.PublicKey `json:"pub_key"`
+	SignPubKey       bls12.PublicKey `json:"sign_pub_key"`
 }
 
 // NewValidator returns a new validator with the given pubkey and voting power.

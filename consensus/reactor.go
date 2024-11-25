@@ -155,8 +155,8 @@ func (conR *Reactor) GetChannels() []*p2p.ChannelDescriptor {
 	return []*p2p.ChannelDescriptor{
 		{
 			ID:                  StateChannel,
-			Priority:            6,
-			SendQueueCapacity:   100,
+			Priority:            1,
+			SendQueueCapacity:   500,
 			RecvMessageCapacity: maxMsgSize,
 			MessageType:         &cmtcons.Message{},
 		},
@@ -263,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
+	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
@@ -402,6 +402,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 
 		switch msg := msg.(type) {
 		case *RequestTxMessage:
+			conR.Logger.Info("reactor request tx mes", "e id", e.Src.ID())
 
 			cs := conR.conS
 			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
@@ -485,6 +486,8 @@ func (conR *Reactor) broadcastNewRoundStepMessage(rs *cstypes.RoundState) {
 		ChannelID: StateChannel,
 		Message:   nrsMsg,
 	})
+	conR.Logger.Info("Broad cast new round step message", "rs height", rs.Height, "count peer", len(conR.Switch.Peers().List()), "now time", time.Now().String())
+
 }
 
 func (conR *Reactor) broadcastNewValidBlockMessage(rs *cstypes.RoundState) {
@@ -543,7 +546,7 @@ func (conR *Reactor) sendRequestTx(txKey []byte) {
 	tx := &cmtcons.RequestTx{txKey}
 	peers := conR.Switch.Peers().List()
 
-	conR.Logger.Debug("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
+	conR.Logger.Info("send request tx", "tx key", hex.EncodeToString(txKey), "peers count", len(peers))
 
 	conR.Switch.Broadcast(p2p.Envelope{
 		ChannelID: TxChannel,

@@ -2,8 +2,10 @@ package conn
 
 import (
 	"bufio"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/crypto/tmhash"
 	"io"
 	"math"
 	"net"
@@ -331,7 +333,7 @@ func (c *MConnection) flush() {
 	c.Logger.Debug("Flush", "conn", c)
 	err := c.bufConnWriter.Flush()
 	if err != nil {
-		c.Logger.Debug("MConnection flush failed", "err", err)
+		c.Logger.Info("MConnection flush failed", "err", err)
 	}
 }
 
@@ -360,7 +362,9 @@ func (c *MConnection) Send(chID byte, msgBytes []byte) bool {
 		return false
 	}
 
-	c.Logger.Debug("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes))
+	c.Logger.Debug("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
+
+	c.Logger.Debug("MConnection send message", "channel id", chID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)))
 
 	// Send message to channel.
 	channel, ok := c.channelsIdx[chID]
@@ -546,7 +550,7 @@ func (c *MConnection) sendPacketMsg() bool {
 	if leastChannel == nil {
 		return true
 	}
-	// c.Logger.Info("Found a msgPacket to send")
+	c.Logger.Debug("Found a msgPacket to send", "ID", leastChannel.desc.ID, "Priority", leastChannel.desc.Priority, "MessageType", leastChannel.desc.MessageType, "RecvRate", c.config.RecvRate, "SendRate", c.config.SendRate)
 
 	// Make & send a PacketMsg from this channel
 	//println("write send start ===========", "now time", cmttime.Now().String())
@@ -653,7 +657,9 @@ FOR_LOOP:
 				}
 				break FOR_LOOP
 			}
+
 			if msgBytes != nil {
+				c.Logger.Debug("Connection Packet_PacketMsg", "channel id", channelID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)), "RecvRate", c.config.RecvRate, "SendRate", c.config.SendRate)
 				// NOTE: This means the reactor.Receive runs in the same thread as the p2p recv routine
 				c.onReceive(channelID, msgBytes)
 			}
@@ -867,7 +873,7 @@ func (ch *Channel) writePacketMsgTo(w io.Writer) (n int, err error) {
 // complete. NOTE message bytes may change on next call to recvPacketMsg.
 // Not goroutine-safe
 func (ch *Channel) recvPacketMsg(packet tmp2p.PacketMsg) ([]byte, error) {
-	ch.Logger.Debug("Read PacketMsg", "conn", ch.conn, "packet", packet)
+	ch.Logger.Debug("Read PacketMsg", "conn", ch.conn, "packet", packet, "now time", time.Now().String())
 	recvCap, recvReceived := ch.desc.RecvMessageCapacity, len(ch.recving)+len(packet.Data)
 	if recvCap < recvReceived {
 		return nil, fmt.Errorf("received message exceeds available capacity: %v < %v", recvCap, recvReceived)

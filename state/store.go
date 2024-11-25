@@ -517,41 +517,74 @@ func (store dbStore) SaveFinalizeBlockResponse(height int64, resp *abci.Response
 		err error
 	}
 
-	respChan := make(chan ResponseMarshalRet, 1)
-	go func() {
-		// We always save the last ABCI response for crash recovery.
-		// This overwrites the previous saved ABCI Response.
-		response := &cmtstate.ABCIResponsesInfo{
-			ResponseFinalizeBlock: resp,
-			Height:                height,
-		}
-		bz, err := response.Marshal()
-		respChan <- ResponseMarshalRet{
-			ret: bz,
-			err: err,
-		}
-	}()
+	//respChan := make(chan ResponseMarshalRet, 1)
+
+	//bz, err := resp.ParellerMarshal()
+	//if err != nil {
+	//	return err
+	//}
+
+	//go func() {
+	// We always save the last ABCI response for crash recovery.
+	// This overwrites the previous saved ABCI Response.
+	startTime := time.Now()
+	response := &cmtstate.ABCIResponsesInfo{
+		ResponseFinalizeBlock: resp,
+		Height:                height,
+	}
+	ret, bz, err := response.MarshalAndReturnResponseFinalizeBlockData()
+	//bz1, err := response.ParellerMarshal()
+	//if !bytes.Equal(bz, bz1) {
+	//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+	//}
+	//var r2 cmtstate.ABCIResponsesInfo
+	//if err = proto.Unmarshal(ret, &r2); err != nil {
+	//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+	//}
+	//if response.String() != r2.String() {
+	//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+	//}
+	//respChan <- ResponseMarshalRet{
+	//	ret,
+	//	err,
+	//}
+	fmt.Printf("MarshalFromBlockData spend time %v \n", time.Now().Sub(startTime).String())
+	//}()
 
 	// If the flag is false then we save the ABCIResponse. This can be used for the /BlockResults
 	// query or to reindex an event using the command line.
 	if !store.DiscardABCIResponses {
-		bz, err := resp.Marshal()
-		if err != nil {
-			return err
-		}
+
+		//re := new(abci.ResponseFinalizeBlock)
+		//err = re.Unmarshal(bz)
+		//if err != nil || resp.String() != re.String() {
+		//	panic("ResponseFinalizeBlock not equeal")
+		//}
+		//bz1, err := resp.ParellerMarshal()
+		//if !bytes.Equal(bz, bz1) {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//var r2 abci.ResponseFinalizeBlock
+		//if err = proto.Unmarshal(bz1, &r2); err != nil {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
+		//if resp.String() != r2.String() {
+		//	panic("ABCIResponsesInfo Marshal and ParellerMarshal not Equal")
+		//}
 		if err := store.db.Set(calcABCIResponsesKey(height), bz); err != nil {
 			return err
 		}
 	}
+
 	t3 := time.Now()
 
-	ret := <-respChan
-	if ret.err != nil {
-		return ret.err
-	}
+	//ret := <-respChan
+	//if ret.err != nil {
+	//	return ret.err
+	//}
 
 	t4 := time.Now()
-	err := store.db.Set(lastABCIResponseKey, ret.ret)
+	err = store.db.Set(lastABCIResponseKey, ret)
 	t5 := time.Now()
 	println("save response ", "append tx", t2.Sub(t1).String(), "db set", t3.Sub(t2).String(), "marshal", t4.Sub(t3).String(), "set sync", t5.Sub(t4).String())
 	return err

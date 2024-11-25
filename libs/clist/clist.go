@@ -149,6 +149,8 @@ func (e *CElement) DetachPrev() {
 		e.mtx.Unlock()
 		panic("DetachPrev() must be called after Remove(e)")
 	}
+	//tx := e.Value
+	//println("remove with false head", "tx", tx)
 	e.prev = nil
 	e.mtx.Unlock()
 }
@@ -364,6 +366,8 @@ func (l *CList) Remove(e *CElement) interface{} {
 		panic("Remove(e) on empty CList")
 	}
 	if prev == nil && l.head != e {
+		//tx := e.Value
+		//println("remove with false head", "tx", tx)
 		l.mtx.Unlock()
 		panic("Remove(e) with false head")
 	}

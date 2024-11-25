@@ -360,6 +360,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	s2 := cmttime.Now()
 
 	func0 := func() {
+
 		// Save the results before we commit.
 		if err := blockExec.store.SaveFinalizeBlockResponse(block.Height, abciResponse); err != nil {
 			funcExeRetChans[0] <- err
@@ -368,6 +369,23 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		s11 := cmttime.Now()
 
 		fail.Fail() // XXX
+
+		println("save finalized block time", "save time", s11.Sub(s1).String())
+
+		funcExeRetChans[0] <- nil
+	}
+
+	type func2Ret struct {
+		retainHeight int64
+		err          error
+	}
+	// Lock mempool, commit app state, update mempoool.
+	func1 := func() {
+		t1 := time.Now()
+		hashRet := make(chan []byte, 1)
+		go func() {
+			hashRet <- TxResultsHash(abciResponse.TxResults)
+		}()
 
 		// validate the validator updates and convert to CometBFT types
 		err = validateValidatorUpdates(abciResponse.ValidatorUpdates, state.ConsensusParams.Validator)
@@ -387,10 +405,10 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		if abciResponse.ConsensusParamUpdates != nil {
 			blockExec.metrics.ConsensusParamUpdates.Add(1)
 		}
-		s12 := cmttime.Now()
 
 		state.AppHash = abciResponse.AppHash
-		state.LastResultsHash = TxResultsHash(abciResponse.TxResults)
+		LastResultsHash := <-hashRet
+		state.LastResultsHash = LastResultsHash
 		// Update the state with the block and responses.
 		state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 		if err != nil {
@@ -402,26 +420,36 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		blockExec.evpool.Update(state, block.Evidence.Evidence)
 
 		fail.Fail() // XXX
-		s2 := cmttime.Now()
-		println("save finalized block time", "save time", s11.Sub(s1).String(), "validator updates", s12.Sub(s11).String(), "uddate state ", s2.Sub(s12).String())
+		t2 := time.Now()
 
-		funcExeRetChans[0] <- nil
-	}
+		stateSaveRetChan := make(chan error, 1)
+		go func() {
+			t3 := time.Now()
+			// Update the app hash and save the state.
+			stateSaveRetChan <- blockExec.store.Save(state)
+			fmt.Printf("save state time %v \n", time.Now().Sub(t3).String())
+		}()
 
-	type func2Ret struct {
-		retainHeight int64
-		err          error
-	}
-	// Lock mempool, commit app state, update mempoool.
-	func1 := func() {
-		startTime := time.Now()
 		retainHeight, err := blockExec.Commit(state, block, abciResponse)
+
+		t4 := time.Now()
+
+		saveRet := <-stateSaveRetChan
+		t5 := time.Now()
+		println("commit stage time", "all time", t5.Sub(t1).String(), "update time", t2.Sub(t1).String(), "abci commit time", t4.Sub(t2).String(), "save state ret", t5.Sub(t4).String())
+		if saveRet != nil {
+			funcExeRetChans[1] <- func2Ret{
+				0,
+				err,
+			}
+			return
+		}
+
 		fail.Fail() // XXX
 		funcExeRetChans[1] <- func2Ret{
 			retainHeight,
 			err,
 		}
-		fmt.Printf("Commit spend time %v \n", time.Now().Sub(startTime).String())
 	}
 
 	func2 := func() {
@@ -431,7 +459,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		funcExeRetChans[2] <- nil
 	}
 
-	//s3 := time.Now()
+	s3 := time.Now()
 	go func0()
 	go func1()
 	go func2()
@@ -444,15 +472,11 @@ func (blockExec *BlockExecutor) ApplyBlock(
 				return state, ret.(error)
 			}
 		case 1:
+			ts := time.Now()
 			func2Ret := ret.(func2Ret)
 			if func2Ret.err != nil {
 				return state, func2Ret.err
 			}
-			// Update the app hash and save the state.
-			if err := blockExec.store.Save(state); err != nil {
-				return state, err
-			}
-
 			if func2Ret.retainHeight > 0 {
 				pruned, err := blockExec.pruneBlocks(func2Ret.retainHeight, state)
 				if err != nil {
@@ -461,6 +485,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 					blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", func2Ret.retainHeight)
 				}
 			}
+			fmt.Printf("save state time %v \n", time.Now().Sub(ts).String())
 		case 2:
 			if ret != nil {
 				return state, ret.(error)
@@ -469,7 +494,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	}
 	s4 := time.Now()
 
-	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "ValidatorUpdates", s2.Sub(s1).String(), "step 3", s4.Sub(s1).String(), "len", block.Txs.Len())
+	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "ValidatorUpdates", s2.Sub(s1).String(), "step 3", s4.Sub(s1).String(), "len", block.Txs.Len(), "s3-s2", s3.Sub(s2).String(), "s4-s3", s4.Sub(s3).String())
 	return state, nil
 }
 

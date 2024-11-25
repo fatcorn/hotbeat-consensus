@@ -2300,7 +2300,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				break
 			}
 			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys), "notFindTx", len(notFindTx), "cs.PeerTxList", cs.PeerTxList.Len())
-			if sendTime == 0 {
+			if sendTime == 0 || sendTime%5 == 0 {
 				for _, notFindKey := range notFindTx {
 					if err := cs.eventBus.PublishEventRequestTx(notFindKey.ToProto().TxKey); err != nil {
 						cs.Logger.Error("failed publishing event request tx", "err", err)

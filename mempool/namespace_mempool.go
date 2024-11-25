@@ -177,6 +177,7 @@ func WithMetricsNamespace(metrics *Metrics) NamespaceMempoolOption {
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Lock() {
+	println("namespace mempool lock", "now time ", time.Now().String())
 	mem.updateMtx.Lock()
 }
 
@@ -261,9 +262,9 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
-	mem.updateMtx.RLock()
+	//mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
-	defer mem.updateMtx.RUnlock()
+	//defer mem.updateMtx.RUnlock()
 	return mem.internalCheckTx(tx, cb, txInfo)
 }
 
@@ -303,10 +304,10 @@ func (mem *NamespaceMempool) reqResCb(
 	externalCb func(*abci.ResponseCheckTx),
 ) func(res *abci.Response) {
 	return func(res *abci.Response) {
-		if mem.recheckCursor != nil {
-			// this should never happen
-			panic("recheck cursor is not nil in reqResCb")
-		}
+		//if mem.recheckCursor != nil {
+		//	// this should never happen
+		//	panic("recheck cursor is not nil in reqResCb")
+		//}
 
 		mem.resCbFirstTime(tx, txInfo, res)
 
@@ -324,6 +325,8 @@ func (mem *NamespaceMempool) reqResCb(
 // Called from:
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
+	mem.updateMtx.Lock()
+	defer mem.updateMtx.Unlock()
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
 		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
@@ -516,7 +519,7 @@ func (mem *NamespaceMempool) TxsAvailable() <-chan struct{} {
 
 func (mem *NamespaceMempool) notifyTxsAvailable() {
 	if mem.Size() == 0 {
-		panic("notified txs available but mempool is empty!")
+		return
 	}
 	if mem.txsAvailable != nil && mem.notifiedTxsAvailable.CompareAndSwap(false, true) {
 		// channel cap is 1, so this will send once
@@ -629,8 +632,8 @@ func (mem *NamespaceMempool) ToMemTxs(namespaceId types.Namespace, txs types.Txs
 }
 
 func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
-	mem.updateMtx.RLock()
-	defer mem.updateMtx.RUnlock()
+	//mem.updateMtx.RLock()
+	//defer mem.updateMtx.RUnlock()
 
 	txs := make([]types.Tx, 0, len(txKeys))
 	notFindTxs := make([]types.TxKey, 0, len(txKeys))
@@ -638,6 +641,10 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 		if elem, ok := mem.getCElement(txKey); ok {
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
+		} else if elem, ok := mem.cache.Get(txKey); ok {
+			mem.logger.Info("Get tx by hash not find,at mempool cache find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "elem value", elem.Value)
+			tx := elem.Value.(types.Tx)
+			txs = append(txs, tx)
 		} else {
 			find := false
 			for i, tx := range oldTxs {
@@ -817,8 +824,7 @@ func (mem *NamespaceMempool) Update(
 	sortTx SortTxFunc,
 ) error {
 	startTime := time.Now()
-	mem.updateMtx.RLock()
-	defer mem.updateMtx.RUnlock()
+
 	// Set height
 	mem.height.Store(height)
 	mem.notifiedTxsAvailable.Store(false)
@@ -915,7 +921,11 @@ func (mem *NamespaceMempool) recheckTxs2(recheckTxs []mempool.Txs, sortTx SortTx
 }
 
 func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxFunc) {
-	s1 := cmttime.Now().String()
+	s1 := cmttime.Now()
+
+	if len(recheckTxs) == 0 {
+		return
+	}
 
 	recheckTxMap := make(map[types.Namespace][]types.Tx)
 	recheckTxNamespace := make(map[string]types.Namespace)
@@ -969,14 +979,14 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 			Offset:      offset,
 		})
 	}
-	s2 := cmttime.Now().String()
+	s2 := cmttime.Now()
 
 	tx, err := sortTx(txs, nsTable)
 	if err != nil {
 		mem.logger.Error("recheckTx sort tx error", "err", err)
 		return
 	}
-	s3 := cmttime.Now().String()
+	s3 := cmttime.Now()
 
 	for _, memTx := range tx.Txs {
 
@@ -1013,9 +1023,9 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 		mem.recheckCursor = nil
 	}
 
-	s4 := cmttime.Now().String()
+	s4 := cmttime.Now()
 
-	mem.logger.Info("recheck tx =================", "s1", s1, "s2", s2, "s3", s3, "s4", s4, "mempooltxs", len(mempoolTxs))
+	mem.logger.Info("recheck tx =================", "appent txs", s2.Sub(s1).String(), "sort txs ", s3.Sub(s2).String(), "recheck tx", s4.Sub(s3).String(), "mempool txs", len(mempoolTxs), "total txs", len(tx.Txs))
 
 }
 

@@ -26,6 +26,8 @@ type TxCache interface {
 	// Has reports whether tx is present in the cache. Checking for presence is
 	// not treated as an access of the value.
 	Has(tx types.Tx) bool
+
+	Get(txKey types.TxKey) (*list.Element, bool)
 }
 
 var _ TxCache = (*LRUTxCache)(nil)
@@ -76,13 +78,13 @@ func (c *LRUTxCache) Push(tx types.Tx) bool {
 	if c.list.Len() >= c.size {
 		front := c.list.Front()
 		if front != nil {
-			frontKey := front.Value.(types.TxKey)
-			delete(c.cacheMap, frontKey)
+			frontKey := front.Value.(types.Tx)
+			delete(c.cacheMap, frontKey.Key())
 			c.list.Remove(front)
 		}
 	}
 
-	e := c.list.PushBack(key)
+	e := c.list.PushBack(tx)
 	c.cacheMap[key] = e
 
 	return true
@@ -109,6 +111,14 @@ func (c *LRUTxCache) Has(tx types.Tx) bool {
 	return ok
 }
 
+func (c *LRUTxCache) Get(txKey types.TxKey) (*list.Element, bool) {
+	c.mtx.Lock()
+	defer c.mtx.Unlock()
+
+	tx, ok := c.cacheMap[txKey]
+	return tx, ok
+}
+
 // NopTxCache defines a no-op raw transaction cache.
 type NopTxCache struct{}
 
@@ -118,3 +128,5 @@ func (NopTxCache) Reset()             {}
 func (NopTxCache) Push(types.Tx) bool { return true }
 func (NopTxCache) Remove(types.Tx)    {}
 func (NopTxCache) Has(types.Tx) bool  { return false }
+
+func (NopTxCache) Get(txKey types.TxKey) (*list.Element, bool) { return nil, false }
