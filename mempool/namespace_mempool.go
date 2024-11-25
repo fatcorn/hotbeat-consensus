@@ -262,9 +262,9 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
-	mem.updateMtx.RLock()
+	//mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
-	defer mem.updateMtx.RUnlock()
+	//defer mem.updateMtx.RUnlock()
 	return mem.internalCheckTx(tx, cb, txInfo)
 }
 
