@@ -84,7 +84,7 @@ func (c *LRUTxCache) Push(tx types.Tx) bool {
 		}
 	}
 
-	e := c.list.PushBack(key)
+	e := c.list.PushBack(tx)
 	c.cacheMap[key] = e
 
 	return true
