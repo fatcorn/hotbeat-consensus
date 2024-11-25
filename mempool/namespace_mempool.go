@@ -325,7 +325,6 @@ func (mem *NamespaceMempool) reqResCb(
 // Called from:
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
-	mem.logger.Info("name space add tx")
 	mem.updateMtx.Lock()
 	defer mem.updateMtx.Unlock()
 	tx, ok := mem.txs[memTx.namespaceId]
@@ -347,7 +346,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
