@@ -362,10 +362,9 @@ func (c *MConnection) Send(chID byte, msgBytes []byte) bool {
 		return false
 	}
 
-	if chID == 32 {
-		c.Logger.Info("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
-	}
-	c.Logger.Info("MConnection send message", "channel id", chID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)))
+	c.Logger.Debug("Send", "channel", chID, "conn", c, "msgBytes", log.NewLazySprintf("%X", msgBytes), "now time", time.Now().String())
+
+	c.Logger.Debug("MConnection send message", "channel id", chID, "conn", c, "now time", time.Now().String(), "hash msg", hex.EncodeToString(tmhash.Sum(msgBytes)))
 
 	// Send message to channel.
 	channel, ok := c.channelsIdx[chID]

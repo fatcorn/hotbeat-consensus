@@ -636,7 +636,11 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 	txs := make([]types.Tx, 0, len(txKeys))
 	notFindTxs := make([]types.TxKey, 0, len(txKeys))
 	for _, txKey := range txKeys {
+		mem.cache.Get(txKey)
 		if elem, ok := mem.getCElement(txKey); ok {
+			tx := elem.Value.(*mempoolTx)
+			txs = append(txs, tx.tx)
+		} else if elem, ok := mem.cache.Get(txKey); ok {
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
 		} else {

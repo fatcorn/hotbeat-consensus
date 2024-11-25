@@ -431,7 +431,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		funcExeRetChans[2] <- nil
 	}
 
-	//s3 := time.Now()
+	s3 := time.Now()
 	go func0()
 	go func1()
 	go func2()
@@ -469,7 +469,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	}
 	s4 := time.Now()
 
-	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "ValidatorUpdates", s2.Sub(s1).String(), "step 3", s4.Sub(s1).String(), "len", block.Txs.Len())
+	blockExec.logger.Info("block exec ", "FinalizeBlock time", s1.Sub(s0).String(), "ValidatorUpdates", s2.Sub(s1).String(), "step 3", s4.Sub(s1).String(), "len", block.Txs.Len(), "s3-s2", s3.Sub(s2).String(), "s4-s3", s4.Sub(s3).String())
 	return state, nil
 }
 
