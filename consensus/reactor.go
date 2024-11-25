@@ -263,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID)
+	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
