@@ -325,6 +325,8 @@ func (mem *NamespaceMempool) reqResCb(
 // Called from:
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
+	mem.updateMtx.Lock()
+	defer mem.updateMtx.Unlock()
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
 		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
@@ -517,7 +519,7 @@ func (mem *NamespaceMempool) TxsAvailable() <-chan struct{} {
 
 func (mem *NamespaceMempool) notifyTxsAvailable() {
 	if mem.Size() == 0 {
-		panic("notified txs available but mempool is empty!")
+		return
 	}
 	if mem.txsAvailable != nil && mem.notifiedTxsAvailable.CompareAndSwap(false, true) {
 		// channel cap is 1, so this will send once
