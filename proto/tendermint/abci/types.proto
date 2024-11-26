@@ -345,6 +345,7 @@ message ResponseApplySnapshotChunk {
 
 message ResponsePrepareProposal {
   repeated bytes txs = 1;
+  repeated types.NamespaceTableEntries ns_table = 2;
 }
 
 message ResponseSortTxs {

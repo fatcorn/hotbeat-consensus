@@ -545,10 +545,10 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, t
 	)
 
 	if nsTable == nil {
-		nsMemTxs, totalBytes = mem.SplitNamespaceMemTxs(txs)
-	} else {
-		nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
+		return txs, *nsTable
 	}
+
+	nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
 
 	nsTxs := make([]NamespaceMempoolTxs, 0, len(txs))
 
@@ -589,28 +589,6 @@ func (mem *NamespaceMempool) ListNamespaceMemTxs(txs types.Txs, nsTable *types.N
 		})
 		lastOffset = entry.Offset
 		totalBytes += memTotalBytes
-	}
-	return nsTxs, totalBytes
-}
-
-func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) ([]NamespaceMempoolTxs, int64) {
-	nsTxs := make([]NamespaceMempoolTxs, 0)
-	nsTxsIndexes := make(map[types.Namespace]int)
-	totalBytes := int64(0)
-	for _, tx := range txs {
-		if elem, ok := mem.getCElement(tx.Key()); ok {
-			memTx := elem.Value.(*mempoolTx)
-			if idx, ok := nsTxsIndexes[memTx.namespaceId]; ok {
-				nsTxs[idx].txs = append(nsTxs[idx].txs, memTx)
-			} else {
-				nsTxs = append(nsTxs, NamespaceMempoolTxs{
-					namespaceId: memTx.namespaceId,
-					txs:         []*mempoolTx{memTx},
-				})
-				nsTxsIndexes[memTx.namespaceId] = len(nsTxs) - 1
-			}
-			totalBytes += int64(len(tx))
-		}
 	}
 	return nsTxs, totalBytes
 }

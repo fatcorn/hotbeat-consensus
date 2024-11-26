@@ -167,7 +167,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			Time:               block.Time,
 			NextValidatorsHash: block.NextValidatorsHash,
 			ProposerAddress:    block.ProposerAddress,
-			NsTable:            block.Header.NsTable,
+			NsTable:            nsTable.ToProtoTable(),
 		},
 	)
 	if err != nil {
@@ -182,8 +182,8 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		return nil, err
 	}
 	txl := types.ToTxs(rpp.Txs)
+	nsTable = types.ToNsTable(rpp.NsTable)
 	if len(txl) != len(txs) {
-		txl, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(-1, -1, txl, nil)
 		isReSortTxs = true
 	}
 	if err := txl.Validate(maxDataBytes); err != nil {
