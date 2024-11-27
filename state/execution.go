@@ -132,7 +132,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	isReapTxs := txs == nil
 	isReSortTxs := false
 	if isReapTxs {
-		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(6000)
+		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
 		if len(txs) > 0 {
 			txsRpp, err := blockExec.proxyApp.SortTxs(
 				ctx,
