@@ -109,6 +109,8 @@ type Mempool interface {
 
 	// SizeBytes returns the total size of all txs in the mempool.
 	SizeBytes() int64
+
+	SizeGas() int64
 }
 
 // PreCheckFunc is an optional filter executed before CheckTx and rejects
