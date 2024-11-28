@@ -64,6 +64,8 @@ type NamespaceMempool struct {
 	txs     map[types.Namespace]*NamespaceTxs
 	nsCond  sync.Cond
 	nsPeers map[p2p.ID]map[types.Namespace]struct{}
+
+	addMempoolTx chan *mempoolTx
 }
 
 type NamespaceTxs struct {
@@ -98,6 +100,7 @@ func NewNamespaceMempool(
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
 		metrics:       NopMetrics(),
+		addMempoolTx:  make(chan *mempoolTx, cfg.Size),
 	}
 
 	mp.height.Store(height)
@@ -115,6 +118,8 @@ func NewNamespaceMempool(
 	}
 	mp.nsCond.L = &sync.Mutex{}
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
+	go mp.loop()
+
 	return mp
 }
 
@@ -451,7 +456,8 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				namespaceId: txInfo.NamespaceId,
 			}
 			memTx.addSender(txInfo.SenderID)
-			mem.addTx(memTx)
+			mem.addMempoolTx <- memTx
+			//mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
 				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
@@ -1060,4 +1066,13 @@ func (mem *NamespaceMempool) internalCheckTx(
 	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
 
 	return nil
+}
+
+func (mem *NamespaceMempool) loop() {
+	for {
+		select {
+		case tx := <-mem.addMempoolTx:
+			mem.addTx(tx)
+		}
+	}
 }
