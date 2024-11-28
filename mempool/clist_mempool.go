@@ -25,6 +25,7 @@ import (
 type CListMempool struct {
 	height   atomic.Int64 // the last block Update()'d to
 	txsBytes atomic.Int64 // total size of mempool, in bytes
+	txsGas   atomic.Int64 // total gas of mempool, in gas
 
 	// notify listeners (ie. consensus) when txs are available
 	notifiedTxsAvailable atomic.Bool
@@ -177,6 +178,9 @@ func (mem *CListMempool) Size() int {
 func (mem *CListMempool) SizeBytes() int64 {
 	return mem.txsBytes.Load()
 }
+func (mem *CListMempool) SizeGas() int64 {
+	return mem.txsGas.Load()
+}
 
 // Lock() must be help by the caller during execution.
 func (mem *CListMempool) FlushAppConn() error {
@@ -194,6 +198,7 @@ func (mem *CListMempool) Flush() {
 	defer mem.updateMtx.RUnlock()
 
 	mem.txsBytes.Store(0)
+	mem.txsGas.Store(0)
 	mem.cache.Reset()
 
 	mem.removeAllTxs()
@@ -345,6 +350,7 @@ func (mem *CListMempool) addTx(memTx *mempoolTx) {
 	e := mem.txs.PushBack(memTx)
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	mem.txsBytes.Add(int64(len(memTx.tx)))
+	mem.txsGas.Add(int64(memTx.gasWanted))
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
 }
 
@@ -357,8 +363,9 @@ func (mem *CListMempool) RemoveTxByKey(txKey types.TxKey) error {
 		mem.txs.Remove(elem)
 		elem.DetachPrev()
 		mem.txsMap.Delete(txKey)
-		tx := elem.Value.(*mempoolTx).tx
-		mem.txsBytes.Add(int64(-len(tx)))
+		memTx := elem.Value.(*mempoolTx)
+		mem.txsBytes.Add(int64(-len(memTx.tx)))
+		mem.txsGas.Add(int64(-memTx.gasWanted))
 		return nil
 	}
 	return ErrTxNotFound

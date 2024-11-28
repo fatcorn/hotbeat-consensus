@@ -28,6 +28,14 @@ const (
 	ProposalCache = int64(300)
 )
 
+type SortType uint32
+
+const (
+	SortTypeNsTable  SortType = iota // new txs + nsTable
+	SortTypeNsOrders                 // new orders
+	SortTypeAll                      // new txs + nsTable + orders
+)
+
 var ABCIPubKeyTypesToNames = map[string]string{
 	ABCIPubKeyTypeEd25519:   ed25519.PubKeyName,
 	ABCIPubKeyTypeSecp256k1: secp256k1.PubKeyName,

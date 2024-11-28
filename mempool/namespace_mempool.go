@@ -64,11 +64,14 @@ type NamespaceMempool struct {
 	txs     map[types.Namespace]*NamespaceTxs
 	nsCond  sync.Cond
 	nsPeers map[p2p.ID]map[types.Namespace]struct{}
+
+	addMempoolTx chan *mempoolTx
 }
 
 type NamespaceTxs struct {
 	txs      *clist.CList // concurrent linked-list of good
 	txsBytes atomic.Int64 // total size of mempool, in bytes
+	txsGas   atomic.Int64
 }
 
 type NamespaceMempoolTxs struct {
@@ -98,6 +101,7 @@ func NewNamespaceMempool(
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
 		metrics:       NopMetrics(),
+		addMempoolTx:  make(chan *mempoolTx, cfg.Size),
 	}
 
 	mp.height.Store(height)
@@ -115,6 +119,8 @@ func NewNamespaceMempool(
 	}
 	mp.nsCond.L = &sync.Mutex{}
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
+	go mp.loop()
+
 	return mp
 }
 
@@ -203,6 +209,13 @@ func (mem *NamespaceMempool) SizeBytes() int64 {
 	}
 	return totalBytes
 }
+func (mem *NamespaceMempool) SizeGas() int64 {
+	totalGas := int64(0)
+	for _, nsTxs := range mem.txs {
+		totalGas += nsTxs.txsGas.Load()
+	}
+	return totalGas
+}
 
 // Lock() must be help by the caller during execution.
 func (mem *NamespaceMempool) FlushAppConn() error {
@@ -220,6 +233,7 @@ func (mem *NamespaceMempool) Flush() {
 	defer mem.updateMtx.RUnlock()
 	for _, tx := range mem.txs {
 		tx.txsBytes.Store(0)
+		tx.txsGas.Store(0)
 	}
 	mem.cache.Reset()
 
@@ -345,6 +359,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	e := tx.txs.PushBack(memTx)
 	mem.txsMap.Store(memTx.tx.Key(), e)
 	tx.txsBytes.Add(int64(len(memTx.tx)))
+	tx.txsGas.Add(memTx.gasWanted)
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
 	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
@@ -359,8 +374,9 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 		mem.txs[namespaceId].txs.Remove(elem)
 		elem.DetachPrev()
 		mem.txsMap.Delete(txKey)
-		tx := elem.Value.(*mempoolTx).tx
-		mem.txs[namespaceId].txsBytes.Add(int64(-len(tx)))
+		memTx := elem.Value.(*mempoolTx)
+		mem.txs[namespaceId].txsBytes.Add(int64(-len(memTx.tx)))
+		mem.txs[namespaceId].txsGas.Add(-memTx.gasWanted)
 		return nil
 	}
 	return ErrTxNotFound
@@ -451,7 +467,8 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				namespaceId: txInfo.NamespaceId,
 			}
 			memTx.addSender(txInfo.SenderID)
-			mem.addTx(memTx)
+			mem.addMempoolTx <- memTx
+			//mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
 				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
@@ -535,89 +552,90 @@ func (mem *NamespaceMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Tx
 	return nil
 }
 
-// ReapMaxBytesMaxGasNsTable Safe for concurrent use by multiple goroutines.
+// ReapMaxBytesMaxGasNsTable safely handles concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	var (
 		overflowRatio float64
 		totalBytes    int64
-		overflow      bool
+		totalGas      int64
 		nsMemTxs      []NamespaceMempoolTxs
 	)
 
-	if nsTable == nil {
-		nsMemTxs, totalBytes = mem.SplitNamespaceMemTxs(txs)
-	} else {
-		nsMemTxs, totalBytes = mem.ListNamespaceMemTxs(txs, nsTable)
-	}
+	// List the transactions in namespaces and their total sizes.
+	nsMemTxs, totalBytes, totalGas = mem.ListNamespaceMemTxs(txs, nsTable)
 
-	nsTxs := make([]NamespaceMempoolTxs, 0, len(txs))
-
-	overflow = maxBytes > -1 && totalBytes > maxBytes
-	if overflow {
-		overflowRatio = float64(maxBytes) / float64(totalBytes)
-	} else {
+	// Early exit if no overflow conditions are met.
+	if (maxBytes == -1 || totalBytes <= maxBytes) && (maxGas == -1 || totalGas <= maxGas) {
 		return txs, *nsTable
 	}
+
+	// Initialize ratios and compute the overflow ratios only if applicable.
+	overflowBytesRatio := 0.0
+	overflowGasRatio := 0.0
+
+	if maxBytes > -1 && totalBytes > maxBytes {
+		overflowBytesRatio = float64(maxBytes) / float64(totalBytes)
+	}
+
+	if maxGas > -1 && totalGas > maxGas {
+		overflowGasRatio = float64(maxGas) / float64(totalGas)
+	}
+
+	// Choose the larger overflow ratio.
+	overflowRatio = math.Max(overflowBytesRatio, overflowGasRatio)
+
+	// Prepare the new list of transactions with the adjusted limits.
+	nsTxs := make([]NamespaceMempoolTxs, 0, len(nsMemTxs))
+
 	for _, nsMemTx := range nsMemTxs {
 		memTxs := nsMemTx.txs
 		namespaceId := nsMemTx.namespaceId
 
+		// Apply the limit based on the overflow ratio.
 		limit := len(memTxs)
-		if overflow {
+		if overflowRatio > 0 {
 			limit = int(math.Ceil(overflowRatio * float64(len(memTxs))))
 		}
-		if limit > 0 && len(memTxs) > limit {
+
+		// Limit the number of transactions in the namespace if necessary.
+		if limit < len(memTxs) {
 			memTxs = memTxs[:limit]
 		}
+
+		// Append the adjusted namespace transactions.
 		nsTxs = append(nsTxs, NamespaceMempoolTxs{
 			namespaceId: namespaceId,
 			txs:         memTxs,
 		})
 	}
+
+	// Reap the transactions and return the result.
 	return mem.reapNsTxs(nsTxs, maxBytes, maxGas)
 }
-func (mem *NamespaceMempool) ListNamespaceMemTxs(txs types.Txs, nsTable *types.NamespaceTable) ([]NamespaceMempoolTxs, int64) {
+
+func (mem *NamespaceMempool) ListNamespaceMemTxs(txs types.Txs, nsTable *types.NamespaceTable) ([]NamespaceMempoolTxs, int64, int64) {
 	nsTxs := make([]NamespaceMempoolTxs, 0)
 	lastOffset := 0
 	totalBytes := int64(0)
+	totalGas := int64(0)
 	for _, entry := range nsTable.Entries {
 		namespaceTxs := txs[lastOffset:entry.Offset]
-		memTxs, memTotalBytes := mem.ToMemTxs(entry.NamespaceId, namespaceTxs)
+		memTxs, memTotalBytes, memTotalGas := mem.ToMemTxs(entry.NamespaceId, namespaceTxs)
 		nsTxs = append(nsTxs, NamespaceMempoolTxs{
 			namespaceId: entry.NamespaceId,
 			txs:         memTxs,
 		})
 		lastOffset = entry.Offset
 		totalBytes += memTotalBytes
+		totalGas += memTotalGas
 	}
-	return nsTxs, totalBytes
+	return nsTxs, totalBytes, totalGas
 }
 
-func (mem *NamespaceMempool) SplitNamespaceMemTxs(txs types.Txs) ([]NamespaceMempoolTxs, int64) {
-	nsTxs := make([]NamespaceMempoolTxs, 0)
-	nsTxsIndexes := make(map[types.Namespace]int)
-	totalBytes := int64(0)
-	for _, tx := range txs {
-		if elem, ok := mem.getCElement(tx.Key()); ok {
-			memTx := elem.Value.(*mempoolTx)
-			if idx, ok := nsTxsIndexes[memTx.namespaceId]; ok {
-				nsTxs[idx].txs = append(nsTxs[idx].txs, memTx)
-			} else {
-				nsTxs = append(nsTxs, NamespaceMempoolTxs{
-					namespaceId: memTx.namespaceId,
-					txs:         []*mempoolTx{memTx},
-				})
-				nsTxsIndexes[memTx.namespaceId] = len(nsTxs) - 1
-			}
-			totalBytes += int64(len(tx))
-		}
-	}
-	return nsTxs, totalBytes
-}
-
-func (mem *NamespaceMempool) ToMemTxs(namespaceId types.Namespace, txs types.Txs) ([]*mempoolTx, int64) {
+func (mem *NamespaceMempool) ToMemTxs(namespaceId types.Namespace, txs types.Txs) ([]*mempoolTx, int64, int64) {
 	nsMemTxs := make([]*mempoolTx, 0)
 	totalBytes := int64(0)
+	totalGas := int64(0)
 	for _, tx := range txs {
 		if elem, ok := mem.getCElement(tx.Key()); ok {
 			memTx := elem.Value.(*mempoolTx)
@@ -626,9 +644,10 @@ func (mem *NamespaceMempool) ToMemTxs(namespaceId types.Namespace, txs types.Txs
 			}
 			nsMemTxs = append(nsMemTxs, memTx)
 			totalBytes += int64(len(tx))
+			totalGas += memTx.gasWanted
 		}
 	}
-	return nsMemTxs, totalBytes
+	return nsMemTxs, totalBytes, totalGas
 }
 
 func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
@@ -642,7 +661,7 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 			tx := elem.Value.(*mempoolTx)
 			txs = append(txs, tx.tx)
 		} else if elem, ok := mem.cache.Get(txKey); ok {
-			mem.logger.Info("Get tx by hash not find,at mempool cache find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "elem value", elem.Value)
+			mem.logger.Debug("Get tx by hash not find,at mempool cache find", "tx hash", hex.EncodeToString(txKey.ToProto().TxKey), "elem value", elem.Value)
 			tx := elem.Value.(types.Tx)
 			txs = append(txs, tx)
 		} else {
@@ -1081,4 +1100,13 @@ func (mem *NamespaceMempool) internalCheckTx(
 	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
 
 	return nil
+}
+
+func (mem *NamespaceMempool) loop() {
+	for {
+		select {
+		case tx := <-mem.addMempoolTx:
+			mem.addTx(tx)
+		}
+	}
 }
