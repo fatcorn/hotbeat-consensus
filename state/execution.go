@@ -153,12 +153,11 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			if err != nil {
 				return nil, err
 			}
-
-			toNsTable := types.ToNsTable(txsRpp.NsTable)
-			toTxs := types.ToTxs(txsRpp.Txs)
+			nsTable = types.ToNsTable(txsRpp.NsTable)
+			txs = types.ToTxs(txsRpp.Txs)
 			orders = txsRpp.Orders
 			if !isMaxTxs {
-				txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
+				txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, txs, &nsTable)
 			}
 		}
 	} else {
