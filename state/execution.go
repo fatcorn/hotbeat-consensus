@@ -130,52 +130,30 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	}
 	var orders *cmtproto.Orders
 
-	isMaxTxs := false
-	if txs == nil {
+	isReapTxs := txs == nil
+	isReSortTxs := false
+	if isReapTxs {
 		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
 		if len(txs) > 0 {
-			totalBytes := blockExec.mempool.SizeBytes()
-			totalGas := blockExec.mempool.SizeGas()
-			if (maxBytes == -1 || totalBytes <= maxBytes) && (maxGas == -1 || totalGas <= maxGas) {
-				isMaxTxs = true
-			}
-			sortType := types.SortTypeNsTable
-			if isMaxTxs {
-				sortType = types.SortTypeAll
-			}
 			txsRpp, err := blockExec.proxyApp.SortTxs(
 				ctx,
 				&abci.RequestSortTxs{
-					Txs:      txs.ToSliceOfBytes(),
-					NsTable:  nsTable.ToProtoTable(),
-					SortType: uint32(sortType),
+					Txs:     txs.ToSliceOfBytes(),
+					NsTable: nsTable.ToProtoTable(),
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
-			nsTable = types.ToNsTable(txsRpp.NsTable)
-			txs = types.ToTxs(txsRpp.Txs)
+
+			toNsTable := types.ToNsTable(txsRpp.NsTable)
+			toTxs := types.ToTxs(txsRpp.Txs)
 			orders = txsRpp.Orders
-			if !isMaxTxs {
-				txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, txs, &nsTable)
-			}
+			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
+			isReSortTxs = len(txs) != len(toTxs)
 		}
 	} else {
-		txsRpp, err := blockExec.proxyApp.SortTxs(
-			ctx,
-			&abci.RequestSortTxs{
-				Txs:      txs.ToSliceOfBytes(),
-				NsTable:  nsTable.ToProtoTable(),
-				SortType: uint32(types.SortTypeAll),
-			},
-		)
-		if err != nil {
-			return nil, err
-		}
-		txs = types.ToTxs(txsRpp.Txs)
-		nsTable = types.ToNsTable(txsRpp.NsTable)
-		orders = txsRpp.Orders
+		isReSortTxs = true
 	}
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
@@ -207,19 +185,18 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	txl := types.ToTxs(rpp.Txs)
 	nsTable = types.ToNsTable(rpp.NsTable)
 	if len(txl) != len(txs) {
-		isMaxTxs = false
+		isReSortTxs = true
 	}
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
 
-	if !isMaxTxs {
+	if isReSortTxs {
 		txsRpp, err := blockExec.proxyApp.SortTxs(
 			ctx,
 			&abci.RequestSortTxs{
-				Txs:      txl.ToSliceOfBytes(),
-				NsTable:  nsTable.ToProtoTable(),
-				SortType: uint32(types.SortTypeNsOrders),
+				Txs:     txl.ToSliceOfBytes(),
+				NsTable: nsTable.ToProtoTable(),
 			},
 		)
 		if err != nil {
