@@ -279,9 +279,9 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 				fallback()
 				return
 			}
-			beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash())
-			afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
-			blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
+			beforeHash := tmhash.SumMany(block.Txs.Hash(), types.ToNsTable(block.NsTable).Hash(), types.ToOrdersHash(block.Orders))
+			afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash(), types.ToOrdersHash(rpp.Orders))
+			blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "beforeOrdersHash", fmt.Sprintf("%x", types.ToOrdersHash(rpp.Orders)), "afterOrdersHash", fmt.Sprintf("%x", types.ToOrdersHash(block.Orders)))
 			if !bytes.Equal(beforeHash, afterHash) {
 				afterTxs := types.ToTxs(rpp.Txs)
 				for id, tx := range block.Txs {
@@ -289,7 +289,7 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 						blockExec.logger.Info("validate Block.SortTxs hash not match", "height", block.Height, "index", id, "beforeHash", fmt.Sprintf("%x", tx.Hash()), "afterHash", fmt.Sprintf("%x", afterTxs[id].Hash()), "total", len(block.Txs))
 					}
 				}
-				blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "height", block.Height)
+				blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "beforeOrdersHash", fmt.Sprintf("%x", types.ToOrdersHash(rpp.Orders)), "afterOrdersHash", fmt.Sprintf("%x", types.ToOrdersHash(block.Orders)), "height", block.Height)
 				fallback()
 				return
 			}
