@@ -1465,10 +1465,13 @@ func (cs *State) isProposer(address []byte) bool {
 func (cs *State) createPreProposal(height int64) {
 	proposerAddr := cs.privValidatorPubKey.Address()
 
+	t0 := time.Now()
 	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{})
 	if err != nil {
 		panic(err)
 	}
+	println("createPreProposal time", "use=", time.Since(t0).String(), "height=", ret.Height, "txs=", len(ret.Txs))
+
 	cs.ValidBlock = ret
 
 }
@@ -1612,11 +1615,12 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 	}
 
 	proposerAddr := cs.privValidatorPubKey.Address()
-
+	t0 := time.Now()
 	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable)
 	if err != nil {
 		panic(err)
 	}
+	println("createProposalBlock time", "use=", time.Since(t0).String(), "height=", cs.Height, "txs=", len(ret.Txs))
 	return ret, nil
 }
 
