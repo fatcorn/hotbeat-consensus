@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmttime "github.com/cometbft/cometbft/types/time"
+	"strings"
 	"sync"
 	"time"
 
@@ -305,11 +306,11 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 			afterHash := tmhash.SumMany(types.ToTxs(rpp.Txs).Hash(), types.ToNsTable(rpp.NsTable).Hash())
 			blockExec.logger.Info("validate Block.SortTxs Hash ", "height", block.Height, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash))
 			if !bytes.Equal(beforeHash, afterHash) {
+				afterTxs := types.ToTxs(rpp.Txs)
 				for id, tx := range block.Txs {
-					blockExec.logger.Info("sortTxs before", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
-				}
-				for id, tx := range types.ToTxs(rpp.Txs) {
-					blockExec.logger.Info("sortTxs after", "height", block.Height, "index", id, "hash", fmt.Sprintf("%x", tx.Hash()), "total", len(block.Txs))
+					if strings.Compare(fmt.Sprintf("%x", tx.Hash()), fmt.Sprintf("%x", afterTxs[id].Hash())) != 0 {
+						blockExec.logger.Info("validate Block.SortTxs hash not match", "height", block.Height, "index", id, "beforeHash", fmt.Sprintf("%x", tx.Hash()), "afterHash", fmt.Sprintf("%x", afterTxs[id].Hash()), "total", len(block.Txs))
+					}
 				}
 				blockExec.logger.Error("validate Block.SortTxs hash fail to fallback", "beforeTxs", len(block.Txs), "afterTxs", len(rpp.Txs), "beforeNsTable", block.NsTable, "afterNsTable", rpp.NsTable, "beforeHash", fmt.Sprintf("%X", beforeHash), "afterHash", fmt.Sprintf("%X", afterHash), "height", block.Height)
 				fallback()
