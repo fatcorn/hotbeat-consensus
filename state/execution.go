@@ -177,7 +177,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		orders = txsRpp.Orders
 	}
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, nil)
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
@@ -216,7 +216,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		txsRpp, err := blockExec.proxyApp.SortTxs(
 			ctx,
 			&abci.RequestSortTxs{
-				Txs:      txs.ToSliceOfBytes(),
+				Txs:      txl.ToSliceOfBytes(),
 				NsTable:  nsTable.ToProtoTable(),
 				SortType: uint32(types.SortTypeNsOrders),
 			},
@@ -224,7 +224,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		if err != nil {
 			return nil, err
 		}
-		txs = types.ToTxs(txsRpp.Txs)
+		txl = types.ToTxs(txsRpp.Txs)
 		nsTable = types.ToNsTable(txsRpp.NsTable)
 		orders = txsRpp.Orders
 	}
