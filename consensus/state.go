@@ -1040,10 +1040,10 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 			}
 		case mi = <-cs.responseTxMsgQueue:
 
-			cs.Logger.Info("response tx msg", "id", mi.PeerID)
+			cs.Logger.Debug("response tx msg", "id", mi.PeerID)
 			switch msg := mi.Msg.(type) {
 			case *ResponseTxMessage:
-				cs.Logger.Info("response tx msg,check tx", "id", mi.PeerID, "length", cs.PeerTxList.Len())
+				cs.Logger.Info("response tx msg,check tx", "id", mi.PeerID, "length", cs.PeerTxList.Len(), "key", hex.EncodeToString(msg.TxKey))
 				cs.PeerTxList = append(cs.PeerTxList, msg.Tx)
 			default:
 				cs.Logger.Info("response tx msg,default", "id", mi.PeerID, "msg", msg)

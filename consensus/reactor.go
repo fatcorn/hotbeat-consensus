@@ -402,13 +402,13 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 
 		switch msg := msg.(type) {
 		case *RequestTxMessage:
-			conR.Logger.Info("reactor request tx mes", "e id", e.Src.ID())
+			conR.Logger.Debug("reactor request tx mes", "e id", e.Src.ID())
 
 			cs := conR.conS
 			cs.requestTxMsgQueue <- msgInfo{msg, e.Src.ID()}
 		case *ResponseTxMessage:
 			cs := conR.conS
-			conR.Logger.Info("reactor response tx mes", "e id", e.Src.ID())
+			conR.Logger.Debug("reactor response tx mes", "e id", e.Src.ID())
 			cs.responseTxMsgQueue <- msgInfo{msg, e.Src.ID()}
 		default:
 			conR.Logger.Info("reactor response tx mes default", "e id", e.Src.ID())
