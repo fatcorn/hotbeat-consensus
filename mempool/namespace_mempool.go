@@ -65,8 +65,7 @@ type NamespaceMempool struct {
 	nsCond  sync.Cond
 	nsPeers map[p2p.ID]map[types.Namespace]struct{}
 
-	addTxCh    chan *mempoolTx
-	removeTxCh chan types.TxKey
+	addMempoolTx chan *mempoolTx
 }
 
 type NamespaceTxs struct {
@@ -102,8 +101,7 @@ func NewNamespaceMempool(
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
 		metrics:       NopMetrics(),
-		addTxCh:       make(chan *mempoolTx, cfg.Size),
-		removeTxCh:    make(chan types.TxKey, cfg.Size),
+		addMempoolTx:  make(chan *mempoolTx, cfg.Size),
 	}
 
 	mp.height.Store(height)
@@ -196,20 +194,11 @@ func (mem *NamespaceMempool) Unlock() {
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Size() int {
-	//totaLen := 0
-	//for _, nsTxs := range mem.txs {
-	//	totaLen += nsTxs.txs.Len()
-	//}
-	totalLen := 0
+	totaLen := 0
 	for _, nsTxs := range mem.txs {
-		for e := nsTxs.txs.Front(); e != nil; e = e.Next() {
-			memTx := e.Value.(*mempoolTx)
-			if memTx.status == Pending {
-				totalLen++
-			}
-		}
+		totaLen += nsTxs.txs.Len()
 	}
-	return totalLen
+	return totaLen
 }
 
 // Safe for concurrent use by multiple goroutines.
@@ -262,16 +251,7 @@ func (mem *NamespaceMempool) TxsFront(namespaceId types.Namespace) *clist.CEleme
 	if !ok {
 		return nil // Return nil if the namespace does not exist or has no transactions
 	}
-	for {
-		elem := nsTxs.txs.Front()
-		if elem == nil {
-			return elem
-		}
-		memTx := elem.Value.(*mempoolTx)
-		if memTx.status == Pending {
-			return elem
-		}
-	}
+	return nsTxs.txs.Front()
 }
 
 // TxsWaitChan returns a channel to wait on transactions. It will be closed
@@ -389,23 +369,16 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 //   - Update (lock held) if tx was committed
 //   - resCbRecheck (lock not held) if tx was invalidated
 func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
-
 	if elem, ok := mem.getCElement(txKey); ok {
+		namespaceId := elem.Value.(*mempoolTx).namespaceId
+		mem.txs[namespaceId].txs.Remove(elem)
+		elem.DetachPrev()
+		mem.txsMap.Delete(txKey)
 		memTx := elem.Value.(*mempoolTx)
-		namespaceId := memTx.namespaceId
-		memTx.status = Deleted
-
 		mem.txs[namespaceId].txsBytes.Add(int64(-len(memTx.tx)))
 		mem.txs[namespaceId].txsGas.Add(-memTx.gasWanted)
-
-		go func(elem *clist.CElement, txKey types.TxKey) {
-			mem.txs[namespaceId].txs.Remove(elem)
-			elem.DetachPrev()
-			mem.txsMap.Delete(txKey)
-		}(elem, txKey)
 		return nil
 	}
-
 	return ErrTxNotFound
 }
 
@@ -494,7 +467,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				namespaceId: txInfo.NamespaceId,
 			}
 			memTx.addSender(txInfo.SenderID)
-			mem.addTxCh <- memTx
+			mem.addMempoolTx <- memTx
 			//mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
@@ -543,10 +516,9 @@ func (mem *NamespaceMempool) resCbRecheck(req *abci.Request, res *abci.Response)
 		if (r.CheckTx.Code != abci.CodeTypeOK) || postCheckErr != nil {
 			// Tx became invalidated due to newly committed block.
 			mem.logger.Info("tx is no longer valid", "tx", hex.EncodeToString(types.Tx(tx).Hash()), "res", r, "err", postCheckErr)
-			mem.removeTxCh <- types.Tx(tx).Key()
-			//if err := mem.RemoveTxByKey(types.Tx(tx).Key()); err != nil {
-			//	mem.logger.Debug("Transaction could not be removed from mempool", "err", err)
-			//}
+			if err := mem.RemoveTxByKey(types.Tx(tx).Key()); err != nil {
+				mem.logger.Debug("Transaction could not be removed from mempool", "err", err)
+			}
 			// We remove the invalid tx from the cache because it might be good later
 			if !mem.config.KeepInvalidTxsInCache {
 				mem.cache.Remove(tx)
@@ -822,9 +794,7 @@ func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 	for _, tx := range mem.txs {
 		for e := tx.txs.Front(); e != nil; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			if memTx.status == Pending {
-				txs = append(txs, memTx.tx)
-			}
+			txs = append(txs, memTx.tx)
 		}
 	}
 
@@ -848,10 +818,8 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.Namesp
 	for namespaceId, tx := range mem.txs {
 		for e := tx.txs.Front(); e != nil && len(txs) < max; e = e.Next() {
 			memTx := e.Value.(*mempoolTx)
-			if memTx.status == Pending {
-				txs = append(txs, memTx.tx)
-				offset++
-			}
+			txs = append(txs, memTx.tx)
+			offset++
 		}
 		if len(txs) > 0 {
 			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
@@ -909,12 +877,11 @@ func (mem *NamespaceMempool) Update(
 		// https://github.com/tendermint/tendermint/issues/3322.
 		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
-		mem.removeTxCh <- tx.Key()
-		//if err := mem.RemoveTxByKey(tx.Key()); err != nil {
-		//	mem.logger.Debug("Committed transaction not in local mempool (not an error)",
-		//		"key", tx.Key(),
-		//		"error", err.Error())
-		//}
+		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
+			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
+				"key", tx.Key(),
+				"error", err.Error())
+		}
 	}
 
 	t2 := time.Now()
@@ -1138,13 +1105,8 @@ func (mem *NamespaceMempool) internalCheckTx(
 func (mem *NamespaceMempool) loop() {
 	for {
 		select {
-		case tx := <-mem.addTxCh:
+		case tx := <-mem.addMempoolTx:
 			mem.addTx(tx)
-		case key := <-mem.removeTxCh:
-			err := mem.RemoveTxByKey(key)
-			if err != nil {
-				mem.logger.Error("RemoveTxByKey", "key", key, "err", err)
-			}
 		}
 	}
 }
