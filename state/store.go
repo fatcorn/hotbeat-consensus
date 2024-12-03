@@ -40,6 +40,11 @@ func calcABCIResponsesKey(height int64) []byte {
 	return []byte(fmt.Sprintf("abciResponsesKey:%v", height))
 }
 
+// this key will save before calcABCIResponsesKey, we can get tx result by this key if abci commit state save before the response ret
+func calcCurrentStateHeightMaybeKey() []byte {
+	return []byte(fmt.Sprintf("currentStateHeightMaybeKey:%v"))
+}
+
 //----------------------
 
 var lastABCIResponseKey = []byte("lastABCIResponseKey")
@@ -72,6 +77,8 @@ type Store interface {
 	Save(State) error
 	// SaveFinalizeBlockResponse saves ABCIResponses for a given height
 	SaveFinalizeBlockResponse(int64, *abci.ResponseFinalizeBlock) error
+	// SaveCurrentStateHeightMaybe save the current state height maybe commit
+	SaveCurrentStateHeightMaybe(height int64) error
 	// Bootstrap is used for bootstrapping state when not starting from a initial height.
 	Bootstrap(State) error
 	// PruneStates takes the height from which to start pruning and which height stop at
@@ -421,9 +428,20 @@ func (store dbStore) LoadFinalizeBlockResponse(height int64) (*abci.ResponseFina
 		return nil, ErrFinalizeBlockResponsesNotPersisted
 	}
 
+	currentStateHeightMaybe, _ := store.db.Get(calcCurrentStateHeightMaybeKey())
+
+	needRetry := false
+	if len(currentStateHeightMaybe) != 0 && int64FromBytes(currentStateHeightMaybe) == height {
+		needRetry = true
+	}
+
 	buf, err := store.db.Get(calcABCIResponsesKey(height))
 	if err != nil {
 		return nil, err
+	}
+	if len(buf) == 0 && needRetry {
+		time.Sleep(time.Millisecond * 150)
+		buf, err = store.db.Get(calcABCIResponsesKey(height))
 	}
 	if len(buf) == 0 {
 		return nil, ErrNoABCIResponsesForHeight{height}
@@ -492,6 +510,17 @@ func (store dbStore) LoadLastFinalizeBlockResponse(height int64) (*abci.Response
 	}
 
 	return info.ResponseFinalizeBlock, nil
+}
+
+// SaveCurrentStateHeightMaybe persists the ResponseFinalizeBlock to the database.
+// This is useful in case we crash after app.Commit and before s.Save().
+// Responses are indexed by height so they can also be loaded later to produce
+// Merkle proofs.
+//
+// CONTRACT: height must be monotonically increasing every time this is called.
+func (store dbStore) SaveCurrentStateHeightMaybe(height int64) error {
+	err := store.db.SetSync(calcCurrentStateHeightMaybeKey(), int64ToBytes(height))
+	return err
 }
 
 // SaveFinalizeBlockResponse persists the ResponseFinalizeBlock to the database.

@@ -270,6 +270,10 @@ func (_m *Store) Save(_a0 state.State) error {
 	return r0
 }
 
+func (_m *Store) SaveCurrentStateHeightMaybe(height int64) error {
+	return nil
+}
+
 // SaveFinalizeBlockResponse provides a mock function with given fields: _a0, _a1
 func (_m *Store) SaveFinalizeBlockResponse(_a0 int64, _a1 *abcitypes.ResponseFinalizeBlock) error {
 	ret := _m.Called(_a0, _a1)

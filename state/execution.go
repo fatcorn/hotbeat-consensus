@@ -359,6 +359,10 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 	validatorUpdates, err := types.PB2TM.ValidatorUpdates(abciResponse.ValidatorUpdates)
 
+	if err = blockExec.store.SaveCurrentStateHeightMaybe(block.Height); err != nil {
+		return state, err
+	}
+
 	s2 := cmttime.Now()
 
 	func0 := func() {
