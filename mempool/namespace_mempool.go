@@ -420,7 +420,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			// limits.
 			if err := mem.isFull(len(tx)); err != nil {
 				// remove from cache (mempool might have a space later)
-				mem.cache.Remove(tx)
+				//mem.cache.Remove(tx)
 				mem.logger.Error(err.Error())
 				return
 			}
@@ -1089,7 +1089,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 			// its non-trivial since invalid txs can become valid,
 			// but they can spam the same tx with little cost to them atm.
 		}
-		return ErrTxInCache
+		//return ErrTxInCache
 	}
 
 	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
