@@ -361,7 +361,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	tx.txsGas.Add(memTx.gasWanted)
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
@@ -878,8 +878,17 @@ func (mem *NamespaceMempool) Update(
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
 			mem.logger.Info("Committed transaction not in local mempool (not an error)",
-				"key", tx.Key(),
+				"key", hex.EncodeToString(tx.Hash()),
 				"error", err.Error())
+
+			for namespaceId, tx := range mem.txs {
+				for e := tx.txs.Front(); e != nil; e = e.Next() {
+					memTx := e.Value.(*mempoolTx)
+					mem.logger.Info("mempool txs", "hash", hex.EncodeToString(memTx.tx.Hash()), "namespaceId", namespaceId)
+				}
+
+			}
+
 		}
 	}
 
