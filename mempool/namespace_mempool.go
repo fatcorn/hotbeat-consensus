@@ -66,7 +66,7 @@ type NamespaceMempool struct {
 	nsPeers map[p2p.ID]map[types.Namespace]struct{}
 
 	addMempoolTx chan *mempoolTx
-	removeTxCh chan types.TxKey
+	removeTxCh   chan types.TxKey
 }
 
 type NamespaceTxs struct {
@@ -402,9 +402,6 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 
 		mem.removeTxCh <- txKey
 
-		go func(elem *clist.CElement, txKey types.TxKey) {
-
-		}(elem, txKey)
 		return nil
 	}
 	return ErrTxNotFound
@@ -1149,6 +1146,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 }
 
 func (mem *NamespaceMempool) loop() {
+	deleteCount := 0
 	for {
 		select {
 		case tx := <-mem.addMempoolTx:
@@ -1160,6 +1158,10 @@ func (mem *NamespaceMempool) loop() {
 				mem.txs[namespaceId].txs.Remove(elem)
 				elem.DetachPrev()
 				mem.txsMap.Delete(txKey)
+				deleteCount++
+			}
+			if deleteCount%500 == 0 {
+				time.Sleep(time.Millisecond * 20)
 			}
 		}
 	}
