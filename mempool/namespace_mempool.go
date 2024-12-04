@@ -434,8 +434,8 @@ func (mem *NamespaceMempool) resCbFirstTime(
 						namespaceId: txInfo.NamespaceId, // use the same namespaceId with the first tx
 					}
 					packetMemTx.addSender(txInfo.SenderID)
-					mem.logger.Debug(
-						"added good transaction",
+					mem.logger.Info(
+						"added good transaction packet msg",
 						"tx", hex.EncodeToString(types.Tx(packetMemTx.tx).Hash()),
 						"res", r,
 						"height", mem.height.Load(),
