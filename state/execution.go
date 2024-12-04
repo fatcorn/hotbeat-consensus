@@ -138,8 +138,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			txsRpp, err := blockExec.proxyApp.SortTxs(
 				ctx,
 				&abci.RequestSortTxs{
-					Txs:     txs.ToSliceOfBytes(),
-					NsTable: nsTable.ToProtoTable(),
+					Txs:      txs.ToSliceOfBytes(),
+					NsTable:  nsTable.ToProtoTable(),
+					SortType: uint32(types.SortAndCheck),
 				},
 			)
 			if err != nil {
@@ -676,6 +677,7 @@ func (blockExec *BlockExecutor) Commit(
 		"lock time", s2.Sub(s1).String(),
 		"proxy app commit time", s3.Sub(s2).String(),
 		"update mempool time", s4.Sub(s3).String(),
+		"block.Txs length", block.Txs.Len(),
 	)
 
 	ret := <-commitChan

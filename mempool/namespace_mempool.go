@@ -65,7 +65,7 @@ type NamespaceMempool struct {
 	nsCond  sync.Cond
 	nsPeers map[p2p.ID]map[types.Namespace]struct{}
 
-	addTxCh    chan *mempoolTx
+	addMempoolTx chan *mempoolTx
 	removeTxCh chan types.TxKey
 }
 
@@ -102,7 +102,7 @@ func NewNamespaceMempool(
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
 		metrics:       NopMetrics(),
-		addTxCh:       make(chan *mempoolTx, cfg.Size),
+		addMempoolTx:  make(chan *mempoolTx, cfg.Size),
 		removeTxCh:    make(chan types.TxKey, cfg.Size*10),
 	}
 
@@ -361,6 +361,9 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	mem.updateMtx.Lock()
 	defer mem.updateMtx.Unlock()
+	if _, ok := mem.getCElement(memTx.tx.Key()); ok {
+		return
+	}
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
 		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
@@ -381,7 +384,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	tx.txsGas.Add(memTx.gasWanted)
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
@@ -445,7 +448,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			// limits.
 			if err := mem.isFull(len(tx)); err != nil {
 				// remove from cache (mempool might have a space later)
-				mem.cache.Remove(tx)
+				//mem.cache.Remove(tx)
 				mem.logger.Error(err.Error())
 				return
 			}
@@ -459,8 +462,8 @@ func (mem *NamespaceMempool) resCbFirstTime(
 						namespaceId: txInfo.NamespaceId, // use the same namespaceId with the first tx
 					}
 					packetMemTx.addSender(txInfo.SenderID)
-					mem.logger.Debug(
-						"added good transaction",
+					mem.logger.Info(
+						"added good transaction packet msg",
 						"tx", hex.EncodeToString(types.Tx(packetMemTx.tx).Hash()),
 						"res", r,
 						"height", mem.height.Load(),
@@ -492,8 +495,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				namespaceId: txInfo.NamespaceId,
 			}
 			memTx.addSender(txInfo.SenderID)
-			mem.addTxCh <- memTx
-			//mem.addTx(memTx)
+			mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
 				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
@@ -904,12 +906,27 @@ func (mem *NamespaceMempool) Update(
 		// Mempool after:
 		//   100
 		// https://github.com/tendermint/tendermint/issues/3322.
-		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
+		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
-			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
-				"key", tx.Key(),
+			mem.logger.Info("Committed transaction not in local mempool (not an error)",
+				"key", hex.EncodeToString(tx.Hash()),
 				"error", err.Error())
+
+			for namespaceId, ntx := range mem.txs {
+				for e := ntx.txs.Front(); e != nil; e = e.Next() {
+					memTx := e.Value.(*mempoolTx)
+					if memTx.tx.Key() == tx.Key() {
+						mem.txs[namespaceId].txs.Remove(e)
+						e.DetachPrev()
+						mem.txs[namespaceId].txsBytes.Add(int64(-len(memTx.tx)))
+						mem.txs[namespaceId].txsGas.Add(-memTx.gasWanted)
+					}
+					mem.logger.Info("mempool txs", "hash", hex.EncodeToString(memTx.tx.Hash()), "namespaceId", namespaceId)
+				}
+
+			}
+
 		}
 	}
 
@@ -1118,7 +1135,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 			// its non-trivial since invalid txs can become valid,
 			// but they can spam the same tx with little cost to them atm.
 		}
-		return ErrTxInCache
+		//return ErrTxInCache
 	}
 
 	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
@@ -1134,7 +1151,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 func (mem *NamespaceMempool) loop() {
 	for {
 		select {
-		case tx := <-mem.addTxCh:
+		case tx := <-mem.addMempoolTx:
 			mem.addTx(tx)
 		case txKey := <-mem.removeTxCh:
 			if elem, ok := mem.getCElement(txKey); ok {
