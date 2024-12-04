@@ -138,6 +138,9 @@ message RequestSortTxs {
   repeated bytes            txs                  = 1;
   // namespace table info
   repeated types.NamespaceTableEntries ns_table = 2;
+  // sort type
+  uint32 sortType = 3;
+
 }
 
 message RequestPrepareProposal {

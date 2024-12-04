@@ -138,8 +138,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			txsRpp, err := blockExec.proxyApp.SortTxs(
 				ctx,
 				&abci.RequestSortTxs{
-					Txs:     txs.ToSliceOfBytes(),
-					NsTable: nsTable.ToProtoTable(),
+					Txs:      txs.ToSliceOfBytes(),
+					NsTable:  nsTable.ToProtoTable(),
+					SortType: uint32(types.SortAndCheck),
 				},
 			)
 			if err != nil {
