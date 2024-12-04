@@ -364,7 +364,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	tx.txsBytes.Add(int64(len(memTx.tx)))
 	tx.txsGas.Add(memTx.gasWanted)
 	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
