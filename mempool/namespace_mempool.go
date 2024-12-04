@@ -341,6 +341,9 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	mem.updateMtx.Lock()
 	defer mem.updateMtx.Unlock()
+	if _, ok := mem.getCElement(memTx.tx.Key()); ok {
+		return
+	}
 	tx, ok := mem.txs[memTx.namespaceId]
 	if !ok {
 		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
