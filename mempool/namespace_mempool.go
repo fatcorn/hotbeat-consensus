@@ -119,7 +119,7 @@ func NewNamespaceMempool(
 	}
 	mp.nsCond.L = &sync.Mutex{}
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
-	go mp.loop()
+	//go mp.loop()
 
 	return mp
 }
@@ -467,8 +467,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				namespaceId: txInfo.NamespaceId,
 			}
 			memTx.addSender(txInfo.SenderID)
-			mem.addMempoolTx <- memTx
-			//mem.addTx(memTx)
+			mem.addTx(memTx)
 			mem.logger.Debug(
 				"added good transaction",
 				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
@@ -878,7 +877,7 @@ func (mem *NamespaceMempool) Update(
 		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
-			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
+			mem.logger.Info("Committed transaction not in local mempool (not an error)",
 				"key", tx.Key(),
 				"error", err.Error())
 		}
