@@ -880,7 +880,7 @@ func (mem *NamespaceMempool) Update(
 		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
-			mem.logger.Info("Committed transaction not in local mempool (not an error)",
+			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
 				"key", hex.EncodeToString(tx.Hash()),
 				"error", err.Error())
 		}
