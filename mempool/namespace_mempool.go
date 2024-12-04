@@ -874,16 +874,22 @@ func (mem *NamespaceMempool) Update(
 		// Mempool after:
 		//   100
 		// https://github.com/tendermint/tendermint/issues/3322.
-		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
+		mem.logger.Info("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
 		if err := mem.RemoveTxByKey(tx.Key()); err != nil {
 			mem.logger.Info("Committed transaction not in local mempool (not an error)",
 				"key", hex.EncodeToString(tx.Hash()),
 				"error", err.Error())
 
-			for namespaceId, tx := range mem.txs {
-				for e := tx.txs.Front(); e != nil; e = e.Next() {
+			for namespaceId, ntx := range mem.txs {
+				for e := ntx.txs.Front(); e != nil; e = e.Next() {
 					memTx := e.Value.(*mempoolTx)
+					if memTx.tx.Key() == tx.Key() {
+						mem.txs[namespaceId].txs.Remove(e)
+						e.DetachPrev()
+						mem.txs[namespaceId].txsBytes.Add(int64(-len(memTx.tx)))
+						mem.txs[namespaceId].txsGas.Add(-memTx.gasWanted)
+					}
 					mem.logger.Info("mempool txs", "hash", hex.EncodeToString(memTx.tx.Hash()), "namespaceId", namespaceId)
 				}
 
