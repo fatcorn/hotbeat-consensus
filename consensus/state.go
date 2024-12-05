@@ -142,7 +142,7 @@ type State struct {
 
 	// some functions can be overwritten for testing
 	decideProposal func(height int64, round int32, retries int32)
-	doPrevote      func(height int64, round int32)
+	doPrevote      func(height int64, round int32, proposalBlockPart types.ProposalBlockPart)
 	setProposal    func(proposal *ProposalMessage, peerID p2p.ID) error
 
 	// closed when we finish shutting down
@@ -1423,7 +1423,7 @@ func (cs *State) enterPropose(height int64, round int32) {
 		// else, we'll enterPrevote when the rest of the proposal is received (in AddProposalBlockPart),
 		// or else after timeoutPropose
 		if cs.isProposalComplete() {
-			cs.enterPrevote(height, cs.Round)
+			cs.enterPrevote(height, cs.Round, types.ProposalBlockPart{})
 		}
 	}()
 
@@ -1628,7 +1628,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 // Enter: proposal block and POL is ready.
 // Prevote for LockedBlock if we're locked, or ProposalBlock if valid.
 // Otherwise vote nil.
-func (cs *State) enterPrevote(height int64, round int32) {
+func (cs *State) enterPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart) {
 	logger := cs.Logger.With("height", height, "round", round)
 
 	if round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevote <= cs.Step) {
@@ -1648,13 +1648,13 @@ func (cs *State) enterPrevote(height int64, round int32) {
 	logger.Debug("entering prevote step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
 	// Sign and broadcast vote as necessary
-	cs.doPrevote(height, round)
+	cs.doPrevote(height, round, proposalBlockPart)
 
 	// Once `addVote` hits any +2/3 prevotes, we will go to PrevoteWait
 	// (so we have more time to try and collect +2/3 prevotes for a single block)
 }
 
-func (cs *State) defaultDoPrevote(height int64, round int32) {
+func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart) {
 	logger := cs.Logger.With("height", height, "round", round)
 
 	// If a block is locked, prevote that.
@@ -1663,7 +1663,9 @@ func (cs *State) defaultDoPrevote(height int64, round int32) {
 		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round)
 		return
 	}
-	proposalBlockPart := cs.RoundState.GetProposalBlockPart(height, cs.Round)
+	if proposalBlockPart.Proposal == nil {
+		proposalBlockPart = cs.RoundState.GetProposalBlockPart(height, cs.Round)
+	}
 
 	// If ProposalBlock is nil, prevote nil.
 	if proposalBlockPart.ProposalBlock == nil {
@@ -2398,9 +2400,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}
+		go cs.enterPrevote(blockHeight, round, proposalBlockPart)
 
 		for index, vv := range cs.state.LastValidators.Validators {
-			cs.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
+			cs.Logger.Debug("Last validators ", "index", index, "val", vv.Address.String())
 		}
 
 		var wg sync.WaitGroup
@@ -2437,8 +2440,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			}
 			return
 		}
-
-		go cs.enterPrevote(blockHeight, round)
 
 		/*
 			Before prevoting on the block received from the proposer for the current round and height,
@@ -2776,11 +2777,6 @@ func (cs *State) signVote(
 	block *types.Block,
 	timeRound int32,
 ) (*types.Vote, error) {
-	// Flush the WAL. Otherwise, we may not recompute the same vote to sign,
-	// and the privValidator will refuse to sign anything.
-	if err := cs.wal.FlushAndSync(); err != nil {
-		return nil, err
-	}
 
 	if cs.privValidatorPubKey == nil {
 		return nil, errPubKeyIsNotSet
@@ -2804,7 +2800,11 @@ func (cs *State) signVote(
 		BlockID:          types.BlockID{Hash: hash, PartSetHeader: header},
 		LeaderAddress:    cs.state.NextValidators.GetProposer().Address,
 	}
-
+	// Flush the WAL. Otherwise, we may not recompute the same vote to sign,
+	// and the privValidator will refuse to sign anything.
+	if err := cs.wal.FlushAndSync(); err != nil {
+		return nil, err
+	}
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
 	if !vote.BlockID.IsZero() {
 		// if the signedMessage type is for a non-nil precommit, add
