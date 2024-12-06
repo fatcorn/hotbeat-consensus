@@ -948,7 +948,7 @@ func (mem *NamespaceMempool) recheckTxs(recheckTxs []mempool.Txs, sortTx SortTxF
 	}
 	s4 := cmttime.Now()
 
-	mem.logger.Info("recheck tx =================", "add cache time", s4.Sub(s1).String(), "total txs", len(len(recheckTxs)))
+	mem.logger.Info("recheck tx =================", "add cache time", s4.Sub(s1).String(), "total txs", len(recheckTxs))
 
 }
 
