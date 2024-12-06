@@ -211,7 +211,7 @@ func (memR *NamespaceReactor) ReceiveTxCheck(e p2p.Envelope) {
 			if errors.Is(err, ErrTxInCache) {
 				memR.Logger.Debug("Tx already exists in cache", "tx", ntx.String())
 			} else if err != nil {
-				memR.Logger.Info("Could not check tx", "tx", ntx.String(), "err", err)
+				memR.Logger.Info("Could not check tx", "tx", ntx.String(), "namespaceId", namespaceId, "err", err)
 			}
 		}
 	default:
