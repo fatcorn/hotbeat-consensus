@@ -453,14 +453,7 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 		mem.txs[namespaceId].txsBytes.Add(int64(-len(memTx.tx)))
 		mem.txs[namespaceId].txsGas.Add(-memTx.gasWanted)
 
-		select {
-		case mem.removeTxCh <- txKey:
-		default:
-			mem.logger.Info("RemoveTxByKey->removeTxCh is full , sync delete")
-			mem.txs[namespaceId].txs.Remove(elem)
-			elem.DetachPrev()
-			mem.txsMap.Delete(txKey)
-		}
+		mem.removeTxCh <- txKey
 
 		return nil
 	}
