@@ -1245,7 +1245,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 		if cs.isProposer(address) {
 			timeout := (cs.config.TimeoutProposeDelta).Milliseconds()
 			cs.Logger.Info("propose step; our turn to propose", "proposer", address, "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout)
-			if ti.Duration < 0 && (ti.Duration.Milliseconds() > timeout) {
+			if ti.Duration.Milliseconds() < 0 && (ti.Duration.Abs().Milliseconds() > timeout) {
 				cs.Logger.Info("Exceeding the block time", "block", ti.Height, "timeout", timeout)
 			} else {
 				cs.decideProposal(ti.Height, ti.Round, 0)
