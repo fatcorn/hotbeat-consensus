@@ -131,19 +131,19 @@ func NewNamespaceMempool(
 
 	broadcastTxChan := make(chan func(), checkTxChanLen)
 	broadWorker := os.Getenv("broadWorker")
-	worker := 12
 	if broadWorker != "" {
 		worker, err := strconv.Atoi(broadWorker)
 		if err != nil {
 			panic(err)
 		}
 		mp.checkWorker = worker
+		start(context.TODO(), broadcastTxChan, worker)
+
 	} else {
 		mp.checkWorker = 0
 	}
 
 	mp.checkTxChan = broadcastTxChan
-	start(context.TODO(), broadcastTxChan, worker)
 
 	return mp
 }
