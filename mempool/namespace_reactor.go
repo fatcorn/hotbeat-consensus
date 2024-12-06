@@ -184,12 +184,6 @@ func (memR *NamespaceReactor) RemovePeer(peer p2p.Peer, _ interface{}) {
 // Receive implements Reactor.
 // It adds any received transactions to the mempool.
 func (memR *NamespaceReactor) Receive(e p2p.Envelope) {
-	go memR.ReceiveTxCheck(e)
-
-	// broadcasting happens from go routines per peer
-}
-
-func (memR *NamespaceReactor) ReceiveTxCheck(e p2p.Envelope) {
 	memR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 	switch msg := e.Message.(type) {
 	case *protomem.Txs:
@@ -204,20 +198,28 @@ func (memR *NamespaceReactor) ReceiveTxCheck(e p2p.Envelope) {
 			txInfo.SenderP2PID = e.Src.ID()
 		}
 
-		var err error
 		for _, tx := range protoTxs {
 			ntx := types.Tx(tx)
-			err = memR.mempool.CheckTx(ntx, nil, txInfo)
-			if errors.Is(err, ErrTxInCache) {
-				memR.Logger.Debug("Tx already exists in cache", "tx", ntx.String())
-			} else if err != nil {
-				memR.Logger.Info("Could not check tx", "tx", ntx.String(), "namespaceId", namespaceId, "err", err)
+			push := memR.mempool.cache.Push(ntx)
+			if push {
+				go memR.ReceiveTxCheck(txInfo, ntx)
 			}
 		}
 	default:
 		memR.Logger.Error("unknown message type", "src", e.Src, "chId", e.ChannelID, "msg", e.Message)
 		memR.Switch.StopPeerForError(e.Src, fmt.Errorf("mempool cannot handle message of type: %T", e.Message))
 		return
+	}
+
+	// broadcasting happens from go routines per peer
+}
+
+func (memR *NamespaceReactor) ReceiveTxCheck(txInfo TxInfo, ntx types.Tx) {
+	err := memR.mempool.ReceiveTxCheck(ntx, nil, txInfo, false)
+	if errors.Is(err, ErrTxInCache) {
+		memR.Logger.Debug("Tx already exists in cache", "tx", ntx.String())
+	} else if err != nil {
+		memR.Logger.Info("Could not check tx", "tx", ntx.String(), "err", err)
 	}
 
 }

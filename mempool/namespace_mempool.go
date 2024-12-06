@@ -334,15 +334,23 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
+	return mem.ReceiveTxCheck(tx, cb, txInfo, true)
+}
+func (mem *NamespaceMempool) ReceiveTxCheck(
+	tx types.Tx,
+	cb func(*abci.ResponseCheckTx),
+	txInfo TxInfo,
+	insertCache bool,
+) error {
 	var err error
 	if mem.checkWorker == 0 {
-		return mem.internalCheckTx(tx, cb, txInfo)
+		return mem.internalCheckTx(tx, cb, txInfo, insertCache)
 	}
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 	mem.DoCheckTx(func() {
 		defer wg.Done()
-		err = mem.internalCheckTx(tx, cb, txInfo)
+		err = mem.internalCheckTx(tx, cb, txInfo, insertCache)
 	})
 	wg.Wait()
 	//mem.updateMtx.RLock()
@@ -1043,6 +1051,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 	tx types.Tx,
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
+	insertCache bool,
 ) error {
 
 	txSize := len(tx)
@@ -1069,7 +1078,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 		return ErrAppConnMempool{Err: err}
 	}
 
-	if !mem.cache.Push(tx) { // if the transaction already exists in the cache
+	if insertCache && !mem.cache.Push(tx) { // if the transaction already exists in the cache
 		// Record a new sender for a tx we've already seen.
 		// Note it's possible a tx is still in the cache but no longer in the mempool
 		// (eg. after committing a block, txs are removed from mempool but not cache),
