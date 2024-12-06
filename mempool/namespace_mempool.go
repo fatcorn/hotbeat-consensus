@@ -16,6 +16,8 @@ import (
 	"github.com/cometbft/cometbft/types"
 	cmttime "github.com/cometbft/cometbft/types/time"
 	"math"
+	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,7 +69,11 @@ type NamespaceMempool struct {
 
 	addMempoolTx chan *mempoolTx
 	removeTxCh   chan types.TxKey
+	checkTxChan  chan func()
+	checkWorker  int
 }
+
+const checkTxChanLen = 20000
 
 type NamespaceTxs struct {
 	txs      *clist.CList // concurrent linked-list of good
@@ -121,9 +127,40 @@ func NewNamespaceMempool(
 	}
 	mp.nsCond.L = &sync.Mutex{}
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
-	go mp.loop()
+	//go mp.loop()
+
+	broadcastTxChan := make(chan func(), checkTxChanLen)
+	broadWorker := os.Getenv("broadWorker")
+	worker := 12
+	if broadWorker != "" {
+		worker, err := strconv.Atoi(broadWorker)
+		if err != nil {
+			panic(err)
+		}
+		mp.checkWorker = worker
+	} else {
+		mp.checkWorker = 0
+	}
+
+	mp.checkTxChan = broadcastTxChan
+	start(context.TODO(), broadcastTxChan, worker)
 
 	return mp
+}
+
+func start(ctx context.Context, ch chan func(), workers int) {
+	for i := 0; i < workers; i++ {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case work := <-ch:
+					work()
+				}
+			}
+		}()
+	}
 }
 
 func (mem *NamespaceMempool) getCElement(txKey types.TxKey) (*clist.CElement, bool) {
@@ -296,10 +333,25 @@ func (mem *NamespaceMempool) CheckTx(
 	cb func(*abci.ResponseCheckTx),
 	txInfo TxInfo,
 ) error {
+	var err error
+	if mem.checkWorker == 0 {
+		return mem.internalCheckTx(tx, cb, txInfo)
+	}
+	wg := &sync.WaitGroup{}
+	wg.Add(1)
+	mem.DoCheckTx(func() {
+		defer wg.Done()
+		err = mem.internalCheckTx(tx, cb, txInfo)
+	})
+	wg.Wait()
 	//mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
 	//defer mem.updateMtx.RUnlock()
-	return mem.internalCheckTx(tx, cb, txInfo)
+	return err
+}
+
+func (mem *NamespaceMempool) DoCheckTx(work func()) {
+	mem.checkTxChan <- work
 }
 
 // Global callback that will be called after every ABCI response.
