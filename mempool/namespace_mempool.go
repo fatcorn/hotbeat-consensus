@@ -421,32 +421,32 @@ func (mem *NamespaceMempool) reqResCb(
 // Called from:
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
-	//mem.updateMtx.Lock()
-	//defer mem.updateMtx.Unlock()
-	//if _, ok := mem.getCElement(memTx.tx.Key()); ok {
-	//	return
-	//}
-	//tx, ok := mem.txs[memTx.namespaceId]
-	//if !ok {
-	//	mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
-	//	// If the namespaceId does not exist, initialize it
-	//	tx = &NamespaceTxs{
-	//		txs: clist.New(),
-	//	}
-	//	mem.txs[memTx.namespaceId] = tx
-	//	go func() {
-	//		mem.nsCond.L.Lock()
-	//		defer mem.nsCond.L.Unlock()
-	//		mem.nsCond.Broadcast()
-	//	}()
-	//}
-	//
-	//e := tx.txs.PushBack(memTx)
-	//mem.txsMap.Store(memTx.tx.Key(), e)
-	//tx.txsBytes.Add(int64(len(memTx.tx)))
-	//tx.txsGas.Add(memTx.gasWanted)
-	//mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-	//mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+	mem.updateMtx.Lock()
+	defer mem.updateMtx.Unlock()
+	if _, ok := mem.getCElement(memTx.tx.Key()); ok {
+		return
+	}
+	tx, ok := mem.txs[memTx.namespaceId]
+	if !ok {
+		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
+		// If the namespaceId does not exist, initialize it
+		tx = &NamespaceTxs{
+			txs: clist.New(),
+		}
+		mem.txs[memTx.namespaceId] = tx
+		go func() {
+			mem.nsCond.L.Lock()
+			defer mem.nsCond.L.Unlock()
+			mem.nsCond.Broadcast()
+		}()
+	}
+
+	e := tx.txs.PushBack(memTx)
+	mem.txsMap.Store(memTx.tx.Key(), e)
+	tx.txsBytes.Add(int64(len(memTx.tx)))
+	tx.txsGas.Add(memTx.gasWanted)
+	mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
+	mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 }
 
 // RemoveTxByKey removes a transaction from the mempool by its TxKey index.
