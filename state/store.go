@@ -431,7 +431,7 @@ func (store dbStore) LoadFinalizeBlockResponse(height int64) (*abci.ResponseFina
 	currentStateHeightMaybe, _ := store.db.Get(calcCurrentStateHeightMaybeKey())
 
 	needRetry := false
-	if len(currentStateHeightMaybe) != 0 && int64FromBytes(currentStateHeightMaybe) == height {
+	if len(currentStateHeightMaybe) != 0 && int64FromBytes(currentStateHeightMaybe) >= height {
 		needRetry = true
 	}
 
@@ -440,8 +440,13 @@ func (store dbStore) LoadFinalizeBlockResponse(height int64) (*abci.ResponseFina
 		return nil, err
 	}
 	if len(buf) == 0 && needRetry {
-		time.Sleep(time.Millisecond * 150)
-		buf, err = store.db.Get(calcABCIResponsesKey(height))
+		for i := 0; i < 5; i++ {
+			time.Sleep(time.Millisecond * 50)
+			buf, err = store.db.Get(calcABCIResponsesKey(height))
+			if len(buf) != 0 {
+				break
+			}
+		}
 	}
 	if len(buf) == 0 {
 		return nil, ErrNoABCIResponsesForHeight{height}
