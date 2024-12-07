@@ -132,6 +132,7 @@ func NewNamespaceMempool(
 			panic(err)
 		}
 		mp.checkWorker = worker
+		mp.logger.Info("Start broadcast worker...", "workers", broadWorker)
 		start(context.TODO(), broadcastTxChan, worker)
 
 	} else {
