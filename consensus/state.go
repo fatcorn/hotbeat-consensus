@@ -2414,7 +2414,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		// set trace store file
 		tracePathEnv := os.Getenv("tracePath")
-		if tracePathEnv != "" && block.Txs.Len() > 0 {
+		if tracePathEnv != "" {
 			height := strconv.Itoa(int(block.Height))
 			round := strconv.Itoa(int(block.LastCommit.Round))
 			tracePath := "trace" + height + "-" + round + ".out"
