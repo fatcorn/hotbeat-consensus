@@ -16,6 +16,7 @@ import (
 	"github.com/cometbft/cometbft/types"
 	cmttime "github.com/cometbft/cometbft/types/time"
 	"math"
+	"os"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -124,14 +125,14 @@ func NewNamespaceMempool(
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
 
 	broadcastTxChan := make(chan func(), checkTxChanLen)
-	broadWorker := "20" //os.Getenv("broadWorker")
+	broadWorker := os.Getenv("broadWorker")
 	if broadWorker != "" {
 		worker, err := strconv.Atoi(broadWorker)
 		if err != nil {
 			panic(err)
 		}
 		mp.checkWorker = worker
-		mp.logger.Info("Start broadcast worker...", "workers", broadWorker)
+		println("Start broadcast worker...", "workers=", broadWorker)
 		start(context.TODO(), broadcastTxChan, worker)
 
 	} else {
