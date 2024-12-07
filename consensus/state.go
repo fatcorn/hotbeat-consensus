@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"runtime/trace"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -2410,6 +2412,23 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Debug("Last validators ", "index", index, "val", vv.Address.String())
 		}
 
+		// set trace store file
+		tracePathEnv := os.Getenv("tracePath")
+		if tracePathEnv != "" {
+			nowTime := strconv.Itoa(int(time.Now().UnixMilli()))
+			tracePath := "trace" + nowTime + ".out"
+			tracePath = tracePathEnv + tracePath
+			f, err := os.Create(tracePath)
+
+			if err != nil {
+				println("err", "err", err.Error())
+			}
+			// start trace
+			if err := trace.Start(f); err != nil {
+				panic(err)
+			}
+		}
+
 		var wg sync.WaitGroup
 		defer wg.Wait()
 		// Validate proposal block, from consensus' perspective
@@ -2442,6 +2461,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 				cs.state.LastResultsHash = lastResultsHash
 				cs.state.LastBlockTime = lastBlockTime
 			}
+			if tracePathEnv != "" {
+				t7 := time.Now()
+				trace.Stop()
+				println("trace time===============", "sub", time.Now().Sub(t7).String())
+			}
 			return
 		}
 
@@ -2471,6 +2495,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
 			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
+			if tracePathEnv != "" {
+				t7 := time.Now()
+				trace.Stop()
+				println("trace time===============", "sub", time.Now().Sub(t7).String())
+			}
 			return
 		}
 		// NOTE: the seenCommit is local justification to commit this block,
@@ -2570,7 +2599,11 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		sleepDuration := cs.StartTime.Sub(cmttime.Now())
 
 		cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
-
+		if tracePathEnv != "" {
+			t7 := time.Now()
+			trace.Stop()
+			println("trace time===============", "sub", time.Now().Sub(t7).String())
+		}
 	} else {
 		// Happens during replay if we already saved the block but didn't commit
 		cs.Logger.Info("calling finalizeCommit on already stored block", "height", blockHeight, "cs.blockStore.Height()", cs.blockStore.Height())
