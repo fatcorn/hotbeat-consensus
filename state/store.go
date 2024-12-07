@@ -431,7 +431,7 @@ func (store dbStore) LoadFinalizeBlockResponse(height int64) (*abci.ResponseFina
 	currentStateHeightMaybe, _ := store.db.Get(calcCurrentStateHeightMaybeKey())
 
 	needRetry := false
-	if len(currentStateHeightMaybe) != 0 && int64FromBytes(currentStateHeightMaybe) >= height {
+	if len(currentStateHeightMaybe) != 0 && height+1 >= int64FromBytes(currentStateHeightMaybe) {
 		needRetry = true
 	}
 
