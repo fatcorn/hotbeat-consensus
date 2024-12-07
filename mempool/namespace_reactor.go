@@ -144,7 +144,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 	}
 }
 func (memR *NamespaceReactor) AddBroadcastNamespaceTxRoutine(peer p2p.Peer) {
-	for namespaceId, _ := range memR.mempool.txs {
+	for namespaceId, _ := range memR.mempool.nsTxsMap {
 		memR.mempool.Lock()
 		nsPeers := memR.mempool.nsPeers[peer.ID()]
 		if nsPeers != nil {
@@ -240,10 +240,8 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// start from the beginning.
 		if next == nil {
 			select {
-			case <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
-				if next = memR.mempool.TxsFront(namespaceId); next == nil {
-					continue
-				}
+			case elem := <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
+				next = elem
 			case <-peer.Quit():
 				return
 			case <-memR.Quit():
@@ -283,14 +281,15 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 			}
 		}
 
-		select {
-		case <-next.NextWaitChan():
-			// see the start of the for loop for nil check
-			next = next.Next()
-		case <-peer.Quit():
-			return
-		case <-memR.Quit():
-			return
-		}
+		next = nil
+		//select {
+		//case <-next.NextWaitChan():
+		//	// see the start of the for loop for nil check
+		//	next = next.Next()
+		//case <-peer.Quit():
+		//	return
+		//case <-memR.Quit():
+		//	return
+		//}
 	}
 }

@@ -211,12 +211,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders), nil
 }
 
-func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
-	return blockExec.mempool.GetTxsForKeys(txKeys, txs, peerTxs)
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {
+	return blockExec.mempool.GetTxsForKeys(txKeys, txs, peerTxs, nsTable)
 }
 
-func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
-	return blockExec.mempool.RemoveNotExistTx(txs)
+func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
+	return blockExec.mempool.RemoveNotExistTx(txs, nsTable)
 }
 
 func (blockExec *BlockExecutor) ProcessProposal(
@@ -517,6 +517,8 @@ func (blockExec *BlockExecutor) UpdateMempool(
 	state State,
 	recheck bool,
 	txs []protomempool.Txs,
+	nsTable *types.NamespaceTable,
+
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
@@ -535,6 +537,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		recheck,
 		txs,
 		nil,
+		nsTable,
 	)
 }
 
@@ -657,6 +660,7 @@ func (blockExec *BlockExecutor) Commit(
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
 	// Update mempool.
+	nsTable := types.ToNsTable(block.NsTable)
 	err := blockExec.mempool.Update(
 		block.Height,
 		block.Txs,
@@ -666,6 +670,7 @@ func (blockExec *BlockExecutor) Commit(
 		true,
 		state.LastBlockTxs,
 		sortFunc,
+		&nsTable,
 	)
 	s4 := cmttime.Now()
 

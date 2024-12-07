@@ -1006,7 +1006,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 					continue
 				}
 				keys := []types.TxKey{fromProto}
-				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil)
+				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil, nil)
 				var tx []byte
 				if forKeys.Len() == 1 {
 					tx = forKeys[0]
@@ -1491,7 +1491,8 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		txs = cs.ValidBlock.Txs
 		if txs.Len() > 0 {
-			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs)
+			nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
+			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
 	}
 	// Create a new proposal block from state/txs from the mempool.
@@ -2272,7 +2273,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			txsCopy := make(types.Txs, len(lastBlockTxs))
 			copy(txsCopy, lastBlockTxs)
 
-			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList)
+			nsKeysTable := types.ToNsTable(blockTxKeys.NsTable)
+			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList, &nsKeysTable)
 			for i, oldTx := range oldCheckTxs {
 				if len(oldTx) > 0 {
 					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)

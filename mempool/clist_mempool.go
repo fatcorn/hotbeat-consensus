@@ -60,7 +60,7 @@ type CListMempool struct {
 	metrics *Metrics
 }
 
-func (mem *CListMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+func (mem *CListMempool) RemoveNotExistTx(txs types.Txs, table *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	//TODO implement me
 	panic("implement me")
 }
@@ -601,7 +601,7 @@ func (mem *CListMempool) ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, _ typ
 	return mem.ReapMaxBytesMaxGas(maxBytes, maxGas), types.NamespaceTable{}
 }
 
-func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+func (mem *CListMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs, _ *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {
 	mem.updateMtx.RLock()
 	defer mem.updateMtx.RUnlock()
 
@@ -646,6 +646,7 @@ func (mem *CListMempool) Update(
 	recheck bool,
 	checkTxs []mempool.Txs,
 	sortTx SortTxFunc,
+	nsTable *types.NamespaceTable,
 ) error {
 	// Set height
 	mem.height.Store(height)

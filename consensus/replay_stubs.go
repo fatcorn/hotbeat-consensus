@@ -15,7 +15,7 @@ import (
 
 type emptyMempool struct{}
 
-func (txmp emptyMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+func (txmp emptyMempool) RemoveNotExistTx(txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	//TODO implement me
 	panic("implement me")
 }
@@ -39,7 +39,7 @@ func (emptyMempool) ReapMaxBytesMaxGas(int64, int64) types.Txs { return types.Tx
 func (emptyMempool) ReapMaxBytesMaxGasNsTable(int64, int64, types.Txs, *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
-func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {
 	txs := make([]types.Tx, 0, len(txKeys))
 	return txs, txs, nil
 }
@@ -57,6 +57,7 @@ func (emptyMempool) Update(
 	bool,
 	[]mempool.Txs,
 	mempl.SortTxFunc,
+	*types.NamespaceTable,
 ) error {
 	return nil
 }
