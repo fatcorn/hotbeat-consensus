@@ -2414,9 +2414,10 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		// set trace store file
 		tracePathEnv := os.Getenv("tracePath")
-		if tracePathEnv != "" {
-			nowTime := strconv.Itoa(int(time.Now().UnixMilli()))
-			tracePath := "trace" + nowTime + ".out"
+		if tracePathEnv != "" && block.Txs.Len() > 0 {
+			height := strconv.Itoa(int(block.Height))
+			round := strconv.Itoa(int(block.LastCommit.Round))
+			tracePath := "trace" + height + "-" + round + ".out"
 			tracePath = tracePathEnv + tracePath
 			f, err := os.Create(tracePath)
 
@@ -2461,7 +2462,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 				cs.state.LastResultsHash = lastResultsHash
 				cs.state.LastBlockTime = lastBlockTime
 			}
-			if tracePathEnv != "" {
+			if tracePathEnv != "" && block.Txs.Len() > 0 {
 				t7 := time.Now()
 				trace.Stop()
 				println("trace time===============", "sub", time.Now().Sub(t7).String())
