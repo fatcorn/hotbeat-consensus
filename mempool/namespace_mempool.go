@@ -421,14 +421,13 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		mem.nsTxsMtx.Lock()
 		if _, exists := mem.nsTxsMap[memTx.namespaceId]; !exists {
 			mem.nsTxsMap[memTx.namespaceId] = txMap
+			go func() {
+				mem.nsCond.L.Lock()
+				defer mem.nsCond.L.Unlock()
+				mem.nsCond.Broadcast()
+			}()
 		}
 		mem.nsTxsMtx.Unlock()
-
-		go func() {
-			mem.nsCond.L.Lock()
-			defer mem.nsCond.L.Unlock()
-			mem.nsCond.Broadcast()
-		}()
 	}
 
 	elem := &clist.CElement{Value: memTx}
