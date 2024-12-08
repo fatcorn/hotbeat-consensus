@@ -415,7 +415,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
 		// If the namespaceId does not exist, initialize it
 		txMap = &NamespaceTxs{
-			txs:    types.NewShardedMap(1024),
+			txs:    types.NewShardedMap(mem.config.Size),
 			waitCh: make(chan *clist.CElement, mem.config.Size),
 		}
 		mem.nsTxsMtx.Lock()
@@ -768,7 +768,7 @@ func (mem *NamespaceMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Tx
 		var ok bool
 		if nsTable == nil {
 			elem, ok = mem.getCElementFromAllNamespace(txKey)
-			mem.logger.Info("getCElementFromAllNamespace nsTable is nil")
+			mem.logger.Info("GetTxsForKeys->getCElementFromAllNamespace nsTable is nil")
 		} else {
 			namespaceId := types.NamespaceIdByNsTable(i, *nsTable)
 			elem, ok = mem.getCElement(namespaceId, txKey)
@@ -826,7 +826,7 @@ func (mem *NamespaceMempool) RemoveNotExistTx(txs types.Txs, nsTxsTable *types.N
 		var ok bool
 		if nsTxsTable == nil {
 			elem, ok = mem.getCElementFromAllNamespace(tx.Key())
-			mem.logger.Info("getCElementFromAllNamespace nsTable is nil")
+			mem.logger.Info("RemoveNotExistTx->getCElementFromAllNamespace nsTable is nil")
 		} else {
 			namespaceId := types.NamespaceIdByNsTable(index, *nsTxsTable)
 			elem, ok = mem.getCElement(namespaceId, tx.Key())
