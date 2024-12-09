@@ -138,7 +138,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			return nil, err
 		}
 	} else {
-		txs, nsTable, orders, err = blockExec.SortTxs(ctx, 0, txs, nsTable, types.Sort)
+		txs, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txs, nsTable, types.Sort)
 		if err != nil {
 			return nil, err
 		}
@@ -173,7 +173,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	txl := types.ToTxs(rpp.Txs)
 	nsTable = types.ToNsTable(rpp.NsTable)
 	if len(txl) != len(txs) {
-		txl, nsTable, orders, err = blockExec.SortTxs(ctx, 0, txl, nsTable, types.Sort)
+		txl, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txl, nsTable, types.Sort)
 		if err != nil {
 			return nil, err
 		}
@@ -219,7 +219,7 @@ func (blockExec *BlockExecutor) SortTxs(ctx context.Context, maxBytes int64, txs
 		&abci.RequestSortTxs{
 			Txs:        txs.ToSliceOfBytes(),
 			NsTable:    nsTable.ToProtoTable(),
-			MaxTxBytes: uint64(maxBytes),
+			MaxTxBytes: maxBytes,
 			SortType:   uint32(sortType),
 		},
 	)
