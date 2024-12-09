@@ -330,6 +330,8 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 	txInfo TxInfo,
 	insertCache bool,
 ) error {
+	txKey := tx.Key()
+	println("receive tx check", "tx key", hex.EncodeToString(txKey.ToProto().TxKey), "now time", time.Now().String())
 	var err error
 	if mem.checkWorker == 0 {
 		return mem.internalCheckTx(tx, cb, txInfo, insertCache)
