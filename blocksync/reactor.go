@@ -448,7 +448,7 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
-			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight, "state val", state.Validators.GetProposer().Address.String())
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight, "state val", state.Validators.GetProposer().Address.String(), "latest val", state.LastValidators.Proposer.Address.String())
 			for index, vv := range state.LastValidators.Validators {
 				bcR.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 			}
@@ -464,6 +464,7 @@ FOR_LOOP:
 				state.LastBlockID = first.LastBlockID
 				state.AppHash = first.AppHash
 				state.LastResultsHash = first.LastResultsHash
+				state.Validators = state.LastValidators
 				loadBlock := bcR.store.LoadBlock(state.LastBlockHeight)
 				state.LastBlockTime = loadBlock.Time
 				lastRound = loadBlock.LastCommit.Round
@@ -595,6 +596,7 @@ FOR_LOOP:
 				panic(fmt.Sprintf("Failed to process committed block (%d:%X): %v", first.Height, first.Hash(), err))
 			}
 			vP := state.Validators.Copy().GetProposer().Address.String()
+
 			if first.Height > state.InitialHeight {
 				if first.LastCommit.Round > 0 {
 					priority := first.LastCommit.Round
@@ -620,6 +622,23 @@ FOR_LOOP:
 			preVal := ""
 			if state.PreValidators != nil && state.PreValidators.GetProposer() != nil {
 				preVal = state.PreValidators.GetProposer().Address.String()
+			}
+
+			var nextValidatorIndex int
+			for i, val := range state.Validators.Validators {
+				if val.Address.String() == first.ProposerAddress.String() {
+					total := len(state.Validators.Validators) - 1
+					if i == total {
+						nextValidatorIndex = 0
+					} else {
+						nextValidatorIndex = i + 1
+					}
+				}
+			}
+			_, nextVal := state.Validators.GetByIndex(int32(nextValidatorIndex))
+
+			if first.Height > state.InitialHeight && state.Validators.Proposer.Address.String() != nextVal.Address.String() {
+				bcR.Logger.Info("The next validator is not equal to the status", "state val", state.Validators.Proposer.Address.String(), "next val", nextVal.Address.String(), "index", nextValidatorIndex)
 			}
 			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", preVal, "vP", vP, "round", first.LastCommit.Round)
 
