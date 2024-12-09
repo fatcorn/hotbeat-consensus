@@ -448,7 +448,7 @@ FOR_LOOP:
 					panic(fmt.Errorf("heights of first and second block are not consecutive; expected %d, got %d", state.LastBlockHeight, first.Height))
 				}
 			}
-			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight, "state val", state.Validators.GetProposer().Address.String(), "latest val", state.LastValidators.Proposer.Address.String())
+			bcR.Logger.Info("reactor block ", "first block height", first.Height, "last block height", state.LastBlockHeight, "state val", state.Validators.GetProposer().Address.String())
 			for index, vv := range state.LastValidators.Validators {
 				bcR.Logger.Info("Last validators ", "index", index, "val", vv.Address.String())
 			}
