@@ -138,8 +138,12 @@ message RequestSortTxs {
   repeated bytes            txs                  = 1;
   // namespace table info
   repeated types.NamespaceTableEntries ns_table = 2;
+  // reap max tx bytes
+  uint64 max_tx_bytes = 3;
   // sort type
-  uint32 sortType = 3;
+  uint32 sortType = 4;
+
+
 
 }
 
