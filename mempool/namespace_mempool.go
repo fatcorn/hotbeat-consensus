@@ -435,7 +435,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		txMap.txsBytes.Add(int64(len(memTx.tx)))
 		//txMap.txsGas.Add(memTx.gasWanted)
 		txMap.numTxs.Add(1)
-		txMap.waitCh <- elem
+		go func() { txMap.waitCh <- elem }()
 	})
 
 	if ok {
