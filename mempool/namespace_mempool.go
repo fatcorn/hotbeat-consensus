@@ -69,8 +69,6 @@ type NamespaceMempool struct {
 	checkWorker int
 }
 
-const checkTxChanLen = 20000
-
 type NamespaceTxs struct {
 	txs      *types.ShardedMap // concurrent linked-list of good
 	txsBytes atomic.Int64      // total size of mempool, in bytes
@@ -124,7 +122,7 @@ func NewNamespaceMempool(
 	mp.nsCond.L = &sync.Mutex{}
 	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
 
-	broadcastTxChan := make(chan func(), checkTxChanLen)
+	broadcastTxChan := make(chan func(), cfg.Size)
 	broadWorker := os.Getenv("broadWorker")
 	if broadWorker != "" {
 		worker, err := strconv.Atoi(broadWorker)
@@ -416,7 +414,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		// If the namespaceId does not exist, initialize it
 		txMap = &NamespaceTxs{
 			txs:    types.NewShardedMap(mem.config.Size),
-			waitCh: make(chan *clist.CElement, mem.config.Size),
+			waitCh: make(chan *clist.CElement, mem.config.Size*5),
 		}
 		mem.nsTxsMtx.Lock()
 		if _, exists := mem.nsTxsMap[memTx.namespaceId]; !exists {
@@ -435,7 +433,9 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		txMap.txsBytes.Add(int64(len(memTx.tx)))
 		//txMap.txsGas.Add(memTx.gasWanted)
 		txMap.numTxs.Add(1)
-		//go func() { txMap.waitCh <- elem }()
+		if len(mem.nsPeers) > 0 {
+			txMap.waitCh <- elem
+		}
 	})
 
 	if ok {
