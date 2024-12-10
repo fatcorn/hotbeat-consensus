@@ -395,6 +395,7 @@ func (mem *NamespaceMempool) reqResCb(
 		//	// this should never happen
 		//	panic("recheck cursor is not nil in reqResCb")
 		//}
+		mem.logger.Info("reqResCb", "tx", hex.EncodeToString(types.Tx(tx).Hash()))
 
 		mem.resCbFirstTime(tx, txInfo, res)
 
@@ -566,7 +567,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			if e, ok := mem.getCElement(txInfo.NamespaceId, types.Tx(tx).Key()); ok {
 				memTx := e.Value.(*mempoolTx)
 				memTx.addSender(txInfo.SenderID)
-				mem.logger.Debug(
+				mem.logger.Info(
 					"transaction already there, not adding it again",
 					"tx", types.Tx(tx).Hash(),
 					"res", r,
@@ -1146,6 +1147,8 @@ func (mem *NamespaceMempool) internalCheckTx(
 	}
 
 	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
+	mem.logger.Info("proxy app check tx async", "tx", hex.EncodeToString(tx.Hash()))
+
 	if err != nil {
 		mem.logger.Error("RequestCheckTx", "err", err)
 		return ErrCheckTxAsync{Err: err}
