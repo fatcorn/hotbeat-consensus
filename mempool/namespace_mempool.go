@@ -146,7 +146,6 @@ func start(ctx context.Context, ch chan func(), workers int) {
 			for {
 				select {
 				case <-ctx.Done():
-					return
 				case work := <-ch:
 					work()
 				}
