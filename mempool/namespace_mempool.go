@@ -147,6 +147,7 @@ func start(ctx context.Context, ch chan func(), workers int) {
 				select {
 				case <-ctx.Done():
 				case work := <-ch:
+					println("start work")
 					work()
 				}
 			}
@@ -337,6 +338,7 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 	wg.Add(1)
 	mem.DoCheckTx(func() {
 		defer wg.Done()
+		println("check tx", "tx", hex.EncodeToString(tx.Hash()))
 		err = mem.internalCheckTx(tx, cb, txInfo, insertCache)
 	})
 	wg.Wait()
