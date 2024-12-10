@@ -625,6 +625,7 @@ FOR_LOOP:
 			}
 
 			var nextValidatorIndex int
+			var stateValidatorIndex int
 			for i, val := range state.Validators.Validators {
 				if val.Address.String() == first.ProposerAddress.String() {
 					total := len(state.Validators.Validators) - 1
@@ -634,11 +635,33 @@ FOR_LOOP:
 						nextValidatorIndex = i + 1
 					}
 				}
+
+				if val.Address.String() == state.Validators.Proposer.Address.String() {
+					total := len(state.Validators.Validators) - 1
+					if i == total {
+						stateValidatorIndex = 0
+					} else {
+						stateValidatorIndex = i + 1
+					}
+				}
 			}
 			_, nextVal := state.Validators.GetByIndex(int32(nextValidatorIndex))
 
 			if first.Height > state.InitialHeight && state.Validators.Proposer.Address.String() != nextVal.Address.String() {
-				bcR.Logger.Info("The next validator is not equal to the status", "state val", state.Validators.Proposer.Address.String(), "next val", nextVal.Address.String(), "index", nextValidatorIndex)
+				priority := 0
+				if nextValidatorIndex >= stateValidatorIndex {
+					priority = nextValidatorIndex - stateValidatorIndex
+				} else {
+					priority = len(state.Validators.Validators) - stateValidatorIndex + nextValidatorIndex
+				}
+				nValSet := state.Validators.Copy()
+				nValSet.IncrementProposerPriority(int32(priority))
+				state.Validators = nValSet
+				nextValSet := state.Validators.Copy()
+				nextValSet.IncrementProposerPriority(1)
+				state.NextValidators = nextValSet
+				bcR.Logger.Info("The next validator is not equal to the status", "state val", state.Validators.Proposer.Address.String(), "next val", nextVal.Address.String(), "index", nextValidatorIndex, "state index", stateValidatorIndex, "priority", priority)
+
 			}
 			bcR.Logger.Info("state validator", "last block height", state.LastBlockHeight, "last leader", state.LastValidators.GetProposer().Address.String(), "leader", state.Validators.GetProposer().Address.String(), "first leader", first.ProposerAddress.String(), "next leader", state.NextValidators.GetProposer().Address.String(), "pre leader", preVal, "vP", vP, "round", first.LastCommit.Round)
 
