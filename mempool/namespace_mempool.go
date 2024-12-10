@@ -412,14 +412,16 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	txMap, ok := mem.nsTxsMap[memTx.namespaceId]
 	if !ok {
-		mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
-		// If the namespaceId does not exist, initialize it
-		txMap = &NamespaceTxs{
-			txs:    types.NewShardedMap(mem.config.Size),
-			waitCh: make(chan *clist.CElement, mem.config.Size*5),
-		}
 		mem.nsTxsMtx.Lock()
-		if _, exists := mem.nsTxsMap[memTx.namespaceId]; !exists {
+		txMap, ok = mem.nsTxsMap[memTx.namespaceId]
+		if !ok {
+			// If the namespaceId does not exist, initialize it
+			txMap = &NamespaceTxs{
+				txs:    types.NewShardedMap(mem.config.Size),
+				waitCh: make(chan *clist.CElement, mem.config.Size*5),
+			}
+			mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
+
 			mem.nsTxsMap[memTx.namespaceId] = txMap
 			go func() {
 				mem.nsCond.L.Lock()
