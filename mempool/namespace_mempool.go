@@ -414,6 +414,8 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	namespaceId := memTx.namespaceId
 	txMap, ok := mem.nsTxsMap[namespaceId]
+	mem.logger.Info("start addTx", "hash", hex.EncodeToString(memTx.tx.Hash()))
+
 	if !ok {
 		mem.nsTxsMtx.Lock()
 		txMap, ok = mem.nsTxsMap[namespaceId]
@@ -454,7 +456,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 
 	if ok {
 		mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-		mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+		mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 	}
 
 }
