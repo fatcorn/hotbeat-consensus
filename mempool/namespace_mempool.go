@@ -338,8 +338,10 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 	wg.Add(1)
 	mem.DoCheckTx(func() {
 		defer wg.Done()
-		println("check tx", "tx", hex.EncodeToString(tx.Hash()))
+		println("check tx start", "tx", hex.EncodeToString(tx.Hash()))
 		err = mem.internalCheckTx(tx, cb, txInfo, insertCache)
+		println("check tx end", "tx", hex.EncodeToString(tx.Hash()))
+
 	})
 	wg.Wait()
 	//mem.updateMtx.RLock()
