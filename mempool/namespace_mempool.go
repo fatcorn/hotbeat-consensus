@@ -445,7 +445,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 					i++
 				}
 			}
-			mem.logger.Info("addTx peers channel send use", "time", time.Since(t0).String(), "sendPeers=", i, "namespaceId=", namespaceId)
+			mem.logger.Debug("addTx peers channel send use", "time", time.Since(t0).String(), "sendPeers", i, "namespaceId", namespaceId)
 		}
 	})
 
