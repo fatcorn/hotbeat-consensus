@@ -63,7 +63,7 @@ type NamespaceMempool struct {
 	nsCond   sync.Cond
 
 	nsPeersMtx cmtsync.RWMutex
-	nsPeers    map[p2p.ID]map[types.Namespace]struct{}
+	nsPeers    map[p2p.ID]map[types.Namespace]chan *clist.CElement
 
 	checkTxChan chan func()
 	checkWorker int
@@ -74,7 +74,6 @@ type NamespaceTxs struct {
 	txsBytes atomic.Int64      // total size of mempool, in bytes
 	txsGas   atomic.Int64
 	numTxs   atomic.Int64 // total number of txs in the mempool
-	waitCh   chan *clist.CElement
 }
 
 type NamespaceMempoolTxs struct {
@@ -120,7 +119,7 @@ func NewNamespaceMempool(
 		option(mp)
 	}
 	mp.nsCond.L = &sync.Mutex{}
-	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]struct{})
+	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]chan *clist.CElement)
 
 	broadcastTxChan := make(chan func(), cfg.Size)
 	broadWorker := os.Getenv("broadWorker")
@@ -305,8 +304,8 @@ func (mem *NamespaceMempool) Flush() {
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan(namespaceId types.Namespace) <-chan *clist.CElement {
-	return mem.nsTxsMap[namespaceId].waitCh
+func (mem *NamespaceMempool) TxsWaitChan(namespaceId types.Namespace, peerID p2p.ID) <-chan *clist.CElement {
+	return mem.nsPeers[peerID][namespaceId]
 }
 
 // It blocks if we're waiting on Update() or Reap().
@@ -417,8 +416,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		if !ok {
 			// If the namespaceId does not exist, initialize it
 			txMap = &NamespaceTxs{
-				txs:    types.NewShardedMap(mem.config.Size),
-				waitCh: make(chan *clist.CElement, mem.config.Size*5),
+				txs: types.NewShardedMap(mem.config.Size),
 			}
 			mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
 
@@ -438,7 +436,15 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		//txMap.txsGas.Add(memTx.gasWanted)
 		txMap.numTxs.Add(1)
 		if len(mem.nsPeers) > 0 {
-			txMap.waitCh <- elem
+			t0 := time.Now()
+			i := 0
+			for _, peers := range mem.nsPeers {
+				for _, peer := range peers {
+					peer <- elem
+					i++
+				}
+			}
+			println("Peers channel send use=", time.Since(t0).String(), "peers=", i)
 		}
 	})
 
