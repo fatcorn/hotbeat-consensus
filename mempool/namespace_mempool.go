@@ -409,18 +409,19 @@ func (mem *NamespaceMempool) reqResCb(
 // Called from:
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
-	txMap, ok := mem.nsTxsMap[memTx.namespaceId]
+	namespaceId := memTx.namespaceId
+	txMap, ok := mem.nsTxsMap[namespaceId]
 	if !ok {
 		mem.nsTxsMtx.Lock()
-		txMap, ok = mem.nsTxsMap[memTx.namespaceId]
+		txMap, ok = mem.nsTxsMap[namespaceId]
 		if !ok {
 			// If the namespaceId does not exist, initialize it
 			txMap = &NamespaceTxs{
 				txs: types.NewShardedMap(mem.config.Size),
 			}
-			mem.logger.Info("addTx add new namespace.", "namespaceId=", memTx.namespaceId)
+			mem.logger.Info("addTx add new namespace.", "namespaceId=", namespaceId)
 
-			mem.nsTxsMap[memTx.namespaceId] = txMap
+			mem.nsTxsMap[namespaceId] = txMap
 			go func() {
 				mem.nsCond.L.Lock()
 				defer mem.nsCond.L.Unlock()
@@ -439,12 +440,10 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 			t0 := time.Now()
 			i := 0
 			for _, peers := range mem.nsPeers {
-				for _, peer := range peers {
-					peer <- elem
-					i++
-				}
+				peers[namespaceId] <- elem
+				i++
 			}
-			println("Peers channel send use=", time.Since(t0).String(), "peers=", i)
+			mem.logger.Info("addTx peers channel send use", "time", time.Since(t0).String(), "sendPeers=", i, "namespaceId=", namespaceId)
 		}
 	})
 
