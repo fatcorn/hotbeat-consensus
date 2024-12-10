@@ -156,7 +156,7 @@ func (memR *NamespaceReactor) AddBroadcastNamespaceTxRoutine(peer p2p.Peer) {
 		} else {
 			memR.mempool.nsPeers[peer.ID()] = make(map[types.Namespace]chan *clist.CElement)
 		}
-		memR.mempool.nsPeers[peer.ID()][namespaceId] = make(chan *clist.CElement, memR.mempool.config.Size*2)
+		memR.mempool.nsPeers[peer.ID()][namespaceId] = make(chan *clist.CElement, memR.mempool.config.Size*5)
 		memR.mempool.Unlock()
 		memR.mempool.logger.Info("Add p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
 		go func(namespaceId types.Namespace) {
