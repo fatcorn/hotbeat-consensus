@@ -147,7 +147,6 @@ func start(ctx context.Context, ch chan func(), workers int) {
 				select {
 				case <-ctx.Done():
 				case work := <-ch:
-					println("start work")
 					work()
 				}
 			}
@@ -338,13 +337,10 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 	wg.Add(1)
 	mem.DoCheckTx(func() {
 		defer wg.Done()
-		println("check tx start", "tx", hex.EncodeToString(tx.Hash()))
 		err = mem.internalCheckTx(tx, cb, txInfo, insertCache)
-		println("check tx end", "tx", hex.EncodeToString(tx.Hash()))
 
 	})
 	wg.Wait()
-	println("check tx wait tx", "tx", hex.EncodeToString(tx.Hash()))
 
 	//mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
@@ -353,7 +349,6 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 }
 
 func (mem *NamespaceMempool) DoCheckTx(work func()) {
-	println("check tx", "channel size", len(mem.checkTxChan))
 	mem.checkTxChan <- work
 }
 
@@ -417,7 +412,6 @@ func (mem *NamespaceMempool) reqResCb(
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	namespaceId := memTx.namespaceId
 	txMap, ok := mem.nsTxsMap[namespaceId]
-	mem.logger.Info("start addTx", "hash", hex.EncodeToString(memTx.tx.Hash()))
 
 	if !ok {
 		mem.nsTxsMtx.Lock()
@@ -461,7 +455,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 
 	if ok {
 		mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-		mem.logger.Info("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+		mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
 	}
 
 }
@@ -1147,13 +1141,12 @@ func (mem *NamespaceMempool) internalCheckTx(
 			// its non-trivial since invalid txs can become valid,
 			// but they can spam the same tx with little cost to them atm.
 		}
-		mem.logger.Info("check tx  cache push false", "tx", hex.EncodeToString(tx.Hash()))
+		mem.logger.Debug("check tx  cache push false", "tx", hex.EncodeToString(tx.Hash()))
 
 		//return ErrTxInCache
 	}
 
 	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
-	mem.logger.Info("proxy app check tx async", "tx", hex.EncodeToString(tx.Hash()))
 
 	if err != nil {
 		mem.logger.Error("RequestCheckTx", "err", err)
