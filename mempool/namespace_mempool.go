@@ -447,12 +447,14 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		if len(mem.nsPeers) > 0 {
 			t0 := time.Now()
 			i := 0
+			mem.nsPeersMtx.RLock()
 			for _, peers := range mem.nsPeers {
 				if peer, exist := peers[namespaceId]; exist {
 					peer <- elem
 					i++
 				}
 			}
+			mem.nsPeersMtx.RUnlock()
 			mem.logger.Debug("addTx peers channel send use", "time", time.Since(t0).String(), "sendPeers", i, "namespaceId", namespaceId)
 		}
 	})
