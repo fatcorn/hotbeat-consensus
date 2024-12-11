@@ -438,16 +438,23 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		txMap.numTxs.Add(1)
 		if len(mem.nsPeers) > 0 {
 			t0 := time.Now()
-			i := 0
 			mem.nsPeersMtx.RLock()
-			for _, peers := range mem.nsPeers {
+			nsPeers := mem.nsPeers
+			mem.nsPeersMtx.RUnlock()
+			var wg sync.WaitGroup
+			i := 0
+			for _, peers := range nsPeers {
 				if peer, exist := peers[namespaceId]; exist {
-					peer <- elem
+					wg.Add(1)
 					i++
+					go func(peer chan *clist.CElement) {
+						defer wg.Done()
+						peer <- elem
+					}(peer)
 				}
 			}
-			mem.nsPeersMtx.RUnlock()
-			mem.logger.Debug("addTx peers channel send use", "time", time.Since(t0).String(), "sendPeers", i, "namespaceId", namespaceId)
+			wg.Wait()
+			mem.logger.Debug("addTx send to peers use", "time", time.Since(t0).String(), "sendPeers", i, "namespaceId", namespaceId)
 		}
 	})
 
