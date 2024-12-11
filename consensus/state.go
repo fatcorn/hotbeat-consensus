@@ -1986,7 +1986,7 @@ func (cs *State) recordMetrics(height int64, block *types.Block) {
 	cs.metrics.CommittedHeight.Set(float64(block.Height))
 }
 
-func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
+func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 	proposal := proposalMsg.Proposal
 	p := proposal.ToProto()
 	if cs.Height == proposal.Height {
@@ -2063,6 +2063,11 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", cs.ValidRound)
 			return ErrInvalidProposalRound
 		}
+		if peerID == "" {
+			cs.Logger.Info("received self block", "proposal round", proposal.Round, "round", cs.ValidRound)
+			return ErrInvalidProposalRound
+		}
+
 		vls := cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round - cs.ValidRound)
 		if proposal.Round == cs.ValidRound+1 {
 			vls = cs.state.Validators
@@ -2110,7 +2115,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	if cs.Height < proposal.Height {
 		return nil
 	}
-	err := cs.verifyProposalSignature(proposalMsg)
+	err := cs.verifyProposalSignature(proposalMsg, peerID)
 	if err != nil {
 		return err
 	}
