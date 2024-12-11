@@ -1258,7 +1258,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			if ti.Duration.Abs().Milliseconds() >= timeout {
 				scheduleTimeout = 0
 			} else {
-				scheduleTimeout = time.Duration(timeout + ti.Duration.Milliseconds())
+				scheduleTimeout = time.Duration((timeout + ti.Duration.Milliseconds()) * 100000)
 			}
 		}
 		cs.Logger.Info("handler round step new height", "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout, "scheduleTimeout", scheduleTimeout)
