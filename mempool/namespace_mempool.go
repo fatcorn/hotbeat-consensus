@@ -392,8 +392,6 @@ func (mem *NamespaceMempool) reqResCb(
 		//	// this should never happen
 		//	panic("recheck cursor is not nil in reqResCb")
 		//}
-		mem.logger.Info("reqResCb", "tx", hex.EncodeToString(types.Tx(tx).Hash()))
-
 		mem.resCbFirstTime(tx, txInfo, res)
 
 		// update metrics
