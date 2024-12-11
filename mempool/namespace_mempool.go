@@ -344,6 +344,8 @@ func (mem *NamespaceMempool) ReceiveTxCheck(
 
 	})
 	wg.Wait()
+	println("check tx wait tx", "tx", hex.EncodeToString(tx.Hash()))
+
 	//mem.updateMtx.RLock()
 	// use defer to unlock mutex because application (*local client*) might panic
 	//defer mem.updateMtx.RUnlock()
