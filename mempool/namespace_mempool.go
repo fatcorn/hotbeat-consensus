@@ -447,10 +447,10 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 				if peer, exist := peers[namespaceId]; exist {
 					wg.Add(1)
 					i++
-					go func(peer chan *clist.CElement) {
+					go func(peer chan *clist.CElement, e *clist.CElement) {
 						defer wg.Done()
-						peer <- elem
-					}(peer)
+						peer <- e
+					}(peer, elem)
 				}
 			}
 			wg.Wait()
