@@ -1149,7 +1149,7 @@ func (mem *NamespaceMempool) internalCheckTx(
 		}
 		mem.logger.Info("check tx  cache push false", "tx", hex.EncodeToString(tx.Hash()))
 
-		return ErrTxInCache
+		//return ErrTxInCache
 	}
 
 	reqRes, err := mem.proxyAppConn.CheckTxAsync(context.TODO(), &abci.RequestCheckTx{Tx: tx, NamespaceId: uint64(txInfo.NamespaceId), NeedGeneratePacket: cb != nil})
