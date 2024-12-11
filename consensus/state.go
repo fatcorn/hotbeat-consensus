@@ -1241,9 +1241,9 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			cs.Logger.Debug("node is not a validator", "addr", address, "vals", cs.Validators)
 			return
 		}
+		timeout := (cs.config.TimeoutProposeDelta).Milliseconds()
 
 		if cs.isProposer(address) {
-			timeout := (cs.config.TimeoutProposeDelta).Milliseconds()
 			cs.Logger.Info("propose step; our turn to propose", "proposer", address, "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout)
 			if ti.Duration.Milliseconds() < 0 && (ti.Duration.Abs().Milliseconds() > timeout) {
 				cs.Logger.Info("Exceeding the block time", "block", ti.Height, "timeout", timeout)
@@ -1253,7 +1253,17 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 		} else {
 			cs.Logger.Info("propose step; Not proposer", "proposer", cs.Validators.GetProposer().Address.String(), "block", ti.Height)
 		}
-		cs.scheduleTimeout(cs.config.TimeoutProposeDelta, ti.Height, ti.Round, cstypes.RoundStepPropose)
+		scheduleTimeout := cs.config.TimeoutProposeDelta
+		if ti.Duration.Milliseconds() < 0 {
+			if ti.Duration.Abs().Milliseconds() >= timeout {
+				scheduleTimeout = 0
+			} else {
+				scheduleTimeout = time.Duration(timeout + ti.Duration.Milliseconds())
+			}
+		}
+		cs.Logger.Info("handler round step new height", "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout, "scheduleTimeout", scheduleTimeout)
+
+		cs.scheduleTimeout(scheduleTimeout, ti.Height, ti.Round, cstypes.RoundStepPropose)
 
 	case cstypes.RoundStepPropose:
 		if ti.Height >= cs.Height && cs.Height > 1 {
