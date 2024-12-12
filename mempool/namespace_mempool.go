@@ -32,6 +32,8 @@ import (
 type NamespaceMempool struct {
 	height atomic.Int64 // the last block Update()'d to
 
+	updateMtx cmtsync.RWMutex
+
 	// notify listeners (ie. consensus) when txs are available
 	notifiedTxsAvailable atomic.Bool
 	txsAvailable         chan struct{} // fires once for each height, when the mempool is not empty
@@ -59,14 +61,12 @@ type NamespaceMempool struct {
 	logger  log.Logger
 	metrics *Metrics
 
-	nsTxsMtx cmtsync.RWMutex
-	nsTxsMap map[types.Namespace]*NamespaceTxs
-
-	p2pPeersMtx cmtsync.RWMutex
-	p2pPeers    map[p2p.ID]chan *clist.CElement
+	nsTxs map[types.Namespace]*NamespaceTxs
 
 	checkTxChan chan func()
 	checkWorker int
+
+	p2pSwitch *p2p.Switch
 }
 
 type NamespaceTxs struct {
@@ -98,7 +98,7 @@ func NewNamespaceMempool(
 	mp := &NamespaceMempool{
 		config:        cfg,
 		proxyAppConn:  proxyAppConn,
-		nsTxsMap:      make(map[types.Namespace]*NamespaceTxs),
+		nsTxs:         make(map[types.Namespace]*NamespaceTxs),
 		recheckCursor: nil,
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
@@ -118,7 +118,6 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-	mp.p2pPeers = make(map[p2p.ID]chan *clist.CElement)
 
 	broadcastTxChan := make(chan func(), cfg.Size)
 	broadWorker := os.Getenv("broadWorker")
@@ -154,16 +153,16 @@ func start(ctx context.Context, ch chan func(), workers int) {
 	}
 }
 func (mem *NamespaceMempool) getCElementFromAllNamespace(txKey types.TxKey) (*clist.CElement, bool) {
-	for _, txsMap := range mem.nsTxsMap {
-		if e, ok := txsMap.txs.Load(txKey); ok {
+	for _, nsTx := range mem.nsTxs {
+		if e, ok := nsTx.txs.Load(txKey); ok {
 			return e.(*clist.CElement), true
 		}
 	}
 	return nil, false
 }
 func (mem *NamespaceMempool) getCElement(namespaceId types.Namespace, txKey types.TxKey) (*clist.CElement, bool) {
-	if txsMap, ok := mem.nsTxsMap[namespaceId]; ok {
-		if e, ok := txsMap.txs.Load(txKey); ok {
+	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+		if e, ok := nsTx.txs.Load(txKey); ok {
 			return e.(*clist.CElement), true
 		}
 	}
@@ -179,8 +178,8 @@ func (mem *NamespaceMempool) getMemTx(namespaceId types.Namespace, txKey types.T
 }
 
 func (mem *NamespaceMempool) removeAllTxs() {
-	for _, nsMap := range mem.nsTxsMap {
-		nsMap.txs.Clear()
+	for _, nsTx := range mem.nsTxs {
+		nsTx.txs.Clear()
 	}
 }
 
@@ -215,20 +214,19 @@ func WithMetricsNamespace(metrics *Metrics) NamespaceMempoolOption {
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Lock() {
-	println("namespace mempool lock", "now time ", time.Now().String())
-	mem.p2pPeersMtx.Lock()
+	mem.updateMtx.Lock()
 }
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Unlock() {
-	mem.p2pPeersMtx.Unlock()
+	mem.updateMtx.Unlock()
 }
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Size() int {
 	totaLen := 0
-	for _, nsMap := range mem.nsTxsMap {
-		totaLen += int(nsMap.numTxs.Load())
+	for _, nsTx := range mem.nsTxs {
+		totaLen += int(nsTx.numTxs.Load())
 	}
 	return totaLen
 }
@@ -236,15 +234,15 @@ func (mem *NamespaceMempool) Size() int {
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) SizeBytes() int64 {
 	totalBytes := int64(0)
-	for _, nsTxs := range mem.nsTxsMap {
-		totalBytes += nsTxs.txsBytes.Load()
+	for _, nsTx := range mem.nsTxs {
+		totalBytes += nsTx.txsBytes.Load()
 	}
 	return totalBytes
 }
 func (mem *NamespaceMempool) SizeGas() int64 {
 	totalGas := int64(0)
-	for _, nsTxs := range mem.nsTxsMap {
-		totalGas += nsTxs.txsGas.Load()
+	for _, nsTx := range mem.nsTxs {
+		totalGas += nsTx.txsGas.Load()
 	}
 	return totalGas
 }
@@ -261,12 +259,12 @@ func (mem *NamespaceMempool) FlushAppConn() error {
 
 // XXX: Unsafe! Calling Flush may leave mempool in inconsistent state.
 func (mem *NamespaceMempool) Flush() {
-	//mem.nsTxsMtx.RLock()
-	//defer mem.nsTxsMtx.RUnlock()
-	for _, tx := range mem.nsTxsMap {
-		tx.txsBytes.Store(0)
+	mem.updateMtx.Lock()
+	defer mem.updateMtx.Unlock()
+	for _, nsTx := range mem.nsTxs {
+		nsTx.txsBytes.Store(0)
 		//tx.txsGas.Store(0)
-		tx.numTxs.Store(0)
+		nsTx.numTxs.Store(0)
 	}
 	mem.cache.Reset()
 	mem.logger.Info("mem cache reset")
@@ -302,43 +300,31 @@ func (mem *NamespaceMempool) Flush() {
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan(peerID p2p.ID) <-chan *clist.CElement {
-	return mem.p2pPeers[peerID]
+//
+//	func (mem *NamespaceMempool) TxsWaitChan(peerID p2p.ID) <-chan *clist.CElement {
+//		return mem.p2pPeers[peerID]
+//	}
+//
+// SetSwitch set p2p switch
+func (mem *NamespaceMempool) SetSwitch(p2pSwitch *p2p.Switch) {
+	mem.p2pSwitch = p2pSwitch
 }
 
 // TxToPeers send tx to peers
 func (mem *NamespaceMempool) TxToPeers(elem *clist.CElement) {
-	if len(mem.p2pPeers) > 0 {
+	if mem.p2pSwitch != nil {
 		t0 := time.Now()
-		mem.p2pPeersMtx.RLock()
-		p2pPeers := mem.p2pPeers
-		mem.p2pPeersMtx.RUnlock()
+		p2pPeers := mem.p2pSwitch.Peers().List()
 		var wg sync.WaitGroup
-		for _, peer := range p2pPeers {
+		for _, p2pPeer := range p2pPeers {
 			wg.Add(1)
-			go func(peer chan *clist.CElement, e *clist.CElement) {
+			go func(waitCh chan *clist.CElement, e *clist.CElement) {
 				defer wg.Done()
-				peer <- e
-			}(peer, elem)
+				waitCh <- e
+			}(p2pPeer.TxsWaitChan(), elem)
 		}
 		wg.Wait()
-		mem.logger.Debug("addTx to p2p peers use", "time", time.Since(t0).String(), "p2pPeers", len(p2pPeers))
-	}
-}
-
-// AddPeer add new p2p peer
-func (mem *NamespaceMempool) AddPeer(peerID p2p.ID) {
-	mem.p2pPeersMtx.Lock()
-	defer mem.p2pPeersMtx.Unlock()
-	mem.p2pPeers[peerID] = make(chan *clist.CElement, mem.config.Size)
-}
-
-// RemovePeer remove p2p peer
-func (mem *NamespaceMempool) RemovePeer(peerID p2p.ID) {
-	mem.p2pPeersMtx.Lock()
-	defer mem.p2pPeersMtx.Unlock()
-	if _, ok := mem.p2pPeers[peerID]; ok {
-		delete(mem.p2pPeers, peerID)
+		mem.logger.Info("addTx to p2p peers use", "time", time.Since(t0).String(), "p2pPeers", len(p2pPeers))
 	}
 }
 
@@ -445,27 +431,27 @@ func (mem *NamespaceMempool) reqResCb(
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	namespaceId := memTx.namespaceId
-	txMap, ok := mem.nsTxsMap[namespaceId]
+	nsTx, ok := mem.nsTxs[namespaceId]
 
 	if !ok {
-		mem.nsTxsMtx.Lock()
-		txMap, ok = mem.nsTxsMap[namespaceId]
+		mem.updateMtx.Lock()
+		nsTx, ok = mem.nsTxs[namespaceId]
 		if !ok {
 			// If the namespaceId does not exist, initialize it
-			txMap = &NamespaceTxs{
+			nsTx = &NamespaceTxs{
 				txs: cmap.NewShardedMap(mem.config.Size),
 			}
-			mem.nsTxsMap[namespaceId] = txMap
+			mem.nsTxs[namespaceId] = nsTx
 			mem.logger.Info("addTx add new namespace.", "namespaceId=", namespaceId)
 		}
-		mem.nsTxsMtx.Unlock()
+		mem.updateMtx.Unlock()
 	}
 
 	elem := &clist.CElement{Value: memTx}
-	ok = txMap.txs.StoreIfNotExist(memTx.tx.Key(), elem, func() {
-		txMap.txsBytes.Add(int64(len(memTx.tx)))
+	ok = nsTx.txs.StoreIfNotExist(memTx.tx.Key(), elem, func() {
+		nsTx.txsBytes.Add(int64(len(memTx.tx)))
 		//txMap.txsGas.Add(memTx.gasWanted)
-		txMap.numTxs.Add(1)
+		nsTx.numTxs.Add(1)
 		mem.TxToPeers(elem)
 	})
 
@@ -482,12 +468,12 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 //   - resCbRecheck (lock not held) if tx was invalidated
 func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 
-	for _, txsMap := range mem.nsTxsMap {
-		ok := txsMap.txs.Delete(txKey, func(elem any) {
+	for _, nsTx := range mem.nsTxs {
+		ok := nsTx.txs.Delete(txKey, func(elem any) {
 			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
-			txsMap.txsBytes.Add(int64(-len(memTx.tx)))
+			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
 			//txMap.txsGas.Add(-memTx.gasWanted)
-			txsMap.numTxs.Add(-1)
+			nsTx.numTxs.Add(-1)
 		})
 		if ok {
 			return nil
@@ -498,12 +484,12 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 }
 func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Namespace, txKey types.TxKey) error {
 
-	if txMap, ok := mem.nsTxsMap[namespaceId]; ok {
-		ok = txMap.txs.Delete(txKey, func(elem any) {
+	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+		ok = nsTx.txs.Delete(txKey, func(elem any) {
 			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
-			txMap.txsBytes.Add(int64(-len(memTx.tx)))
+			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
 			//txMap.txsGas.Add(-memTx.gasWanted)
-			txMap.numTxs.Add(-1)
+			nsTx.numTxs.Add(-1)
 		})
 		if ok {
 			return nil
@@ -948,8 +934,8 @@ func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 	}
 
 	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
-	for _, txsMap := range mem.nsTxsMap {
-		txsMap.txs.Range(func(key any, value interface{}) {
+	for _, nsTx := range mem.nsTxs {
+		nsTx.txs.Range(func(key any, value interface{}) {
 			memTx := value.(*mempoolTx)
 			txs = append(txs, memTx.tx)
 		})
@@ -970,8 +956,8 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.Namesp
 	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
 
 	offset := 0
-	for namespaceId, txsMap := range mem.nsTxsMap {
-		txsMap.txs.Range(func(key any, value interface{}) {
+	for namespaceId, nsTx := range mem.nsTxs {
+		nsTx.txs.Range(func(key any, value interface{}) {
 			memTx := value.(*clist.CElement).Value.(*mempoolTx)
 			txs = append(txs, memTx.tx)
 			offset++

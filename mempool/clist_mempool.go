@@ -3,6 +3,7 @@ package mempool
 import (
 	"bytes"
 	"context"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"sync"
 	"sync/atomic"
@@ -732,4 +733,7 @@ func (mem *CListMempool) recheckTxs() {
 	// In <v0.37 we would call FlushAsync at the end of recheckTx forcing the buffer to flush
 	// all pending messages to the app. There doesn't seem to be any need here as the buffer
 	// will get flushed regularly or when filled.
+}
+
+func (mem *CListMempool) SetSwitch(p *p2p.Switch) {
 }

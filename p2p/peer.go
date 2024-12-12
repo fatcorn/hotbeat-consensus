@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"fmt"
+	"github.com/cometbft/cometbft/libs/clist"
 	"net"
 	"reflect"
 	"time"
@@ -47,6 +48,10 @@ type Peer interface {
 	GetRemovalFailed() bool
 
 	ValidatorAddress() []byte
+
+	TxsWaitChan() chan *clist.CElement
+
+	SetTxsWaitChan(chan *clist.CElement)
 }
 
 //----------------------------------------------------------
@@ -130,6 +135,8 @@ type peer struct {
 	// When removal of a peer fails, we set this flag
 	removalAttemptFailed bool
 	validatorAddress     []byte
+
+	waitCh chan *clist.CElement
 }
 
 type PeerOption func(*peer)
@@ -250,6 +257,13 @@ func (p *peer) NodeInfo() NodeInfo {
 // NodeInfo returns a copy of the peer's NodeInfo.
 func (p *peer) ValidatorAddress() []byte {
 	return p.validatorAddress
+}
+func (p *peer) TxsWaitChan() chan *clist.CElement {
+	return p.waitCh
+}
+
+func (p *peer) SetTxsWaitChan(waitCh chan *clist.CElement) {
+	p.waitCh = waitCh
 }
 
 // SocketAddr returns the address of the socket.

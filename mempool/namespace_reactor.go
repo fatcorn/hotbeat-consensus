@@ -38,6 +38,7 @@ func NewNamespaceReactor(config *cfg.MempoolConfig, mempool *NamespaceMempool) *
 		mempool: mempool,
 		ids:     newMempoolIDs(),
 	}
+
 	memR.BaseReactor = *p2p.NewBaseReactor("Mempool", memR)
 	memR.activePersistentPeersSemaphore = semaphore.NewWeighted(int64(memR.config.ExperimentalMaxGossipConnectionsToPersistentPeers))
 	memR.activeNonPersistentPeersSemaphore = semaphore.NewWeighted(int64(memR.config.ExperimentalMaxGossipConnectionsToNonPersistentPeers))
@@ -92,6 +93,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 		go func() {
 			// Always forward transactions to unconditional peers.
 			if !memR.Switch.IsPeerUnconditional(peer.ID()) {
+
 				// Depending on the type of peer, we choose a semaphore to limit the gossiping peers.
 				var peerSemaphore *semaphore.Weighted
 				if peer.IsPersistent() && memR.config.ExperimentalMaxGossipConnectionsToPersistentPeers > 0 {
@@ -123,8 +125,7 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 
 			memR.mempool.metrics.ActiveOutboundConnections.Add(1)
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
-			memR.mempool.AddPeer(peer.ID())
-			defer memR.mempool.RemovePeer(peer.ID())
+
 			memR.broadcastTxRoutine(peer)
 
 		}()
@@ -196,7 +197,7 @@ func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 		// start from the beginning.
 		if next == nil {
 			select {
-			case elem := <-memR.mempool.TxsWaitChan(peer.ID()): // Wait until a tx is available
+			case elem := <-peer.TxsWaitChan(): // Wait until a tx is available
 				if elem == nil {
 					continue
 				}

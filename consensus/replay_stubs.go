@@ -2,6 +2,7 @@ package consensus
 
 import (
 	"context"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -72,6 +73,8 @@ func (emptyMempool) TxsWaitChan() <-chan struct{} { return nil }
 
 func (emptyMempool) InitWAL() error { return nil }
 func (emptyMempool) CloseWAL()      {}
+func (emptyMempool) SetSwitch(p *p2p.Switch) {
+}
 
 //-----------------------------------------------------------------------------
 // mockProxyApp uses ABCIResponses to give the right results.

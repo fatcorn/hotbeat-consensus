@@ -3,6 +3,7 @@ package p2p
 import (
 	"context"
 	"fmt"
+	"github.com/cometbft/cometbft/libs/clist"
 	"net"
 	"time"
 
@@ -55,6 +56,7 @@ type peerConfig struct {
 	msgTypeByChID map[byte]proto.Message
 	metrics       *Metrics
 	mlc           *metricsLabelCache
+	memSize       int
 }
 
 // Transport emits and connects to Peers. The implementation of Peer is left to
@@ -538,6 +540,7 @@ func (mt *MultiplexTransport) wrapPeer(
 		validatorAddress,
 		PeerMetrics(cfg.metrics),
 	)
+	p.SetTxsWaitChan(make(chan *clist.CElement, cfg.memSize*2))
 
 	return p
 }

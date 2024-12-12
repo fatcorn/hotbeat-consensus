@@ -3,6 +3,7 @@ package mempool
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"math"
 
@@ -112,6 +113,8 @@ type Mempool interface {
 	SizeBytes() int64
 
 	SizeGas() int64
+
+	SetSwitch(*p2p.Switch)
 }
 
 // PreCheckFunc is an optional filter executed before CheckTx and rejects

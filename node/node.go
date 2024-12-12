@@ -433,6 +433,7 @@ func NewNodeWithContext(ctx context.Context,
 		config, transport, p2pMetrics, peerFilters, mempoolReactor, bcReactor,
 		stateSyncReactor, consensusReactor, evidenceReactor, nodeInfo, nodeKey, p2pLogger, validatorAddress,
 	)
+	sw.SetMemSize(config.Mempool.Size)
 
 	err = sw.AddPersistentPeers(splitAndTrimEmpty(config.P2P.PersistentPeers, ",", " "))
 	if err != nil {
@@ -468,6 +469,8 @@ func NewNodeWithContext(ctx context.Context,
 
 	// Add private IDs to addrbook to block those peers being added
 	addrBook.AddPrivateIDs(splitAndTrimEmpty(config.P2P.PrivatePeerIDs, ",", " "))
+
+	mempool.SetSwitch(sw)
 
 	node := &Node{
 		config:        config,

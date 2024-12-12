@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"fmt"
+	"github.com/cometbft/cometbft/libs/clist"
 	golog "log"
 	"net"
 	"testing"
@@ -100,6 +101,7 @@ func createOutboundPeerAndPerformHandshake(
 	}
 
 	p := newPeer(pc, mConfig, peerNodeInfo, reactorsByCh, msgTypeByChID, chDescs, func(p Peer, r interface{}) {}, newMetricsLabelCache(), []byte{})
+	p.SetTxsWaitChan(make(chan *clist.CElement, 20000))
 	p.SetLogger(log.TestingLogger().With("peer", addr))
 	return p, nil
 }

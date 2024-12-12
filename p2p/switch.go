@@ -97,6 +97,8 @@ type Switch struct {
 	metrics          *Metrics
 	mlc              *metricsLabelCache
 	validatorAddress []byte
+
+	memSize int
 }
 
 // NetAddress returns the address the switch is listening on.
@@ -236,6 +238,9 @@ func (sw *Switch) GetValidtorAddress() []byte {
 // NOTE: Not goroutine safe.
 func (sw *Switch) SetNodeKey(nodeKey *NodeKey) {
 	sw.nodeKey = nodeKey
+}
+func (sw *Switch) SetMemSize(memSize int) {
+	sw.memSize = memSize
 }
 
 //---------------------------------------------------------------------
@@ -669,6 +674,7 @@ func (sw *Switch) acceptRoutine() {
 			metrics:       sw.metrics,
 			mlc:           sw.mlc,
 			isPersistent:  sw.IsPeerPersistent,
+			memSize:       sw.memSize,
 		})
 		if err != nil {
 			switch err := err.(type) {
