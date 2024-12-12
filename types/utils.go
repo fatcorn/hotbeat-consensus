@@ -82,10 +82,10 @@ func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) 
 	nsTxs := ListNamespaceTxs(txs, nsTable)
 	cacheTxs := make([]Tx, len(txs))
 	i := 0
-	var wg sync.WaitGroup
 	for _, nsTx := range nsTxs {
 		namespaceId := nsTx.NamespaceId
 		keys := make([]TxKey, len(nsTx.Txs))
+		var wg sync.WaitGroup
 		for idx, tx := range nsTx.Txs {
 			if filter(i, tx) {
 				cacheTxs = append(cacheTxs, tx)
@@ -97,12 +97,13 @@ func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) 
 			}(idx, tx)
 			i++
 		}
+		wg.Wait()
 		txKeys = append(txKeys, NsTxKeys{
 			NamespaceId: namespaceId,
 			Keys:        keys,
 		})
 	}
-	wg.Wait()
+
 	println("GetRemoveTxsAndKeys use=", time.Since(t0).String())
 	return cacheTxs, txKeys
 }
