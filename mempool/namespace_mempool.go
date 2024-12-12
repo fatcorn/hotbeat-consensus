@@ -1048,16 +1048,10 @@ func (mem *NamespaceMempool) Update(
 			}
 		}
 	} else {
-		txKeys := make(map[types.Namespace][]any)
-		cacheTxs := make([]types.Tx, len(txs))
-		for i, tx := range txs {
-			namespaceId := types.NamespaceIdByNsTable(i, *nsTable)
-			txKeys[namespaceId] = append(txKeys[namespaceId], tx.Key())
-			if txResults[i].Code == abci.CodeTypeOK {
-				cacheTxs = append(cacheTxs, tx)
-			}
-		}
-		mem.cache.RemoveTxs(txs)
+		cacheTxs, txKeys := types.GetRemoveTxsAndKeys(txs, *nsTable, func(i int, tx types.Tx) bool {
+			return txResults[i].Code == abci.CodeTypeOK
+		})
+		mem.cache.RemoveTxs(cacheTxs)
 		mem.RemoveTxs(txKeys)
 	}
 	t2 := time.Now()

@@ -2,6 +2,7 @@ package types
 
 import (
 	"reflect"
+	"time"
 )
 
 // Go lacks a simple and safe way to see if something is a typed nil.
@@ -58,4 +59,25 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 		prefixOffset = entry.Offset
 	}
 	return Namespace(0)
+}
+func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) bool) ([]Tx, map[Namespace][]any) {
+	t0 := time.Now()
+	txKeys := make(map[Namespace][]any, len(txs))
+	cacheTxs := make([]Tx, len(txs))
+	lastOffset := 0
+	i := 0
+	for _, entry := range nsTable.Entries {
+		namespaceTxs := txs[lastOffset:entry.Offset]
+		namespaceId := entry.NamespaceId
+		lastOffset = entry.Offset
+		for _, tx := range namespaceTxs {
+			if filter(i, tx) {
+				cacheTxs = append(cacheTxs, tx)
+			}
+			txKeys[namespaceId] = append(txKeys[namespaceId], tx.Key())
+			i++
+		}
+	}
+	println("GetRemoveTxsAndKeys use=", time.Since(t0).String())
+	return cacheTxs, txKeys
 }
