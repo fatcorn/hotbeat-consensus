@@ -324,7 +324,7 @@ func (mem *NamespaceMempool) TxToPeers(elem *clist.CElement) {
 			}(p2pPeer.TxsWaitChan(), elem)
 		}
 		wg.Wait()
-		mem.logger.Info("addTx to p2p peers use", "time", time.Since(t0).String(), "p2pPeers", len(p2pPeers))
+		mem.logger.Debug("addTx to p2p peers use", "time", time.Since(t0).String(), "p2pPeers", len(p2pPeers))
 	}
 }
 
