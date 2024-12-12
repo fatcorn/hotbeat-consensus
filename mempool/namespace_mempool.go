@@ -7,6 +7,7 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/config"
 	"github.com/cometbft/cometbft/libs/clist"
+	"github.com/cometbft/cometbft/libs/cmap"
 	"github.com/cometbft/cometbft/libs/log"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
@@ -60,18 +61,17 @@ type NamespaceMempool struct {
 
 	nsTxsMtx cmtsync.RWMutex
 	nsTxsMap map[types.Namespace]*NamespaceTxs
-	nsCond   sync.Cond
 
-	nsPeersMtx cmtsync.RWMutex
-	nsPeers    map[p2p.ID]map[types.Namespace]chan *clist.CElement
+	p2pPeersMtx cmtsync.RWMutex
+	p2pPeers    map[p2p.ID]chan *clist.CElement
 
 	checkTxChan chan func()
 	checkWorker int
 }
 
 type NamespaceTxs struct {
-	txs      *types.ShardedMap // concurrent linked-list of good
-	txsBytes atomic.Int64      // total size of mempool, in bytes
+	txs      *cmap.ShardedMap // concurrent linked-list of good
+	txsBytes atomic.Int64     // total size of mempool, in bytes
 	txsGas   atomic.Int64
 	numTxs   atomic.Int64 // total number of txs in the mempool
 }
@@ -118,8 +118,7 @@ func NewNamespaceMempool(
 	for _, option := range options {
 		option(mp)
 	}
-	mp.nsCond.L = &sync.Mutex{}
-	mp.nsPeers = make(map[p2p.ID]map[types.Namespace]chan *clist.CElement)
+	mp.p2pPeers = make(map[p2p.ID]chan *clist.CElement)
 
 	broadcastTxChan := make(chan func(), cfg.Size)
 	broadWorker := os.Getenv("broadWorker")
@@ -216,12 +215,12 @@ func WithMetricsNamespace(metrics *Metrics) NamespaceMempoolOption {
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Lock() {
 	println("namespace mempool lock", "now time ", time.Now().String())
-	mem.nsPeersMtx.Lock()
+	mem.p2pPeersMtx.Lock()
 }
 
 // Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) Unlock() {
-	mem.nsPeersMtx.Unlock()
+	mem.p2pPeersMtx.Unlock()
 }
 
 // Safe for concurrent use by multiple goroutines.
@@ -302,8 +301,44 @@ func (mem *NamespaceMempool) Flush() {
 // element)
 //
 // Safe for concurrent use by multiple goroutines.
-func (mem *NamespaceMempool) TxsWaitChan(namespaceId types.Namespace, peerID p2p.ID) <-chan *clist.CElement {
-	return mem.nsPeers[peerID][namespaceId]
+func (mem *NamespaceMempool) TxsWaitChan(peerID p2p.ID) <-chan *clist.CElement {
+	return mem.p2pPeers[peerID]
+}
+
+// TxToPeers send tx to peers
+func (mem *NamespaceMempool) TxToPeers(elem *clist.CElement) {
+	if len(mem.p2pPeers) > 0 {
+		t0 := time.Now()
+		mem.p2pPeersMtx.RLock()
+		p2pPeers := mem.p2pPeers
+		mem.p2pPeersMtx.RUnlock()
+		var wg sync.WaitGroup
+		for _, peer := range p2pPeers {
+			wg.Add(1)
+			go func(peer chan *clist.CElement, e *clist.CElement) {
+				defer wg.Done()
+				peer <- e
+			}(peer, elem)
+		}
+		wg.Wait()
+		mem.logger.Debug("addTx to p2p peers use", "time", time.Since(t0).String(), "p2pPeers", len(p2pPeers))
+	}
+}
+
+// AddPeer add new p2p peer
+func (mem *NamespaceMempool) AddPeer(peerID p2p.ID) {
+	mem.p2pPeersMtx.Lock()
+	defer mem.p2pPeersMtx.Unlock()
+	mem.p2pPeers[peerID] = make(chan *clist.CElement, mem.config.Size)
+}
+
+// RemovePeer remove p2p peer
+func (mem *NamespaceMempool) RemovePeer(peerID p2p.ID) {
+	mem.p2pPeersMtx.Lock()
+	defer mem.p2pPeersMtx.Unlock()
+	if _, ok := mem.p2pPeers[peerID]; ok {
+		delete(mem.p2pPeers, peerID)
+	}
 }
 
 // It blocks if we're waiting on Update() or Reap().
@@ -417,16 +452,10 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		if !ok {
 			// If the namespaceId does not exist, initialize it
 			txMap = &NamespaceTxs{
-				txs: types.NewShardedMap(mem.config.Size),
+				txs: cmap.NewShardedMap(mem.config.Size),
 			}
-			mem.logger.Info("addTx add new namespace.", "namespaceId=", namespaceId)
-
 			mem.nsTxsMap[namespaceId] = txMap
-			go func() {
-				mem.nsCond.L.Lock()
-				defer mem.nsCond.L.Unlock()
-				mem.nsCond.Broadcast()
-			}()
+			mem.logger.Info("addTx add new namespace.", "namespaceId=", namespaceId)
 		}
 		mem.nsTxsMtx.Unlock()
 	}
@@ -436,26 +465,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 		txMap.txsBytes.Add(int64(len(memTx.tx)))
 		//txMap.txsGas.Add(memTx.gasWanted)
 		txMap.numTxs.Add(1)
-		if len(mem.nsPeers) > 0 {
-			t0 := time.Now()
-			mem.nsPeersMtx.RLock()
-			nsPeers := mem.nsPeers
-			mem.nsPeersMtx.RUnlock()
-			var wg sync.WaitGroup
-			i := 0
-			for _, peers := range nsPeers {
-				if peer, exist := peers[namespaceId]; exist {
-					wg.Add(1)
-					i++
-					go func(peer chan *clist.CElement, e *clist.CElement) {
-						defer wg.Done()
-						peer <- e
-					}(peer, elem)
-				}
-			}
-			wg.Wait()
-			mem.logger.Debug("addTx send to peers use", "time", time.Since(t0).String(), "sendPeers", i, "namespaceId", namespaceId)
-		}
+		mem.TxToPeers(elem)
 	})
 
 	if ok {
