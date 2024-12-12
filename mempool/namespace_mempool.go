@@ -442,7 +442,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 				txs: cmap.NewShardedMap(mem.config.Size),
 			}
 			mem.nsTxs[namespaceId] = nsTx
-			mem.logger.Info("addTx add new namespace.", "namespaceId=", namespaceId)
+			mem.logger.Info("addTx add new namespace.", "namespaceId", namespaceId)
 		}
 		mem.updateMtx.Unlock()
 	}
