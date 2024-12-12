@@ -77,7 +77,7 @@ func (sm *ShardedMap) Delete(key any, call func(any any)) bool {
 }
 
 // BatchDelete method to delete a batch of keys from the ShardedMap
-func (sm *ShardedMap) BatchDelete(keys []any, call func(any any)) {
+func (sm *ShardedMap) BatchDelete(keys []types.TxKey, call func(any any)) {
 	t0 := time.Now()
 
 	// Create a map to hold which shards the keys belong to

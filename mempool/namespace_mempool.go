@@ -499,12 +499,14 @@ func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Names
 	return ErrTxNotFound
 }
 
-func (mem *NamespaceMempool) RemoveTxs(txKeys map[types.Namespace][]any) {
+func (mem *NamespaceMempool) RemoveTxs(nsKeys []types.NsTxKeys) {
 
 	var wg sync.WaitGroup
-	for namespaceId, keys := range txKeys {
+	for _, nsKey := range nsKeys {
+		namespaceId := nsKey.NamespaceId
+		keys := nsKey.Keys
 		wg.Add(1)
-		go func(namespaceId types.Namespace, keys []any) {
+		go func(namespaceId types.Namespace, keys []types.TxKey) {
 			defer wg.Done()
 			mem.updateMtx.RLock()
 			nsTx, ok := mem.nsTxs[namespaceId]

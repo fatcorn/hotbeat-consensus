@@ -2,6 +2,7 @@ package types
 
 import (
 	"reflect"
+	"sync"
 	"time"
 )
 
@@ -60,24 +61,48 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 	}
 	return Namespace(0)
 }
-func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) bool) ([]Tx, map[Namespace][]any) {
-	t0 := time.Now()
-	txKeys := make(map[Namespace][]any, len(txs))
-	cacheTxs := make([]Tx, len(txs))
+
+func ListNamespaceTxs(txs []Tx, nsTable NamespaceTable) []NsTxs {
+	nsTxs := make([]NsTxs, 0)
 	lastOffset := 0
-	i := 0
 	for _, entry := range nsTable.Entries {
 		namespaceTxs := txs[lastOffset:entry.Offset]
 		namespaceId := entry.NamespaceId
+		nsTxs = append(nsTxs, NsTxs{
+			NamespaceId: namespaceId,
+			Txs:         namespaceTxs,
+		})
 		lastOffset = entry.Offset
-		for _, tx := range namespaceTxs {
+	}
+	return nsTxs
+}
+func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) bool) ([]Tx, []NsTxKeys) {
+	t0 := time.Now()
+	txKeys := make([]NsTxKeys, 0)
+	nsTxs := ListNamespaceTxs(txs, nsTable)
+	cacheTxs := make([]Tx, len(txs))
+	i := 0
+	var wg sync.WaitGroup
+	for _, nsTx := range nsTxs {
+		namespaceId := nsTx.NamespaceId
+		keys := make([]TxKey, len(nsTx.Txs))
+		for idx, tx := range nsTx.Txs {
 			if filter(i, tx) {
 				cacheTxs = append(cacheTxs, tx)
 			}
-			txKeys[namespaceId] = append(txKeys[namespaceId], tx.Key())
+			wg.Add(1)
+			go func(idx int, tx Tx) {
+				defer wg.Done()
+				keys[idx] = tx.Key()
+			}(idx, tx)
 			i++
 		}
+		txKeys = append(txKeys, NsTxKeys{
+			NamespaceId: namespaceId,
+			Keys:        keys,
+		})
 	}
+	wg.Wait()
 	println("GetRemoveTxsAndKeys use=", time.Since(t0).String())
 	return cacheTxs, txKeys
 }
