@@ -499,15 +499,28 @@ func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Names
 	return ErrTxNotFound
 }
 
-func (mem *NamespaceMempool) RemoveTxs(namespaceId types.Namespace, txKeys []any) {
+func (mem *NamespaceMempool) RemoveTxs(txKeys map[types.Namespace][]any) {
 
-	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
-		nsTx.txs.BatchDelete(txKeys, func(elem any) {
-			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
-			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
-			nsTx.numTxs.Add(-1)
-		})
+	var wg sync.WaitGroup
+	for namespaceId, keys := range txKeys {
+		wg.Add(1)
+		go func(namespaceId types.Namespace, keys []any) {
+			defer wg.Done()
+			mem.updateMtx.RLock()
+			nsTx, ok := mem.nsTxs[namespaceId]
+			mem.updateMtx.RUnlock()
+			if ok {
+				nsTx.txs.BatchDelete(keys, func(elem any) {
+					memTx := elem.(*clist.CElement).Value.(*mempoolTx)
+					nsTx.txsBytes.Add(int64(-len(memTx.tx)))
+					nsTx.numTxs.Add(-1)
+				})
+			}
+
+		}(namespaceId, keys)
 	}
+	wg.Wait()
+
 }
 
 func (mem *NamespaceMempool) isFull(txSize int) error {
@@ -1041,9 +1054,7 @@ func (mem *NamespaceMempool) Update(
 		}
 	}
 	if len(txKeys) > 0 {
-		for namespaceId, keys := range txKeys {
-			mem.RemoveTxs(namespaceId, keys)
-		}
+		mem.RemoveTxs(txKeys)
 	}
 
 	t2 := time.Now()
