@@ -128,33 +128,20 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	if emptyMaxBytes {
 		maxReapBytes = -1
 	}
-	var orders *cmtproto.Orders
-
-	isReapTxs := txs == nil
-	isReSortTxs := false
-	if isReapTxs {
-		txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
-		if len(txs) > 0 {
-			txsRpp, err := blockExec.proxyApp.SortTxs(
-				ctx,
-				&abci.RequestSortTxs{
-					Txs:     txs.ToSliceOfBytes(),
-					NsTable: nsTable.ToProtoTable(),
-					//SortType: uint32(types.SortAndCheck),
-				},
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			toNsTable := types.ToNsTable(txsRpp.NsTable)
-			toTxs := types.ToTxs(txsRpp.Txs)
-			orders = txsRpp.Orders
-			txs, nsTable = blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxReapBytes, maxGas, toTxs, &toNsTable)
-			isReSortTxs = len(txs) != len(toTxs)
+	var (
+		orders *cmtproto.Orders
+		err    error
+	)
+	if txs == nil {
+		txs, nsTable, orders, err = blockExec.PendingTxs(ctx, maxReapBytes, maxGas)
+		if err != nil {
+			return nil, err
 		}
 	} else {
-		isReSortTxs = true
+		txs, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txs, nsTable, types.Sort)
+		if err != nil {
+			return nil, err
+		}
 	}
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
@@ -186,37 +173,68 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	txl := types.ToTxs(rpp.Txs)
 	nsTable = types.ToNsTable(rpp.NsTable)
 	if len(txl) != len(txs) {
-		isReSortTxs = true
+		txl, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txl, nsTable, types.Sort)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
 
-	if isReSortTxs {
-		txsRpp, err := blockExec.proxyApp.SortTxs(
-			ctx,
-			&abci.RequestSortTxs{
-				Txs:     txl.ToSliceOfBytes(),
-				NsTable: nsTable.ToProtoTable(),
-			},
-		)
-		if err != nil {
-			return nil, err
-		}
-		txl = types.ToTxs(txsRpp.Txs)
-		nsTable = types.ToNsTable(txsRpp.NsTable)
-		orders = txsRpp.Orders
-	}
-
 	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders), nil
 }
 
-func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
-	return blockExec.mempool.GetTxsForKeys(txKeys, txs, peerTxs)
+func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
+	var (
+		txs     types.Txs
+		nsTable types.NamespaceTable
+		orders  *cmtproto.Orders
+		err     error
+	)
+
+	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
+	if len(txs) > 0 {
+		txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, txs, nsTable, types.Sort)
+		if err != nil {
+			return txs, nsTable, orders, err
+		}
+		maxTxs, maxNsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, txs, &nsTable)
+
+		if len(maxTxs) != len(txs) {
+			txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, maxTxs, maxNsTable, types.Sort)
+			if err != nil {
+				return txs, nsTable, orders, err
+			}
+		}
+	}
+
+	return txs, nsTable, orders, nil
 }
 
-func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
-	return blockExec.mempool.RemoveNotExistTx(txs)
+func (blockExec *BlockExecutor) SortTxs(ctx context.Context, maxBytes int64, txs types.Txs, nsTable types.NamespaceTable, sortType types.SortType) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
+
+	txsRpp, err := blockExec.proxyApp.SortTxs(
+		ctx,
+		&abci.RequestSortTxs{
+			Txs:        txs.ToSliceOfBytes(),
+			NsTable:    nsTable.ToProtoTable(),
+			MaxTxBytes: maxBytes,
+			SortType:   uint32(sortType),
+		},
+	)
+	if err != nil {
+		return txs, nsTable, nil, err
+	}
+	return types.ToTxs(txsRpp.Txs), types.ToNsTable(txsRpp.NsTable), txsRpp.Orders, nil
+}
+
+func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {
+	return blockExec.mempool.GetTxsForKeys(txKeys, txs, peerTxs, nsTable)
+}
+
+func (blockExec *BlockExecutor) RemoveNotExistTx(txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
+	return blockExec.mempool.RemoveNotExistTx(txs, nsTable)
 }
 
 func (blockExec *BlockExecutor) ProcessProposal(
@@ -517,6 +535,8 @@ func (blockExec *BlockExecutor) UpdateMempool(
 	state State,
 	recheck bool,
 	txs []protomempool.Txs,
+	nsTable *types.NamespaceTable,
+
 ) error {
 	deliverTxResponses := []*abci.ExecTxResult{}
 
@@ -535,6 +555,7 @@ func (blockExec *BlockExecutor) UpdateMempool(
 		recheck,
 		txs,
 		nil,
+		nsTable,
 	)
 }
 
@@ -657,6 +678,7 @@ func (blockExec *BlockExecutor) Commit(
 	// Lock mempool, commit app state, update mempoool.
 	//time.Sleep(40 * time.Second)
 	// Update mempool.
+	nsTable := types.ToNsTable(block.NsTable)
 	err := blockExec.mempool.Update(
 		block.Height,
 		block.Txs,
@@ -666,6 +688,7 @@ func (blockExec *BlockExecutor) Commit(
 		true,
 		state.LastBlockTxs,
 		sortFunc,
+		&nsTable,
 	)
 	s4 := cmttime.Now()
 

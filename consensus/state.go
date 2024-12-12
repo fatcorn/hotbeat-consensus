@@ -1008,7 +1008,7 @@ func (cs *State) receiveRequestTxRoutine(maxSteps int) {
 					continue
 				}
 				keys := []types.TxKey{fromProto}
-				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil)
+				forKeys, _, _ := cs.blockExec.GetTxsForKeys(keys, nil, nil, nil)
 				var tx []byte
 				if forKeys.Len() == 1 {
 					tx = forKeys[0]
@@ -1220,7 +1220,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	cs.mtx.Lock()
 	defer cs.mtx.Unlock()
 	rs = cs.RoundState
-	cs.Logger.Info("received tock", "timeout", ti.Duration, "height", ti.Height, "round", ti.Round, "step", ti.Step)
+	cs.Logger.Info("received tock", "timeout", ti.Duration, "height", ti.Height, "round", ti.Round, "step", ti.Step, "now time", time.Now().String())
 	if ti.Height != rs.Height || ti.Round < rs.Round || (ti.Round == rs.Round && ti.Step < rs.Step) {
 		cs.Logger.Info("ignoring tock because we are ahead", "height", rs.Height, "round", rs.Round, "step", rs.Step)
 		return
@@ -1243,11 +1243,11 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			cs.Logger.Debug("node is not a validator", "addr", address, "vals", cs.Validators)
 			return
 		}
+		timeout := (cs.config.TimeoutProposeDelta).Milliseconds()
 
 		if cs.isProposer(address) {
-			timeout := (cs.config.TimeoutProposeDelta).Milliseconds()
 			cs.Logger.Info("propose step; our turn to propose", "proposer", address, "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout)
-			if ti.Duration.Milliseconds() < 0 && (ti.Duration.Abs().Milliseconds() > timeout) {
+			if ti.Duration.Milliseconds() < 0 && (ti.Duration.Abs().Milliseconds() > (timeout - 100)) {
 				cs.Logger.Info("Exceeding the block time", "block", ti.Height, "timeout", timeout)
 			} else {
 				cs.decideProposal(ti.Height, ti.Round, 0)
@@ -1255,7 +1255,17 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 		} else {
 			cs.Logger.Info("propose step; Not proposer", "proposer", cs.Validators.GetProposer().Address.String(), "block", ti.Height)
 		}
-		cs.scheduleTimeout(cs.config.TimeoutProposeDelta, ti.Height, ti.Round, cstypes.RoundStepPropose)
+		scheduleTimeout := cs.config.TimeoutProposeDelta
+		if ti.Duration.Milliseconds() < 0 {
+			if ti.Duration.Abs().Milliseconds() >= timeout {
+				scheduleTimeout = 0
+			} else {
+				scheduleTimeout = time.Duration((timeout + ti.Duration.Milliseconds()) * 100000)
+			}
+		}
+		cs.Logger.Info("handler round step new height", "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout, "scheduleTimeout", scheduleTimeout)
+
+		cs.scheduleTimeout(scheduleTimeout, ti.Height, ti.Round, cstypes.RoundStepPropose)
 
 	case cstypes.RoundStepPropose:
 		if ti.Height >= cs.Height && cs.Height > 1 {
@@ -1493,7 +1503,8 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		txs = cs.ValidBlock.Txs
 		if txs.Len() > 0 {
-			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs)
+			nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
+			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
 	}
 	// Create a new proposal block from state/txs from the mempool.
@@ -1977,7 +1988,7 @@ func (cs *State) recordMetrics(height int64, block *types.Block) {
 	cs.metrics.CommittedHeight.Set(float64(block.Height))
 }
 
-func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
+func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2p.ID) error {
 	proposal := proposalMsg.Proposal
 	p := proposal.ToProto()
 	if cs.Height == proposal.Height {
@@ -2054,6 +2065,11 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage) error {
 			cs.Logger.Info("received less block", "proposal round", proposal.Round, "round", cs.ValidRound)
 			return ErrInvalidProposalRound
 		}
+		if peerID == "" {
+			cs.Logger.Info("received self block", "proposal round", proposal.Round, "round", cs.ValidRound)
+			return ErrInvalidProposalRound
+		}
+
 		vls := cs.state.LastValidators.CopyIncrementProposerPriority(proposal.Round - cs.ValidRound)
 		if proposal.Round == cs.ValidRound+1 {
 			vls = cs.state.Validators
@@ -2101,7 +2117,7 @@ func (cs *State) defaultSetProposal(proposalMsg *ProposalMessage, peerID p2p.ID)
 	if cs.Height < proposal.Height {
 		return nil
 	}
-	err := cs.verifyProposalSignature(proposalMsg)
+	err := cs.verifyProposalSignature(proposalMsg, peerID)
 	if err != nil {
 		return err
 	}
@@ -2274,7 +2290,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			txsCopy := make(types.Txs, len(lastBlockTxs))
 			copy(txsCopy, lastBlockTxs)
 
-			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList)
+			nsKeysTable := types.ToNsTable(blockTxKeys.NsTable)
+			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList, &nsKeysTable)
 			for i, oldTx := range oldCheckTxs {
 				if len(oldTx) > 0 {
 					namespaceId := cs.findTxNamespaceId(int32(i), nsTable)

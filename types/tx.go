@@ -69,7 +69,7 @@ func (table NamespaceTable) Hash() []byte {
 }
 
 // NamespacePortWaitCh Define the namespace port for channel
-var NamespacePortWaitCh = make(chan NamespacePort)
+var NamespacePortWaitCh = make(chan NamespacePort, 1024)
 
 func (np NamespacePort) ListAllDependentMoudlesName() []string {
 	ret := make([]string, 0)

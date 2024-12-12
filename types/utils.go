@@ -1,6 +1,8 @@
 package types
 
-import "reflect"
+import (
+	"reflect"
+)
 
 // Go lacks a simple and safe way to see if something is a typed nil.
 // See:
@@ -45,4 +47,15 @@ func DependModuleStoreInfoNew(moduleName string, storeType DependModuleStoreType
 		ModuleName: moduleName,
 		StoreType:  storeType,
 	}
+}
+
+func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
+	prefixOffset := 0
+	for _, entry := range nsTable.Entries {
+		if index < entry.Offset && index >= prefixOffset {
+			return entry.NamespaceId
+		}
+		prefixOffset = entry.Offset
+	}
+	return Namespace(0)
 }

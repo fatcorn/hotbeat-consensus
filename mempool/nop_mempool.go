@@ -16,7 +16,7 @@ import (
 // See [ADR-111](../docs/architecture/adr-111-nop-mempool.md).
 type NopMempool struct{}
 
-func (mem *NopMempool) RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable) {
+func (mem *NopMempool) RemoveNotExistTx(txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	//TODO implement me
 	panic("implement me")
 }
@@ -39,7 +39,7 @@ func (*NopMempool) ReapMaxBytesMaxGas(int64, int64) types.Txs { return nil }
 func (*NopMempool) ReapMaxBytesMaxGasNsTable(int64, int64, types.Txs, *types.NamespaceTable) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
-func (mem *NopMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey) {
+func (mem *NopMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {
 	txs := make([]types.Tx, 0, len(txKeys))
 	return txs, txs, txKeys
 }
@@ -67,6 +67,7 @@ func (*NopMempool) Update(
 	bool,
 	[]mempool.Txs,
 	SortTxFunc,
+	*types.NamespaceTable,
 ) error {
 	return nil
 }

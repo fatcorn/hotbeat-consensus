@@ -7,13 +7,6 @@ import (
 	"github.com/cometbft/cometbft/types"
 )
 
-type TxStatus int64
-
-const (
-	Pending TxStatus = iota
-	Deleted
-)
-
 // mempoolTx is an entry in the mempool
 type mempoolTx struct {
 	height    int64    // height that this tx had been validated in
@@ -24,7 +17,6 @@ type mempoolTx struct {
 	// senders: PeerID -> bool
 	senders     sync.Map
 	namespaceId types.Namespace
-	status      TxStatus
 }
 
 // Height returns the height for this transaction

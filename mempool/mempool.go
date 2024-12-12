@@ -48,10 +48,10 @@ type Mempool interface {
 
 	ReapMaxBytesMaxGasNsTable(maxBytes, maxGas int64, txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable)
 
-	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs) (types.Txs, types.Txs, []types.TxKey)
+	GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey)
 
 	//RemoveNotExistTx Check if the transaction is in the mempool
-	RemoveNotExistTx(txs types.Txs) (types.Txs, types.NamespaceTable)
+	RemoveNotExistTx(txs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.NamespaceTable)
 
 	// ReapMaxTxs reaps up to max transactions from the mempool. If max is
 	// negative, there is no cap on the size of all returned transactions
@@ -81,6 +81,7 @@ type Mempool interface {
 		recheck bool,
 		recheckTxs []mempool.Txs,
 		sortTx SortTxFunc,
+		nsTable *types.NamespaceTable,
 	) error
 
 	// FlushAppConn flushes the mempool connection to ensure async callback calls

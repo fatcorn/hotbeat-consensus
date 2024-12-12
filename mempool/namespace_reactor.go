@@ -123,55 +123,11 @@ func (memR *NamespaceReactor) AddPeer(peer p2p.Peer) {
 
 			memR.mempool.metrics.ActiveOutboundConnections.Add(1)
 			defer memR.mempool.metrics.ActiveOutboundConnections.Add(-1)
-			for {
-				if !memR.IsRunning() || !peer.IsRunning() {
-					memR.mempool.logger.Info("Stop p2p peer", "p2pID", peer.ID())
-					return
-				}
-				select {
-				case <-peer.Quit():
-					return
-				case <-memR.Quit():
-					return
-				default:
-					memR.AddBroadcastNamespaceTxRoutine(peer)
-					memR.mempool.nsCond.L.Lock()
-					memR.mempool.nsCond.Wait()
-					memR.mempool.nsCond.L.Unlock()
-				}
-			}
+			memR.mempool.AddPeer(peer.ID())
+			defer memR.mempool.RemovePeer(peer.ID())
+			memR.broadcastTxRoutine(peer)
+
 		}()
-	}
-}
-func (memR *NamespaceReactor) AddBroadcastNamespaceTxRoutine(peer p2p.Peer) {
-	for namespaceId, _ := range memR.mempool.txs {
-		memR.mempool.Lock()
-		nsPeers := memR.mempool.nsPeers[peer.ID()]
-		if nsPeers != nil {
-			_, hasInit := nsPeers[namespaceId]
-			if hasInit {
-				memR.mempool.Unlock()
-				continue
-			}
-		} else {
-			memR.mempool.nsPeers[peer.ID()] = make(map[types.Namespace]struct{})
-		}
-		memR.mempool.nsPeers[peer.ID()][namespaceId] = struct{}{}
-		memR.mempool.Unlock()
-		memR.mempool.logger.Info("Add p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
-		go func(namespaceId types.Namespace) {
-			defer func() {
-				memR.mempool.logger.Info("Remove p2p peer", "p2pID", peer.ID(), "namespaceId", namespaceId)
-				memR.mempool.Lock()
-				defer memR.mempool.Unlock()
-				delete(memR.mempool.nsPeers[peer.ID()], namespaceId)
-				//notify nsCond.Wait finish with defer
-				memR.mempool.nsCond.L.Lock()
-				defer memR.mempool.nsCond.L.Unlock()
-				memR.mempool.nsCond.Broadcast()
-			}()
-			memR.broadcastNamespaceTxRoutine(namespaceId, peer)
-		}(namespaceId)
 	}
 }
 
@@ -225,7 +181,7 @@ func (memR *NamespaceReactor) ReceiveTxCheck(txInfo TxInfo, ntx types.Tx) {
 }
 
 // Send new mempool txs to peer.
-func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Namespace, peer p2p.Peer) {
+func (memR *NamespaceReactor) broadcastTxRoutine(peer p2p.Peer) {
 	peerID := memR.ids.GetForPeer(peer)
 	var next *clist.CElement
 
@@ -240,10 +196,11 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 		// start from the beginning.
 		if next == nil {
 			select {
-			case <-memR.mempool.TxsWaitChan(namespaceId): // Wait until a tx is available
-				if next = memR.mempool.TxsFront(namespaceId); next == nil {
+			case elem := <-memR.mempool.TxsWaitChan(peer.ID()): // Wait until a tx is available
+				if elem == nil {
 					continue
 				}
+				next = elem
 			case <-peer.Quit():
 				return
 			case <-memR.Quit():
@@ -283,14 +240,15 @@ func (memR *NamespaceReactor) broadcastNamespaceTxRoutine(namespaceId types.Name
 			}
 		}
 
-		select {
-		case <-next.NextWaitChan():
-			// see the start of the for loop for nil check
-			next = next.Next()
-		case <-peer.Quit():
-			return
-		case <-memR.Quit():
-			return
-		}
+		next = nil
+		//select {
+		//case <-next.NextWaitChan():
+		//	// see the start of the for loop for nil check
+		//	next = next.Next()
+		//case <-peer.Quit():
+		//	return
+		//case <-memR.Quit():
+		//	return
+		//}
 	}
 }
