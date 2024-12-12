@@ -499,6 +499,17 @@ func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Names
 	return ErrTxNotFound
 }
 
+func (mem *NamespaceMempool) RemoveTxs(namespaceId types.Namespace, txKeys []any) {
+
+	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+		nsTx.txs.BatchDelete(txKeys, func(elem any) {
+			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
+			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
+			nsTx.numTxs.Add(-1)
+		})
+	}
+}
+
 func (mem *NamespaceMempool) isFull(txSize int) error {
 	var (
 		memSize  = mem.Size()
@@ -998,6 +1009,7 @@ func (mem *NamespaceMempool) Update(
 	}
 	t1 := time.Now()
 
+	txKeys := make(map[types.Namespace][]any)
 	for i, tx := range txs {
 		if txResults[i].Code == abci.CodeTypeOK {
 			// Add valid committed tx to the cache (if missing).
@@ -1016,19 +1028,22 @@ func (mem *NamespaceMempool) Update(
 		// https://github.com/tendermint/tendermint/issues/3322.
 		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
-		var err error
 		if nsTable == nil {
-			err = mem.RemoveTxByKey(tx.Key())
+			err := mem.RemoveTxByKey(tx.Key())
+			if err != nil {
+				mem.logger.Debug("Committed transaction not in local mempool (not an error)",
+					"key", hex.EncodeToString(tx.Hash()),
+					"error", err.Error())
+			}
 		} else {
 			namespaceId := types.NamespaceIdByNsTable(i, *nsTable)
-			err = mem.RemoveTxByKeyAndNamespaceId(namespaceId, tx.Key())
+			txKeys[namespaceId] = append(txKeys[namespaceId], tx.Key())
 		}
-		if err != nil {
-			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
-				"key", hex.EncodeToString(tx.Hash()),
-				"error", err.Error())
+	}
+	if len(txKeys) > 0 {
+		for namespaceId, keys := range txKeys {
+			mem.RemoveTxs(namespaceId, keys)
 		}
-
 	}
 
 	t2 := time.Now()
