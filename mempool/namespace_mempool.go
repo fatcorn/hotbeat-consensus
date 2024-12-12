@@ -1021,42 +1021,45 @@ func (mem *NamespaceMempool) Update(
 		mem.postCheck = postCheck
 	}
 	t1 := time.Now()
+	if nsTable == nil {
+		for i, tx := range txs {
+			if txResults[i].Code == abci.CodeTypeOK {
+				// Add valid committed tx to the cache (if missing).
+				mem.cache.Remove(tx)
+			}
 
-	txKeys := make(map[types.Namespace][]any)
-	for i, tx := range txs {
-		if txResults[i].Code == abci.CodeTypeOK {
-			// Add valid committed tx to the cache (if missing).
-			mem.cache.Remove(tx)
-		}
+			// Remove committed tx from the mempool.
+			//
+			// Note an evil proposer can drop valid txs!
+			// Mempool before:
+			//   100 -> 101 -> 102
+			// Block, proposed by an evil proposer:
+			//   101 -> 102
+			// Mempool after:
+			//   100
+			// https://github.com/tendermint/tendermint/issues/3322.
+			mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
 
-		// Remove committed tx from the mempool.
-		//
-		// Note an evil proposer can drop valid txs!
-		// Mempool before:
-		//   100 -> 101 -> 102
-		// Block, proposed by an evil proposer:
-		//   101 -> 102
-		// Mempool after:
-		//   100
-		// https://github.com/tendermint/tendermint/issues/3322.
-		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
-
-		if nsTable == nil {
 			err := mem.RemoveTxByKey(tx.Key())
 			if err != nil {
 				mem.logger.Debug("Committed transaction not in local mempool (not an error)",
 					"key", hex.EncodeToString(tx.Hash()),
 					"error", err.Error())
 			}
-		} else {
+		}
+	} else {
+		txKeys := make(map[types.Namespace][]any)
+		cacheTxs := make([]types.Tx, len(txs))
+		for i, tx := range txs {
 			namespaceId := types.NamespaceIdByNsTable(i, *nsTable)
 			txKeys[namespaceId] = append(txKeys[namespaceId], tx.Key())
+			if txResults[i].Code == abci.CodeTypeOK {
+				cacheTxs = append(cacheTxs, tx)
+			}
 		}
-	}
-	if len(txKeys) > 0 {
+		mem.cache.RemoveTxs(txs)
 		mem.RemoveTxs(txKeys)
 	}
-
 	t2 := time.Now()
 
 	// Either recheck non-committed txs to see if they became invalid

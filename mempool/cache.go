@@ -2,6 +2,7 @@ package mempool
 
 import (
 	"container/list"
+	"time"
 
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
 	"github.com/cometbft/cometbft/types"
@@ -28,6 +29,8 @@ type TxCache interface {
 	Has(tx types.Tx) bool
 
 	Get(txKey types.TxKey) (*list.Element, bool)
+
+	RemoveTxs(txs []types.Tx)
 }
 
 var _ TxCache = (*LRUTxCache)(nil)
@@ -103,6 +106,24 @@ func (c *LRUTxCache) Remove(tx types.Tx) {
 	}
 }
 
+func (c *LRUTxCache) RemoveTxs(txs []types.Tx) {
+	t0 := time.Now()
+	c.mtx.Lock()
+	defer c.mtx.Unlock()
+
+	for _, tx := range txs {
+		key := tx.Key()
+		e := c.cacheMap[key]
+		delete(c.cacheMap, key)
+
+		if e != nil {
+			c.list.Remove(e)
+		}
+	}
+	println("cache-RemoveTxs use=", time.Since(t0).String())
+
+}
+
 func (c *LRUTxCache) Has(tx types.Tx) bool {
 	c.mtx.Lock()
 	defer c.mtx.Unlock()
@@ -124,9 +145,10 @@ type NopTxCache struct{}
 
 var _ TxCache = (*NopTxCache)(nil)
 
-func (NopTxCache) Reset()             {}
-func (NopTxCache) Push(types.Tx) bool { return true }
-func (NopTxCache) Remove(types.Tx)    {}
-func (NopTxCache) Has(types.Tx) bool  { return false }
+func (NopTxCache) Reset()               {}
+func (NopTxCache) Push(types.Tx) bool   { return true }
+func (NopTxCache) Remove(types.Tx)      {}
+func (NopTxCache) RemoveTxs([]types.Tx) {}
+func (NopTxCache) Has(types.Tx) bool    { return false }
 
 func (NopTxCache) Get(txKey types.TxKey) (*list.Element, bool) { return nil, false }
