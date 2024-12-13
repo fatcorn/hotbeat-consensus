@@ -26,7 +26,7 @@ func NewShardedMap(shardCount int) *ShardedMap {
 func (sm *ShardedMap) getShard(key any) int {
 	// Serialize the key to a string representation to generate the hash.
 	switch v := key.(type) {
-	case []byte:
+	case types.TxKey:
 		return int(crc32.ChecksumIEEE(v[:]) % uint32(sm.shardCount))
 	default:
 		keyStr := fmt.Sprintf("%v", key)
@@ -90,7 +90,7 @@ func (sm *ShardedMap) BatchDeleteWithTxKeys(keys []types.TxKey, call func(any an
 	t1 := time.Now()
 	// Populate the shardKeys map with the keys and their corresponding shards
 	for _, key := range keys {
-		shardIndex := sm.getShard(key[:])
+		shardIndex := sm.getShard(key)
 		shardKeys[shardIndex][key] = true
 	}
 	println("BatchDelete->2 use=", time.Since(t1).String())
