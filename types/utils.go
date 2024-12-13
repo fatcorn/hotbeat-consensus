@@ -2,6 +2,7 @@ package types
 
 import (
 	"reflect"
+	"sync"
 	"time"
 )
 
@@ -69,15 +70,15 @@ func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
 		namespaceTxs := txs[lastOffset:entry.Offset]
 		namespaceId := entry.NamespaceId
 		keys := make([]TxKey, len(namespaceTxs))
-		//var wg sync.WaitGroup
+		var wg sync.WaitGroup
 		for i, tx := range namespaceTxs {
-			//wg.Add(1)
-			//go func(i int, tx Tx) {
-			//	defer wg.Done()
-			keys[i] = tx.Key()
-			//}(i, tx)
+			wg.Add(1)
+			go func(i int, tx Tx) {
+				defer wg.Done()
+				keys[i] = tx.Key()
+			}(i, tx)
 		}
-		//wg.Wait()
+		wg.Wait()
 
 		nsKeys = append(nsKeys, NamespaceTxKeys{
 			NamespaceId: namespaceId,

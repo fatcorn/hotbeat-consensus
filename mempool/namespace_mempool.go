@@ -1062,7 +1062,7 @@ func (mem *NamespaceMempool) Update(
 		nsKeys := types.ListNamespaceTxKeys(txs, *nsTable)
 		t := time.Now()
 		txIdx := 0
-		cacheKeys := make([]types.TxKey, 0, len(txs))
+		cacheKeys := make([]types.TxKey, 0)
 		for _, msKey := range nsKeys {
 			for _, key := range msKey.Keys {
 				if txResults[txIdx].Code == abci.CodeTypeOK {
@@ -1071,7 +1071,7 @@ func (mem *NamespaceMempool) Update(
 				txIdx++
 			}
 		}
-		println("ListNamespaceTxKeys->cacheKeys use=", time.Since(t).String())
+		println("ListNamespaceTxKeys->cacheKeys use=", time.Since(t).String(), "cacheKeys=", len(cacheKeys), "txIdx=", txIdx)
 		mem.cache.RemoveTxs(cacheKeys)
 		mem.RemoveTxs(nsKeys)
 	}
