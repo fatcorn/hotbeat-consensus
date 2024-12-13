@@ -457,7 +457,7 @@ func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 
 	if ok {
 		mem.metrics.TxSizeBytes.Observe(float64(len(memTx.tx)))
-		mem.logger.Debug("addTx add mempool", "hash", hex.EncodeToString(memTx.tx.Hash()))
+		mem.logger.Debug("addTx new tx", "hash", hex.EncodeToString(memTx.tx.Hash()))
 	}
 
 }
