@@ -64,7 +64,7 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 
 func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
 	t0 := time.Now()
-	nsTxs := make([]NamespaceTxKeys, 0)
+	nsKeys := make([]NamespaceTxKeys, 0)
 	lastOffset := 0
 	for _, entry := range nsTable.Entries {
 		namespaceTxs := txs[lastOffset:entry.Offset]
@@ -80,12 +80,12 @@ func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
 		}
 		wg.Wait()
 
-		nsTxs = append(nsTxs, NamespaceTxKeys{
+		nsKeys = append(nsKeys, NamespaceTxKeys{
 			NamespaceId: namespaceId,
 			Keys:        keys,
 		})
 		lastOffset = entry.Offset
 	}
-	println("ListNamespaceTxKeys use=", time.Since(t0).String())
-	return nsTxs
+	println("ListNamespaceTxKeys use=", time.Since(t0).String(), "txs=", len(txs))
+	return nsKeys
 }
