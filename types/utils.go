@@ -2,7 +2,6 @@ package types
 
 import (
 	"reflect"
-	"sync"
 	"time"
 )
 
@@ -64,28 +63,28 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 
 func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
 	t0 := time.Now()
-	nsTxs := make([]NamespaceTxKeys, 0)
+	nsKeys := make([]NamespaceTxKeys, 0)
 	lastOffset := 0
 	for _, entry := range nsTable.Entries {
 		namespaceTxs := txs[lastOffset:entry.Offset]
 		namespaceId := entry.NamespaceId
 		keys := make([]TxKey, len(namespaceTxs))
-		var wg sync.WaitGroup
+		//var wg sync.WaitGroup
 		for i, tx := range namespaceTxs {
-			wg.Add(1)
-			go func(i int, tx Tx) {
-				defer wg.Done()
-				keys[i] = tx.Key()
-			}(i, tx)
+			//wg.Add(1)
+			//go func(i int, tx Tx) {
+			//	defer wg.Done()
+			keys[i] = tx.Key()
+			//}(i, tx)
 		}
-		wg.Wait()
+		//wg.Wait()
 
-		nsTxs = append(nsTxs, NamespaceTxKeys{
+		nsKeys = append(nsKeys, NamespaceTxKeys{
 			NamespaceId: namespaceId,
 			Keys:        keys,
 		})
 		lastOffset = entry.Offset
 	}
-	println("ListNamespaceTxKeys use=", time.Since(t0).String())
-	return nsTxs
+	println("ListNamespaceTxKeys use=", time.Since(t0).String(), "txs=", len(txs))
+	return nsKeys
 }

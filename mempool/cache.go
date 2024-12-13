@@ -30,7 +30,7 @@ type TxCache interface {
 
 	Get(txKey types.TxKey) (*list.Element, bool)
 
-	RemoveTxs(txs []types.Tx)
+	RemoveTxs(keys []types.TxKey)
 }
 
 var _ TxCache = (*LRUTxCache)(nil)
@@ -106,13 +106,12 @@ func (c *LRUTxCache) Remove(tx types.Tx) {
 	}
 }
 
-func (c *LRUTxCache) RemoveTxs(txs []types.Tx) {
+func (c *LRUTxCache) RemoveTxs(keys []types.TxKey) {
 	t0 := time.Now()
 	c.mtx.Lock()
 	defer c.mtx.Unlock()
 
-	for _, tx := range txs {
-		key := tx.Key()
+	for _, key := range keys {
 		e := c.cacheMap[key]
 		delete(c.cacheMap, key)
 
@@ -120,7 +119,7 @@ func (c *LRUTxCache) RemoveTxs(txs []types.Tx) {
 			c.list.Remove(e)
 		}
 	}
-	println("CacheBatchRemoveTxs use=", time.Since(t0).String())
+	println("CacheBatchRemoveTxs use=", time.Since(t0).String(), "keys=", len(keys))
 
 }
 
@@ -145,10 +144,10 @@ type NopTxCache struct{}
 
 var _ TxCache = (*NopTxCache)(nil)
 
-func (NopTxCache) Reset()               {}
-func (NopTxCache) Push(types.Tx) bool   { return true }
-func (NopTxCache) Remove(types.Tx)      {}
-func (NopTxCache) RemoveTxs([]types.Tx) {}
-func (NopTxCache) Has(types.Tx) bool    { return false }
+func (NopTxCache) Reset()                  {}
+func (NopTxCache) Push(types.Tx) bool      { return true }
+func (NopTxCache) Remove(types.Tx)         {}
+func (NopTxCache) RemoveTxs([]types.TxKey) {}
+func (NopTxCache) Has(types.Tx) bool       { return false }
 
 func (NopTxCache) Get(txKey types.TxKey) (*list.Element, bool) { return nil, false }

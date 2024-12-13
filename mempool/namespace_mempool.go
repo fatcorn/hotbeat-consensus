@@ -1059,16 +1059,21 @@ func (mem *NamespaceMempool) Update(
 			}
 		}
 	} else {
-		cacheTxs := make([]types.Tx, len(txs))
-		for i, tx := range txs {
-			if txResults[i].Code == abci.CodeTypeOK {
-				// Add valid committed tx to the cache (if missing).
-				cacheTxs = append(cacheTxs, tx)
+		nsKeys := types.ListNamespaceTxKeys(txs, *nsTable)
+		t := time.Now()
+		txIdx := 0
+		cacheKeys := make([]types.TxKey, 0, len(txs))
+		for _, msKey := range nsKeys {
+			for _, key := range msKey.Keys {
+				if txResults[txIdx].Code == abci.CodeTypeOK {
+					cacheKeys = append(cacheKeys, key)
+				}
+				txIdx++
 			}
 		}
-		txKeys := types.ListNamespaceTxKeys(txs, *nsTable)
-		mem.cache.RemoveTxs(cacheTxs)
-		mem.RemoveTxs(txKeys)
+		println("ListNamespaceTxKeys->cacheKeys use=", time.Since(t).String())
+		mem.cache.RemoveTxs(cacheKeys)
+		mem.RemoveTxs(nsKeys)
 	}
 	t2 := time.Now()
 
