@@ -26,7 +26,7 @@ func NewShardedMap(shardCount int) *ShardedMap {
 func (sm *ShardedMap) getShard(key any) int {
 	// Serialize the key to a string representation to generate the hash.
 	switch v := key.(type) {
-	case types.TxKey:
+	case []byte:
 		return int(crc32.ChecksumIEEE(v[:]) % uint32(sm.shardCount))
 	default:
 		keyStr := fmt.Sprintf("%v", key)
@@ -76,8 +76,8 @@ func (sm *ShardedMap) Delete(key any, call func(any any)) bool {
 	return exists
 }
 
-// BatchDelete method to delete a batch of keys from the ShardedMap
-func (sm *ShardedMap) BatchDelete(keys []types.TxKey, call func(any any)) {
+// BatchDeleteWithTxKeys method to delete a batch of keys from the ShardedMap
+func (sm *ShardedMap) BatchDeleteWithTxKeys(keys []types.TxKey, call func(any any)) {
 	t0 := time.Now()
 
 	// Create a map to hold which shards the keys belong to
@@ -90,45 +90,46 @@ func (sm *ShardedMap) BatchDelete(keys []types.TxKey, call func(any any)) {
 	t1 := time.Now()
 	// Populate the shardKeys map with the keys and their corresponding shards
 	for _, key := range keys {
-		shardIndex := sm.getShard(key)
+		shardIndex := sm.getShard(key[:])
 		shardKeys[shardIndex][key] = true
 	}
 	println("BatchDelete->2 use=", time.Since(t1).String())
 	t2 := time.Now()
 	// Lock each shard, then perform the delete operation for the corresponding keys
-	for i := range shardKeys {
-		if len(shardKeys[i]) == 0 {
-			continue // No keys for this shard, skip it
-		}
-		sm.locks[i].Lock() // Lock the shard
-		for key := range shardKeys[i] {
-			if data, exists := sm.shards[i][key]; exists {
-				delete(sm.shards[i], key)
-				call(data)
-			}
-		}
-		sm.locks[i].Unlock() // Unlock the shard after deletion
-	}
-	//
-	//var wg sync.WaitGroup
 	//for i := range shardKeys {
 	//	if len(shardKeys[i]) == 0 {
 	//		continue // No keys for this shard, skip it
 	//	}
-	//	wg.Add(1)
-	//	go func(i int) {
-	//		defer wg.Done()
-	//		sm.locks[i].Lock()
-	//		for key := range shardKeys[i] {
-	//			if data, exists := sm.shards[i][key]; exists {
-	//				delete(sm.shards[i], key)
-	//				call(data)
-	//			}
+	//	//这块应该是并发插入的时候，获取不到锁，导致的
+	//	sm.locks[i].Lock() // Lock the shard
+	//	for key := range shardKeys[i] {
+	//		if data, exists := sm.shards[i][key]; exists {
+	//			delete(sm.shards[i], key)
+	//			call(data)
 	//		}
-	//		sm.locks[i].Unlock()
-	//	}(i)
+	//	}
+	//	sm.locks[i].Unlock() // Unlock the shard after deletion
 	//}
-	//wg.Wait()
+	//
+	var wg sync.WaitGroup
+	for i := range shardKeys {
+		if len(shardKeys[i]) == 0 {
+			continue // No keys for this shard, skip it
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			sm.locks[i].Lock()
+			for key := range shardKeys[i] {
+				if data, exists := sm.shards[i][key]; exists {
+					delete(sm.shards[i], key)
+					call(data)
+				}
+			}
+			sm.locks[i].Unlock()
+		}(i)
+	}
+	wg.Wait()
 	println("BatchDelete->3 use=", time.Since(t2).String())
 	println("BatchDelete->total use=", time.Since(t0).String())
 }

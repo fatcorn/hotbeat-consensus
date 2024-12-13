@@ -499,7 +499,7 @@ func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Names
 	return ErrTxNotFound
 }
 
-func (mem *NamespaceMempool) RemoveTxs(nsKeys []types.NsTxKeys) {
+func (mem *NamespaceMempool) RemoveTxs(nsKeys []types.NamespaceTxKeys) {
 
 	var wg sync.WaitGroup
 	for _, nsKey := range nsKeys {
@@ -512,7 +512,7 @@ func (mem *NamespaceMempool) RemoveTxs(nsKeys []types.NsTxKeys) {
 			nsTx, ok := mem.nsTxs[namespaceId]
 			mem.updateMtx.RUnlock()
 			if ok {
-				nsTx.txs.BatchDelete(keys, func(elem any) {
+				nsTx.txs.BatchDeleteWithTxKeys(keys, func(elem any) {
 					memTx := elem.(*clist.CElement).Value.(*mempoolTx)
 					nsTx.txsBytes.Add(int64(-len(memTx.tx)))
 					nsTx.numTxs.Add(-1)
@@ -1050,9 +1050,14 @@ func (mem *NamespaceMempool) Update(
 			}
 		}
 	} else {
-		cacheTxs, txKeys := types.GetRemoveTxsAndKeys(txs, *nsTable, func(i int, tx types.Tx) bool {
-			return txResults[i].Code == abci.CodeTypeOK
-		})
+		cacheTxs := make([]types.Tx, len(txs))
+		for i, tx := range txs {
+			if txResults[i].Code == abci.CodeTypeOK {
+				// Add valid committed tx to the cache (if missing).
+				cacheTxs = append(cacheTxs, tx)
+			}
+		}
+		txKeys := types.ListNamespaceTxKeys(txs, *nsTable)
 		mem.cache.RemoveTxs(cacheTxs)
 		mem.RemoveTxs(txKeys)
 	}

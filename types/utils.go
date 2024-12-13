@@ -62,48 +62,30 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 	return Namespace(0)
 }
 
-func ListNamespaceTxs(txs []Tx, nsTable NamespaceTable) []NsTxs {
-	nsTxs := make([]NsTxs, 0)
+func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
+	t0 := time.Now()
+	nsTxs := make([]NamespaceTxKeys, 0)
 	lastOffset := 0
 	for _, entry := range nsTable.Entries {
 		namespaceTxs := txs[lastOffset:entry.Offset]
 		namespaceId := entry.NamespaceId
-		nsTxs = append(nsTxs, NsTxs{
-			NamespaceId: namespaceId,
-			Txs:         namespaceTxs,
-		})
-		lastOffset = entry.Offset
-	}
-	return nsTxs
-}
-func GetRemoveTxsAndKeys(txs []Tx, nsTable NamespaceTable, filter func(int, Tx) bool) ([]Tx, []NsTxKeys) {
-	t0 := time.Now()
-	txKeys := make([]NsTxKeys, 0)
-	nsTxs := ListNamespaceTxs(txs, nsTable)
-	cacheTxs := make([]Tx, len(txs))
-	i := 0
-	for _, nsTx := range nsTxs {
-		namespaceId := nsTx.NamespaceId
-		keys := make([]TxKey, len(nsTx.Txs))
+		keys := make([]TxKey, len(namespaceTxs))
 		var wg sync.WaitGroup
-		for idx, tx := range nsTx.Txs {
-			if filter(i, tx) {
-				cacheTxs = append(cacheTxs, tx)
-			}
+		for idx, tx := range namespaceTxs {
 			wg.Add(1)
 			go func(idx int, tx Tx) {
 				defer wg.Done()
 				keys[idx] = tx.Key()
 			}(idx, tx)
-			i++
 		}
 		wg.Wait()
-		txKeys = append(txKeys, NsTxKeys{
+
+		nsTxs = append(nsTxs, NamespaceTxKeys{
 			NamespaceId: namespaceId,
 			Keys:        keys,
 		})
+		lastOffset = entry.Offset
 	}
-
-	println("GetRemoveTxsAndKeys use=", time.Since(t0).String())
-	return cacheTxs, txKeys
+	println("ListNamespaceTxKeys use=", time.Since(t0).String())
+	return nsTxs
 }
