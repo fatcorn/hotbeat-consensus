@@ -161,7 +161,10 @@ func (mem *NamespaceMempool) getCElementFromAllNamespace(txKey types.TxKey) (*cl
 	return nil, false
 }
 func (mem *NamespaceMempool) getCElement(namespaceId types.Namespace, txKey types.TxKey) (*clist.CElement, bool) {
-	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+	mem.updateMtx.RLock()
+	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
+	if ok {
 		if e, ok := nsTx.txs.Load(txKey); ok {
 			return e.(*clist.CElement), true
 		}
@@ -431,7 +434,9 @@ func (mem *NamespaceMempool) reqResCb(
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	namespaceId := memTx.namespaceId
+	mem.updateMtx.RLock()
 	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
 
 	if !ok {
 		mem.updateMtx.Lock()
@@ -484,7 +489,11 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 }
 func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Namespace, txKey types.TxKey) error {
 
-	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+	mem.updateMtx.RLock()
+	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
+
+	if ok {
 		ok = nsTx.txs.Delete(txKey, func(elem any) {
 			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
 			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
