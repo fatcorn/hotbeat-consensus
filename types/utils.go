@@ -2,6 +2,8 @@ package types
 
 import (
 	"reflect"
+	"sync"
+	"time"
 )
 
 // Go lacks a simple and safe way to see if something is a typed nil.
@@ -58,4 +60,32 @@ func NamespaceIdByNsTable(index int, nsTable NamespaceTable) Namespace {
 		prefixOffset = entry.Offset
 	}
 	return Namespace(0)
+}
+
+func ListNamespaceTxKeys(txs []Tx, nsTable NamespaceTable) []NamespaceTxKeys {
+	t0 := time.Now()
+	nsTxs := make([]NamespaceTxKeys, 0)
+	lastOffset := 0
+	for _, entry := range nsTable.Entries {
+		namespaceTxs := txs[lastOffset:entry.Offset]
+		namespaceId := entry.NamespaceId
+		keys := make([]TxKey, len(namespaceTxs))
+		var wg sync.WaitGroup
+		for i, tx := range namespaceTxs {
+			wg.Add(1)
+			go func(i int, tx Tx) {
+				defer wg.Done()
+				keys[i] = tx.Key()
+			}(i, tx)
+		}
+		wg.Wait()
+
+		nsTxs = append(nsTxs, NamespaceTxKeys{
+			NamespaceId: namespaceId,
+			Keys:        keys,
+		})
+		lastOffset = entry.Offset
+	}
+	println("ListNamespaceTxKeys use=", time.Since(t0).String())
+	return nsTxs
 }

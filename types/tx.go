@@ -26,6 +26,10 @@ type (
 	// TxKey is the fixed length array key used as an index.
 	TxKey [TxKeySize]byte
 )
+type NamespaceTxKeys struct {
+	NamespaceId Namespace
+	Keys        []TxKey
+}
 
 type NamespaceTableEntries struct {
 	NamespaceId Namespace

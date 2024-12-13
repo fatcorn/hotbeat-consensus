@@ -161,7 +161,10 @@ func (mem *NamespaceMempool) getCElementFromAllNamespace(txKey types.TxKey) (*cl
 	return nil, false
 }
 func (mem *NamespaceMempool) getCElement(namespaceId types.Namespace, txKey types.TxKey) (*clist.CElement, bool) {
-	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+	mem.updateMtx.RLock()
+	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
+	if ok {
 		if e, ok := nsTx.txs.Load(txKey); ok {
 			return e.(*clist.CElement), true
 		}
@@ -431,7 +434,9 @@ func (mem *NamespaceMempool) reqResCb(
 //   - resCbFirstTime (lock not held) if tx is valid
 func (mem *NamespaceMempool) addTx(memTx *mempoolTx) {
 	namespaceId := memTx.namespaceId
+	mem.updateMtx.RLock()
 	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
 
 	if !ok {
 		mem.updateMtx.Lock()
@@ -484,7 +489,11 @@ func (mem *NamespaceMempool) RemoveTxByKey(txKey types.TxKey) error {
 }
 func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Namespace, txKey types.TxKey) error {
 
-	if nsTx, ok := mem.nsTxs[namespaceId]; ok {
+	mem.updateMtx.RLock()
+	nsTx, ok := mem.nsTxs[namespaceId]
+	mem.updateMtx.RUnlock()
+
+	if ok {
 		ok = nsTx.txs.Delete(txKey, func(elem any) {
 			memTx := elem.(*clist.CElement).Value.(*mempoolTx)
 			nsTx.txsBytes.Add(int64(-len(memTx.tx)))
@@ -497,6 +506,32 @@ func (mem *NamespaceMempool) RemoveTxByKeyAndNamespaceId(namespaceId types.Names
 	}
 
 	return ErrTxNotFound
+}
+
+func (mem *NamespaceMempool) RemoveTxs(nsKeys []types.NamespaceTxKeys) {
+
+	var wg sync.WaitGroup
+	for _, nsKey := range nsKeys {
+		namespaceId := nsKey.NamespaceId
+		keys := nsKey.Keys
+		wg.Add(1)
+		go func(namespaceId types.Namespace, keys []types.TxKey) {
+			defer wg.Done()
+			mem.updateMtx.RLock()
+			nsTx, ok := mem.nsTxs[namespaceId]
+			mem.updateMtx.RUnlock()
+			if ok {
+				nsTx.txs.BatchDeleteWithTxKeys(keys, func(elem any) {
+					memTx := elem.(*clist.CElement).Value.(*mempoolTx)
+					nsTx.txsBytes.Add(int64(-len(memTx.tx)))
+					nsTx.numTxs.Add(-1)
+				})
+			}
+
+		}(namespaceId, keys)
+	}
+	wg.Wait()
+
 }
 
 func (mem *NamespaceMempool) isFull(txSize int) error {
@@ -997,40 +1032,44 @@ func (mem *NamespaceMempool) Update(
 		mem.postCheck = postCheck
 	}
 	t1 := time.Now()
+	if nsTable == nil {
+		for i, tx := range txs {
+			if txResults[i].Code == abci.CodeTypeOK {
+				// Add valid committed tx to the cache (if missing).
+				mem.cache.Remove(tx)
+			}
 
-	for i, tx := range txs {
-		if txResults[i].Code == abci.CodeTypeOK {
-			// Add valid committed tx to the cache (if missing).
-			mem.cache.Remove(tx)
+			// Remove committed tx from the mempool.
+			//
+			// Note an evil proposer can drop valid txs!
+			// Mempool before:
+			//   100 -> 101 -> 102
+			// Block, proposed by an evil proposer:
+			//   101 -> 102
+			// Mempool after:
+			//   100
+			// https://github.com/tendermint/tendermint/issues/3322.
+			mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
+
+			err := mem.RemoveTxByKey(tx.Key())
+			if err != nil {
+				mem.logger.Debug("Committed transaction not in local mempool (not an error)",
+					"key", hex.EncodeToString(tx.Hash()),
+					"error", err.Error())
+			}
 		}
-
-		// Remove committed tx from the mempool.
-		//
-		// Note an evil proposer can drop valid txs!
-		// Mempool before:
-		//   100 -> 101 -> 102
-		// Block, proposed by an evil proposer:
-		//   101 -> 102
-		// Mempool after:
-		//   100
-		// https://github.com/tendermint/tendermint/issues/3322.
-		mem.logger.Debug("Remove tx by key ", "hash", hex.EncodeToString(tx.Hash()), "height", height, "code", txResults[i].Code)
-
-		var err error
-		if nsTable == nil {
-			err = mem.RemoveTxByKey(tx.Key())
-		} else {
-			namespaceId := types.NamespaceIdByNsTable(i, *nsTable)
-			err = mem.RemoveTxByKeyAndNamespaceId(namespaceId, tx.Key())
+	} else {
+		cacheTxs := make([]types.Tx, len(txs))
+		for i, tx := range txs {
+			if txResults[i].Code == abci.CodeTypeOK {
+				// Add valid committed tx to the cache (if missing).
+				cacheTxs = append(cacheTxs, tx)
+			}
 		}
-		if err != nil {
-			mem.logger.Debug("Committed transaction not in local mempool (not an error)",
-				"key", hex.EncodeToString(tx.Hash()),
-				"error", err.Error())
-		}
-
+		txKeys := types.ListNamespaceTxKeys(txs, *nsTable)
+		mem.cache.RemoveTxs(cacheTxs)
+		mem.RemoveTxs(txKeys)
 	}
-
 	t2 := time.Now()
 
 	// Either recheck non-committed txs to see if they became invalid
