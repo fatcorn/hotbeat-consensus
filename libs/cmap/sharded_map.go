@@ -100,7 +100,6 @@ func (sm *ShardedMap) BatchDeleteWithTxKeys(keys []types.TxKey, call func(any an
 	//	if len(shardKeys[i]) == 0 {
 	//		continue // No keys for this shard, skip it
 	//	}
-	//	//这块应该是并发插入的时候，获取不到锁，导致的
 	//	sm.locks[i].Lock() // Lock the shard
 	//	for key := range shardKeys[i] {
 	//		if data, exists := sm.shards[i][key]; exists {

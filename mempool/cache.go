@@ -120,7 +120,7 @@ func (c *LRUTxCache) RemoveTxs(txs []types.Tx) {
 			c.list.Remove(e)
 		}
 	}
-	println("cache-RemoveTxs use=", time.Since(t0).String())
+	println("CacheBatchRemoveTxs use=", time.Since(t0).String())
 
 }
 
