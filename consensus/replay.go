@@ -406,7 +406,7 @@ func (h *Handshaker) ReplayBlocksWithContext(
 	if storeBlockHeight == stateBlockHeight {
 		// CometBFT ran Commit and saved the state.
 		// Either the app is asking for replay, or we're all synced up.
-		if appBlockHeight+3 < storeBlockHeight {
+		if appBlockHeight < storeBlockHeight {
 			// the app is behind, so replay blocks, but no need to go through WAL (state is already synced to store)
 			return h.replayBlocks(ctx, state, proxyApp, appBlockHeight, storeBlockHeight, false)
 
