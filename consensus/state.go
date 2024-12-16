@@ -2597,6 +2597,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
 
+		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			s := cmttime.Now().String()
