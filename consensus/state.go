@@ -2618,32 +2618,32 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 				panic(fmt.Sprintf("failed to apply block; error %v", err))
 			}
 			cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s)
+			cs.ValidRound = round
+
+			cs.updateToState(stateCopy)
+			cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight, "round", round, "now time", cmttime.Now().String())
+
+			if cs.CommitTime.IsZero() {
+				// "Now" makes it easier to sync up dev nodes.
+				// We add timeoutCommit to allow transactions
+				// to be gathered for the first block.
+				// And alternative solution that relies on clocks:
+				//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
+
+				cs.StartTime = cs.config.ProposeTime(proposalBlockPart.Proposal.Timestamp)
+			} else {
+				cs.StartTime = cs.config.ProposeTime(cs.config.ProposeTime(cs.CommitTime))
+			}
+			sleepDuration := cs.StartTime.Sub(cmttime.Now())
+
+			cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
+			if tracePathEnv != "" && len(block.Txs) > 0 {
+				t7 := time.Now()
+				trace.Stop()
+				println("trace time===============", "sub", time.Now().Sub(t7).String())
+			}
 		}()
 
-		cs.ValidRound = round
-
-		cs.updateToState(stateCopy)
-		cs.Logger.Info("entering prevote wait step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step), "execute height", blockHeight, "round", round, "now time", cmttime.Now().String())
-
-		if cs.CommitTime.IsZero() {
-			// "Now" makes it easier to sync up dev nodes.
-			// We add timeoutCommit to allow transactions
-			// to be gathered for the first block.
-			// And alternative solution that relies on clocks:
-			//cs.StartTime = cs.state.LastBlockTime.Add(timeoutCommit)
-
-			cs.StartTime = cs.config.ProposeTime(proposalBlockPart.Proposal.Timestamp)
-		} else {
-			cs.StartTime = cs.config.ProposeTime(cs.config.ProposeTime(cs.CommitTime))
-		}
-		sleepDuration := cs.StartTime.Sub(cmttime.Now())
-
-		cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
-		if tracePathEnv != "" && len(block.Txs) > 0 {
-			t7 := time.Now()
-			trace.Stop()
-			println("trace time===============", "sub", time.Now().Sub(t7).String())
-		}
 	} else {
 		// Happens during replay if we already saved the block but didn't commit
 		cs.Logger.Info("calling finalizeCommit on already stored block", "height", blockHeight, "cs.blockStore.Height()", cs.blockStore.Height())
