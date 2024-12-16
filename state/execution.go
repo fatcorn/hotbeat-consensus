@@ -111,6 +111,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	proposerAddr []byte,
 	txs types.Txs, nsTable types.NamespaceTable,
 ) (*types.Block, error) {
+	t0 := time.Now()
 
 	maxBytes := state.ConsensusParams.Block.MaxBytes
 	emptyMaxBytes := maxBytes == -1
@@ -121,6 +122,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	maxGas := state.ConsensusParams.Block.MaxGas
 
 	evidence, evSize := blockExec.evpool.PendingEvidence(state.ConsensusParams.Evidence.MaxBytes)
+	t1 := time.Now()
 
 	// Fetch a limited amount of valid txs
 	maxDataBytes := types.MaxDataBytes(maxBytes, evSize, state.Validators.Size())
@@ -132,6 +134,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		orders *cmtproto.Orders
 		err    error
 	)
+
 	if txs == nil {
 		txs, nsTable, orders, err = blockExec.PendingTxs(ctx, maxReapBytes, maxGas)
 		if err != nil {
@@ -143,8 +146,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			return nil, err
 		}
 	}
+	t2 := time.Now()
+
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
+	t3 := time.Now()
+
 	rpp, err := blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
@@ -159,6 +166,8 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			NsTable:            nsTable.ToProtoTable(),
 		},
 	)
+	t4 := time.Now()
+
 	if err != nil {
 		// The App MUST ensure that only valid (and hence 'processable') transactions
 		// enter the mempool. Hence, at this point, we can't have any non-processable
@@ -178,11 +187,16 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 			return nil, err
 		}
 	}
+	t5 := time.Now()
+
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
+	makeBlock := state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders)
+	t6 := time.Now()
+	blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", t3.Sub(t2).String(), "prepare proposal ", t4.Sub(t3).String(), "re sort ", t5.Sub(t4).String(), "state block", t6.Sub(t5).String())
 
-	return state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders), nil
+	return makeBlock, nil
 }
 
 func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
