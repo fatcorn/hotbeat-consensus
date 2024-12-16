@@ -2264,14 +2264,14 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 		}
 
 		blockTxKeys, err := types.BlockTxKeysFromProto(pbb)
-		cs.Logger.Info("block tx keys", "ns table", blockTxKeys.NsTable, "height", blockTxKeys.Height)
+		cs.Logger.Info("block tx keys", "ns table", blockTxKeys.NsTable, "height", blockTxKeys.Height, "now time", time.Now().String())
 		if err != nil {
 			return added, err
 		}
 		var lastBlockTxs types.Txs
 		var nsTable []*cmtproto.NamespaceTableEntries
 		var reCheckTxs []mempool.Txs
-		cs.Logger.Info("add part to block", "last block height", cs.state.LastBlockHeight, "height", height, "block id", proposalBlockPart.Proposal.BlockID.String(), "last block id", cs.state.LastBlockID.String())
+		cs.Logger.Info("add part to block", "last block height", cs.state.LastBlockHeight, "height", height, "block id", proposalBlockPart.Proposal.BlockID.String(), "last block id", cs.state.LastBlockID.String(), "now time", time.Now().String())
 		if height < cs.state.LastBlockHeight {
 			return added, nil
 		}
@@ -2287,8 +2287,10 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 			return added, nil
 		}
 		for {
+			t1 := time.Now()
 			txsCopy := make(types.Txs, len(lastBlockTxs))
 			copy(txsCopy, lastBlockTxs)
+			t2 := time.Now()
 
 			nsKeysTable := types.ToNsTable(blockTxKeys.NsTable)
 			txs, oldCheckTxs, notFindTx := cs.blockExec.GetTxsForKeys(blockTxKeys.TxKeys, txsCopy, cs.PeerTxList, &nsKeysTable)
@@ -2298,6 +2300,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 					reCheckTxs = append(reCheckTxs, mempool.Txs{[][]byte{oldTx}, namespaceId})
 				}
 			}
+			t3 := time.Now()
+
 			cs.state.LastBlockTxs = reCheckTxs
 
 			if txs.Len() == len(blockTxKeys.TxKeys) {
@@ -2306,6 +2310,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				}
 				proposalBlockPart.ProposalBlock = blockTxKeys.ToBlock(data)
 				blockParts, err := proposalBlockPart.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
+				t4 := time.Now()
+
 				if err != nil {
 					cs.Logger.Error("unable to create proposal block tx part set", "error", err)
 					return false, err
@@ -2326,6 +2332,8 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				if err := cs.eventBus.PublishEventCompleteProposal(cs.CompleteProposalEvent()); err != nil {
 					cs.Logger.Error("failed publishing event complete proposal", "err", err)
 				}
+				t5 := time.Now()
+				cs.Logger.Info("block get txs", "copy txs time", t2.Sub(t1).String(), "get tx by key time", t3.Sub(t2).String(), "make part ", t4.Sub(t3).String(), "set proposal ", t5.Sub(t4).String())
 				break
 			}
 			cs.Logger.Info("received complete proposal block,but block tx not find", "height", proposalBlockPart.Proposal.Height, "find tx ", txs.Len(), "total length ", len(blockTxKeys.TxKeys), "notFindTx", len(notFindTx), "cs.PeerTxList", cs.PeerTxList.Len())
