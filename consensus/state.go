@@ -143,7 +143,7 @@ type State struct {
 	nSteps int
 
 	// some functions can be overwritten for testing
-	decideProposal func(height int64, round int32, retries int32)
+	decideProposal func(height int64, round int32, retries int32, createTimeout int64)
 	doPrevote      func(height int64, round int32, proposalBlockPart types.ProposalBlockPart)
 	setProposal    func(proposal *ProposalMessage, peerID p2p.ID) error
 
@@ -1250,7 +1250,8 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			if ti.Duration.Milliseconds() < 0 && (ti.Duration.Abs().Milliseconds() > (timeout - 100)) {
 				cs.Logger.Info("Exceeding the block time", "block", ti.Height, "timeout", timeout)
 			} else {
-				cs.decideProposal(ti.Height, ti.Round, 0)
+				createTimeout := timeout - 100 - ti.Duration.Abs().Milliseconds()
+				cs.decideProposal(ti.Height, ti.Round, 0, createTimeout)
 			}
 		} else {
 			cs.Logger.Info("propose step; Not proposer", "proposer", cs.Validators.GetProposer().Address.String(), "block", ti.Height)
@@ -1260,7 +1261,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 			if ti.Duration.Abs().Milliseconds() >= timeout {
 				scheduleTimeout = 0
 			} else {
-				scheduleTimeout = time.Duration((timeout + ti.Duration.Milliseconds()) * 100000)
+				scheduleTimeout = time.Duration((timeout + ti.Duration.Milliseconds()) * 1000000)
 			}
 		}
 		cs.Logger.Info("handler round step new height", "height", ti.Height, "timeout mill", ti.Duration.Milliseconds(), "timeout", timeout, "scheduleTimeout", scheduleTimeout)
@@ -1468,7 +1469,7 @@ func (cs *State) enterPropose(height int64, round int32) {
 
 	if cs.isProposer(address) {
 		logger.Debug("propose step; our turn to propose", "proposer", address, height)
-		cs.decideProposal(height, round, 0)
+		cs.decideProposal(height, round, 0, (cs.config.TimeoutProposeDelta).Milliseconds())
 	} else {
 		logger.Debug("propose step; not our turn to propose", "proposer", cs.Validators.GetProposer().Address)
 	}
@@ -1492,7 +1493,8 @@ func (cs *State) createPreProposal(height int64) {
 
 }
 
-func (cs *State) defaultDecideProposal(height int64, round int32, retries int32) {
+func (cs *State) defaultDecideProposal(height int64, round int32, retries int32, createTimeout int64) {
+	now := time.Now()
 	var block *types.Block
 	var blockParts *types.PartSet
 	var blockTxKeys *types.BlockTxKeys
@@ -1522,7 +1524,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 		cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round, "block id", block.LastCommit.BlockID.String())
 		if retries < 3 {
 			time.Sleep(cs.config.TimeoutPropose / 3)
-			go cs.decideProposal(height, round, retries+1)
+			go cs.decideProposal(height, round, retries+1, createTimeout)
 		}
 
 		return
@@ -1559,6 +1561,10 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32)
 		proposal.Type = cmtproto.ProposalTimeoutType
 	}
 	p := proposal.ToProto()
+	if time.Since(now).Milliseconds() >= createTimeout {
+		cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
+		return
+	}
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
@@ -1730,7 +1736,7 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 		cs.Round = cs.Round + 1
 		cs.newStep()
 		logger.Info("enter prevote other node timeout", "next validator", cs.state.NextValidators.Proposer.Address.String())
-		cs.decideProposal(height+1, round+1, 0)
+		cs.decideProposal(height+1, round+1, 0, (cs.config.TimeoutProposeDelta).Milliseconds())
 	}
 
 	vls := cs.state.Validators.CopyIncrementProposerPriority(round)
@@ -1740,7 +1746,7 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 		logger.Info("enter prevote other node timeout", "next validator", vls.GetProposer().Address.String())
 		cs.Round = cs.Round + 1
 		cs.newStep()
-		cs.decideProposal(height+1, round, 0)
+		cs.decideProposal(height+1, round, 0, (cs.config.TimeoutProposeDelta).Milliseconds())
 	}
 
 }
@@ -2458,6 +2464,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		var wg sync.WaitGroup
 		defer wg.Wait()
 		// Validate proposal block, from consensus' perspective
+		t0 := time.Now()
 		err := cs.blockExec.ValidateBlockWithFallBack(cs.state, proposalBlockPart.ProposalBlock, func() {
 			wg.Add(1)
 			defer wg.Done()
@@ -2513,7 +2520,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			))
 		}
 		cs.metrics.MarkProposalProcessed(isAppValid)
-		cs.Logger.Info("process proposal !", "height", blockHeight, "round", round, "process proposal time", time.Since(t1).String())
+		cs.Logger.Info("process proposal !", "height", blockHeight, "round", round, "process proposal time", time.Since(t1).String(), "ValidateBlockWithFallBack time", t1.Sub(t0).String())
 		// Vote nil if the Application rejected the block
 		if !isAppValid {
 			cs.Height = cs.Height + 1
