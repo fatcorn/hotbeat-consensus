@@ -2541,20 +2541,24 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		seenExtendedCommit := proposalBlockPart.ProposalBlock.LastCommit.WrappedExtendedCommit()
 		seenExtendedCommit.BlockID = cs.state.LastBlockID
 		seenExtendedCommit.Height = proposalBlockPart.ProposalBlock.Height
-		t2 := time.Now()
 
-		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
-			cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
-		} else {
-			cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
-		}
-		cs.Logger.Info("save block !", "height", blockHeight, "save block time", time.Since(t2).String())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			t2 := time.Now()
+			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
+				cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
+			} else {
+				cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
+			}
+			cs.Logger.Info("save block !", "height", blockHeight, "save block time", time.Since(t2).String())
 
-		if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
-			cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
-		} else {
-			cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
-		}
+			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight + 1) {
+				cs.Votes = cstypes.NewExtendedHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
+			} else {
+				cs.Votes = cstypes.NewHeightVoteSet(cs.state.ChainID, blockHeight+1, cs.state.Validators)
+			}
+		}()
 
 		////Update mempool.
 		//err = cs.blockExec.UpdateMempool(
@@ -2593,25 +2597,27 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
 
-		s := cmttime.Now().String()
-		stateCopy, err = cs.blockExec.ApplyBlock(
-			stateCopy,
-			types.BlockID{
-				Hash:          block.Hash(),
-				PartSetHeader: blockParts.Header(),
-			},
-			block,
-			proposalBlockPart.BlockTxKeys,
-		)
+		go func() {
+			defer wg.Done()
+			s := cmttime.Now().String()
+			stateCopy, err = cs.blockExec.ApplyBlock(
+				stateCopy,
+				types.BlockID{
+					Hash:          block.Hash(),
+					PartSetHeader: blockParts.Header(),
+				},
+				block,
+				proposalBlockPart.BlockTxKeys,
+			)
+			if len(cs.state.LastBlockTxs) > 0 {
+				cs.state.LastBlockTxs = []mempool.Txs{}
+			}
 
-		if len(cs.state.LastBlockTxs) > 0 {
-			cs.state.LastBlockTxs = []mempool.Txs{}
-		}
-
-		if err != nil {
-			panic(fmt.Sprintf("failed to apply block; error %v", err))
-		}
-		cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s)
+			if err != nil {
+				panic(fmt.Sprintf("failed to apply block; error %v", err))
+			}
+			cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s)
+		}()
 
 		cs.ValidRound = round
 
