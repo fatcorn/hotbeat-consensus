@@ -206,25 +206,20 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 		orders  *cmtproto.Orders
 		err     error
 	)
-	t0 := time.Now()
-
 	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
 
-	t1 := time.Now()
 	if len(txs) > 0 {
 		txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, txs, nsTable, types.Sort)
 		if err != nil {
 			return txs, nsTable, orders, err
 		}
-		maxTxs, maxNsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, txs, &nsTable)
-
-		if len(maxTxs) != len(txs) {
-			txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, maxTxs, maxNsTable, types.Sort)
-			if err != nil {
-				return txs, nsTable, orders, err
-			}
-		}
-		println("PendingTxs time use", "ReapMaxTxsNsTable=", t1.Sub(t0).String(), "SortTxs=", time.Since(t1).String(), "Size=", len(txs))
+		//maxTxs, maxNsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, txs, &nsTable)
+		//if len(maxTxs) != len(txs) {
+		//	txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, maxTxs, maxNsTable, types.Sort)
+		//	if err != nil {
+		//		return txs, nsTable, orders, err
+		//	}
+		//}
 	}
 
 	return txs, nsTable, orders, nil
