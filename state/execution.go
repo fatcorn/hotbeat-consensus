@@ -206,8 +206,11 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 		orders  *cmtproto.Orders
 		err     error
 	)
+	t0 := time.Now()
 
 	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
+
+	t1 := time.Now()
 	if len(txs) > 0 {
 		txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, txs, nsTable, types.Sort)
 		if err != nil {
@@ -221,6 +224,7 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 				return txs, nsTable, orders, err
 			}
 		}
+		println("PendingTxs time use", "ReapMaxTxsNsTable=", t1.Sub(t0).String(), "SortTxs=", time.Since(t1).String(), "Size=", len(txs))
 	}
 
 	return txs, nsTable, orders, nil
