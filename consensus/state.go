@@ -2445,7 +2445,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		// set trace store file
 		tracePathEnv := os.Getenv("tracePath")
-		if tracePathEnv != "" {
+		if tracePathEnv != "" && len(block.Txs) > 0 {
 			height := strconv.Itoa(int(block.Height))
 			round := strconv.Itoa(int(block.LastCommit.Round))
 			tracePath := "trace" + height + "-" + round + ".out"
@@ -2528,7 +2528,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
 			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
-			if tracePathEnv != "" {
+			if tracePathEnv != "" && len(block.Txs) > 0 {
 				t7 := time.Now()
 				trace.Stop()
 				println("trace time===============", "sub", time.Now().Sub(t7).String())
@@ -2632,7 +2632,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		sleepDuration := cs.StartTime.Sub(cmttime.Now())
 
 		cs.scheduleTimeout(sleepDuration, blockHeight+1, cs.Round, cstypes.RoundStepNewHeight)
-		if tracePathEnv != "" {
+		if tracePathEnv != "" && len(block.Txs) > 0 {
 			t7 := time.Now()
 			trace.Stop()
 			println("trace time===============", "sub", time.Now().Sub(t7).String())
