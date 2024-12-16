@@ -108,6 +108,7 @@ func MakeVoteNoError(
 // It populates the same set of fields validated by ValidateBasic.
 func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, NsTable NamespaceTable, orders *cmtproto.Orders) *Block {
 
+	t0 := time.Now()
 	block := &Block{
 		Header: Header{
 			Version: cmtversion.Consensus{Block: version.BlockProtocol, App: 0},
@@ -121,6 +122,10 @@ func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, 
 		LastCommit: lastCommit,
 		Orders:     orders,
 	}
+	t1 := time.Now()
+
 	block.fillHeader()
+	t2 := time.Now()
+	println("make block ", "new block time", t1.Sub(t0).String(), "fill header", t2.Sub(t1).String())
 	return block
 }

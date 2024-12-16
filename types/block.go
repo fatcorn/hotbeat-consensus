@@ -189,11 +189,13 @@ func (b *Block) fillHeader() {
 		b.LastCommitHash = b.LastCommit.Hash()
 	}
 	if b.DataHash == nil {
+		t0 := time.Now()
 		txsNamespaceIds, err := b.ListTxsNamespaceIds()
 		if err != nil {
 			panic("Unmatched namespace table with data txs")
 		}
 		b.DataHash = merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
+		println("fill header ", "get data hash", time.Since(t0).String())
 	}
 	if b.EvidenceHash == nil {
 		b.EvidenceHash = b.Evidence.Hash()
