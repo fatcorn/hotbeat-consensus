@@ -2599,11 +2599,17 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
 
 		if cs.state.NextValidators != nil && cs.privValidatorPubKey != nil && cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
-			txKeys := []types.TxKey{}
-			if proposalBlockPart.BlockTxKeys != nil {
-				txKeys = proposalBlockPart.BlockTxKeys.TxKeys
-			}
-			go cs.createPreProposal(blockHeight, txKeys)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				cs.Logger.Info("Create the next block in advance", "height", blockHeight+1, "now time", time.Now().String(), "next leader", cs.state.NextValidators.Proposer.Address.String())
+				txKeys := []types.TxKey{}
+				if proposalBlockPart.BlockTxKeys != nil {
+					txKeys = proposalBlockPart.BlockTxKeys.TxKeys
+				}
+				cs.createPreProposal(blockHeight, txKeys)
+			}()
+
 		}
 
 		wg.Add(1)
