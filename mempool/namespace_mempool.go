@@ -551,6 +551,26 @@ func (mem *NamespaceMempool) isFull(txSize int) error {
 
 	return nil
 }
+func (mem *NamespaceMempool) isCapacityFull(txSize int) error {
+	var (
+		memSize  = mem.Size()
+		txsBytes = mem.SizeBytes()
+
+		adjustedMaxSize     = int(float64(mem.config.Size) * 1.1)
+		adjustedMaxTxsBytes = int64(float64(mem.config.MaxTxsBytes) * 1.1)
+	)
+
+	if memSize >= adjustedMaxSize || int64(txSize)+txsBytes > adjustedMaxTxsBytes {
+		return ErrMempoolIsFull{
+			NumTxs:      memSize,
+			MaxTxs:      mem.config.Size,
+			TxsBytes:    txsBytes,
+			MaxTxsBytes: mem.config.MaxTxsBytes,
+		}
+	}
+
+	return nil
+}
 
 // callback, which is called after the app checked the tx for the first time.
 //
@@ -570,7 +590,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 		if (r.CheckTx.Code == abci.CodeTypeOK) && postCheckErr == nil {
 			// Check mempool isn't full again to reduce the chance of exceeding the
 			// limits.
-			if err := mem.isFull(len(tx)); err != nil {
+			if err := mem.isCapacityFull(len(tx)); err != nil {
 				// remove from cache (mempool might have a space later)
 				//mem.cache.Remove(tx)
 				mem.logger.Error(err.Error())
