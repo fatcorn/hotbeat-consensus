@@ -1503,12 +1503,18 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	var txs types.Txs
 	var nsTable types.NamespaceTable
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
+		t := time.Now()
 		txs = cs.ValidBlock.Txs
-		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height)
-		//if txs.Len() > 0 {
-		//	nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
-		//	txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
-		//}
+		nsTable = types.ToNsTable(cs.ValidBlock.NsTable)
+		length := txs.Len()
+
+		if txs.Len() > 0 {
+			nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
+			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
+		}
+		cs.ValidBlock = nil
+		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
+
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
@@ -2328,6 +2334,7 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable)
 
 				}
+				proposalBlockPart.BlockTxKeys = blockTxKeys
 				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
 				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash())
 				cs.RoundState.SetProposalBlockPart(msg.Height, msg.Round, proposalBlockPart)
