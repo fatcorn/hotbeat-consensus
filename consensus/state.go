@@ -1483,7 +1483,7 @@ func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 	proposerAddr := cs.privValidatorPubKey.Address()
 
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey, &cmtproto.Orders{})
+	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey, &cmtproto.Orders{}, false)
 	if err != nil {
 		panic(err)
 	}
@@ -1648,7 +1648,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 
 	proposerAddr := cs.privValidatorPubKey.Address()
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders)
+	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders, true)
 	if err != nil {
 		panic(err)
 	}
@@ -2545,6 +2545,20 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			}
 			return
 		}
+		if cs.state.NextValidators != nil && cs.privValidatorPubKey != nil && cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				cs.Logger.Info("Create the next block in advance", "height", blockHeight+1, "now time", time.Now().String(), "next leader", cs.state.NextValidators.Proposer.Address.String())
+				txKeys := []types.TxKey{}
+				if proposalBlockPart.BlockTxKeys != nil {
+					txKeys = proposalBlockPart.BlockTxKeys.TxKeys
+				}
+				cs.createPreProposal(blockHeight, txKeys)
+			}()
+
+		}
+
 		// NOTE: the seenCommit is local justification to commit this block,
 		// but may differ from the LastCommit included in the next block
 
@@ -2606,20 +2620,6 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
-
-		if cs.state.NextValidators != nil && cs.privValidatorPubKey != nil && cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				cs.Logger.Info("Create the next block in advance", "height", blockHeight+1, "now time", time.Now().String(), "next leader", cs.state.NextValidators.Proposer.Address.String())
-				txKeys := []types.TxKey{}
-				if proposalBlockPart.BlockTxKeys != nil {
-					txKeys = proposalBlockPart.BlockTxKeys.TxKeys
-				}
-				cs.createPreProposal(blockHeight, txKeys)
-			}()
-
-		}
 
 		wg.Add(1)
 		go func() {

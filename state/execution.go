@@ -110,7 +110,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	lastExtCommit *types.ExtendedCommit,
 	proposerAddr []byte,
 	txs types.Txs, nsTable types.NamespaceTable,
-	lastTxKey []types.TxKey, orders *cmtproto.Orders,
+	lastTxKey []types.TxKey, orders *cmtproto.Orders, createBlock bool,
 ) (*types.Block, error) {
 	t0 := time.Now()
 
@@ -146,6 +146,10 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 
 	commit := lastExtCommit.ToCommit()
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders, false)
+	if !createBlock {
+		blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", time.Since(t2).String())
+		return block, nil
+	}
 	t3 := time.Now()
 
 	_, err = blockExec.proxyApp.PrepareProposal(
