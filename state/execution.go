@@ -149,7 +149,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	t2 := time.Now()
 
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders)
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders, false)
 	t3 := time.Now()
 
 	rpp, err := blockExec.proxyApp.PrepareProposal(
@@ -192,7 +192,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	if err := txl.Validate(maxDataBytes); err != nil {
 		return nil, err
 	}
-	makeBlock := state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders)
+	makeBlock := state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders, true)
 	t6 := time.Now()
 	blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", t3.Sub(t2).String(), "prepare proposal ", t4.Sub(t3).String(), "re sort ", t5.Sub(t4).String(), "state block", t6.Sub(t5).String())
 

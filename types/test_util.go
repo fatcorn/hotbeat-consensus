@@ -106,7 +106,7 @@ func MakeVoteNoError(
 // MakeBlock returns a new block with an empty header, except what can be
 // computed from itself.
 // It populates the same set of fields validated by ValidateBasic.
-func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, NsTable NamespaceTable, orders *cmtproto.Orders) *Block {
+func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, NsTable NamespaceTable, orders *cmtproto.Orders, fillHeader bool) *Block {
 
 	t0 := time.Now()
 	block := &Block{
@@ -124,7 +124,10 @@ func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, 
 	}
 	t1 := time.Now()
 
-	block.fillHeader()
+	if fillHeader {
+		block.fillHeader()
+	}
+
 	t2 := time.Now()
 	println("make block ", "new block time", t1.Sub(t0).String(), "fill header", t2.Sub(t1).String())
 	return block

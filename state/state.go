@@ -259,11 +259,12 @@ func (state State) MakeBlock(
 	proposerAddress []byte,
 	table types.NamespaceTable,
 	orders *cmtproto.Orders,
+	fillHeader bool,
 ) *types.Block {
 
 	t0 := time.Now()
 	// Build base block with block data.
-	block := types.MakeBlock(height, txs, lastCommit, evidence, table, orders)
+	block := types.MakeBlock(height, txs, lastCommit, evidence, table, orders, fillHeader)
 	t1 := time.Now()
 
 	// Set time.
