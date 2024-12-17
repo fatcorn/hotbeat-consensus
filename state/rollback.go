@@ -35,12 +35,12 @@ func Rollback(bs BlockStore, ss Store, removeBlock bool) (int64, []byte, error) 
 		return invalidState.LastBlockHeight, invalidState.AppHash, nil
 	}
 
-	// If the state store isn't one below nor equal to the blockstore height than this violates the
-	// invariant
-	if height != invalidState.LastBlockHeight {
-		return -1, nil, fmt.Errorf("statestore height (%d) is not one below or equal to blockstore height (%d)",
-			invalidState.LastBlockHeight, height)
-	}
+	//// If the state store isn't one below nor equal to the blockstore height than this violates the
+	//// invariant
+	//if height != invalidState.LastBlockHeight {
+	//	return -1, nil, fmt.Errorf("statestore height (%d) is not one below or equal to blockstore height (%d)",
+	//		invalidState.LastBlockHeight, height)
+	//}
 
 	// state store height is equal to blockstore height. We're good to proceed with rolling back state
 	rollbackHeight := invalidState.LastBlockHeight - 1
@@ -51,9 +51,9 @@ func Rollback(bs BlockStore, ss Store, removeBlock bool) (int64, []byte, error) 
 	// We also need to retrieve the latest block because the app hash and last
 	// results hash is only agreed upon in the following block.
 	latestBlock := bs.LoadBlockMeta(invalidState.LastBlockHeight)
-	if latestBlock == nil {
-		return -1, nil, fmt.Errorf("block at height %d not found", invalidState.LastBlockHeight)
-	}
+	//if latestBlock == nil {
+	//	return -1, nil, fmt.Errorf("block at height %d not found", invalidState.LastBlockHeight)
+	//}
 
 	previousLastValidatorSet, err := ss.LoadValidators(rollbackHeight)
 	if err != nil {
@@ -78,6 +78,12 @@ func Rollback(bs BlockStore, ss Store, removeBlock bool) (int64, []byte, error) 
 		paramsChangeHeight = rollbackHeight + 1
 	}
 
+	lastResultsHash := rollbackBlock.Header.LastResultsHash
+	appHash := rollbackBlock.Header.AppHash
+	if latestBlock != nil {
+		lastResultsHash = latestBlock.Header.LastResultsHash
+		appHash = latestBlock.Header.AppHash
+	}
 	// build the new state from the old state and the prior block
 	rolledBackState := State{
 		Version: cmtstate.Version{
@@ -103,8 +109,8 @@ func Rollback(bs BlockStore, ss Store, removeBlock bool) (int64, []byte, error) 
 		ConsensusParams:                  previousParams,
 		LastHeightConsensusParamsChanged: paramsChangeHeight,
 
-		LastResultsHash: latestBlock.Header.LastResultsHash,
-		AppHash:         latestBlock.Header.AppHash,
+		LastResultsHash: lastResultsHash,
+		AppHash:         appHash,
 	}
 
 	// persist the new state. This overrides the invalid one. NOTE: this will also
