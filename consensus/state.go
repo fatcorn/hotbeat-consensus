@@ -1479,15 +1479,15 @@ func (cs *State) isProposer(address []byte) bool {
 	return bytes.Equal(cs.Validators.GetProposer().Address, address)
 }
 
-func (cs *State) createPreProposal(height int64) {
+func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 	proposerAddr := cs.privValidatorPubKey.Address()
 
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{})
+	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey)
 	if err != nil {
 		panic(err)
 	}
-	println("createPreProposal time", "use=", time.Since(t0).String(), "height=", ret.Height, "txs=", len(ret.Txs))
+	cs.Logger.Info("createPreProposal time", "use=", time.Since(t0).String(), "height=", ret.Height, "txs=", len(ret.Txs), "last tx key", len(lastTxKey))
 
 	cs.ValidBlock = ret
 
@@ -1504,10 +1504,11 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	var nsTable types.NamespaceTable
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		txs = cs.ValidBlock.Txs
-		if txs.Len() > 0 {
-			nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
-			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
-		}
+		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height)
+		//if txs.Len() > 0 {
+		//	nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
+		//	txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
+		//}
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
@@ -1639,7 +1640,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 
 	proposerAddr := cs.privValidatorPubKey.Address()
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable)
+	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{})
 	if err != nil {
 		panic(err)
 	}
@@ -2596,6 +2597,14 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 
 		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
+
+		if cs.state.NextValidators != nil && cs.privValidatorPubKey != nil && cs.state.NextValidators.Proposer.Address.String() == cs.privValidatorPubKey.Address().String() {
+			txKeys := []types.TxKey{}
+			if proposalBlockPart.BlockTxKeys != nil {
+				txKeys = proposalBlockPart.BlockTxKeys.TxKeys
+			}
+			go cs.createPreProposal(blockHeight, txKeys)
+		}
 
 		wg.Add(1)
 		go func() {

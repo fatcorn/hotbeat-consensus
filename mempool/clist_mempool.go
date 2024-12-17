@@ -633,7 +633,7 @@ func (mem *CListMempool) ReapMaxTxs(max int) types.Txs {
 	return txs
 }
 
-func (mem *CListMempool) ReapMaxTxsNsTable(max int) (types.Txs, types.NamespaceTable) {
+func (mem *CListMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (types.Txs, types.NamespaceTable) {
 	return mem.ReapMaxTxs(max), types.NamespaceTable{}
 }
 

@@ -47,7 +47,7 @@ func (mem *NopMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, pee
 // ReapMaxTxs always returns nil.
 func (*NopMempool) ReapMaxTxs(int) types.Txs { return nil }
 
-func (*NopMempool) ReapMaxTxsNsTable(int) (types.Txs, types.NamespaceTable) {
+func (*NopMempool) ReapMaxTxsNsTable(int, []types.TxKey) (types.Txs, types.NamespaceTable) {
 	return nil, types.NamespaceTable{}
 }
 

@@ -46,7 +46,7 @@ func (emptyMempool) GetTxsForKeys(txKeys []types.TxKey, oldTxs types.Txs, peerTx
 }
 
 func (emptyMempool) ReapMaxTxs(int) types.Txs { return types.Txs{} }
-func (emptyMempool) ReapMaxTxsNsTable(int) (types.Txs, types.NamespaceTable) {
+func (emptyMempool) ReapMaxTxsNsTable(int, []types.TxKey) (types.Txs, types.NamespaceTable) {
 	return types.Txs{}, types.NamespaceTable{}
 }
 func (emptyMempool) Update(

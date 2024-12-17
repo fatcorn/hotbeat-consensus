@@ -123,9 +123,12 @@ func Rollback(bs BlockStore, ss Store, removeBlock bool) (int64, []byte, error) 
 	// If removeBlock is true then also remove the block associated with the previous state.
 	// This will mean both the last state and last block height is equal to n - 1
 	if removeBlock {
-		if err := bs.DeleteLatestBlock(); err != nil {
-			return -1, nil, fmt.Errorf("failed to remove final block from blockstore: %w", err)
+		if rollbackBlock.Header.Height != bs.Height() {
+			if err := bs.DeleteLatestBlock(); err != nil {
+				return -1, nil, fmt.Errorf("failed to remove final block from blockstore: %w", err)
+			}
 		}
+
 	}
 
 	return rolledBackState.LastBlockHeight, rolledBackState.AppHash, nil

@@ -58,7 +58,7 @@ type Mempool interface {
 	// negative, there is no cap on the size of all returned transactions
 	// (~ all available transactions).
 	ReapMaxTxs(max int) types.Txs
-	ReapMaxTxsNsTable(max int) (types.Txs, types.NamespaceTable)
+	ReapMaxTxsNsTable(max int, txKey []types.TxKey) (types.Txs, types.NamespaceTable)
 
 	// Lock locks the mempool. The consensus must be able to hold lock to safely
 	// update.

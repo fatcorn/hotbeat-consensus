@@ -110,6 +110,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	lastExtCommit *types.ExtendedCommit,
 	proposerAddr []byte,
 	txs types.Txs, nsTable types.NamespaceTable,
+	lastTxKey []types.TxKey,
 ) (*types.Block, error) {
 	t0 := time.Now()
 
@@ -136,7 +137,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	)
 
 	if txs == nil {
-		txs, nsTable, orders, err = blockExec.PendingTxs(ctx, maxReapBytes, maxGas)
+		txs, nsTable, orders, err = blockExec.PendingTxs(ctx, maxReapBytes, maxGas, lastTxKey)
 		if err != nil {
 			return nil, err
 		}
@@ -199,14 +200,14 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	return makeBlock, nil
 }
 
-func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas int64) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
+func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas int64, txKey []types.TxKey) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
 	var (
 		txs     types.Txs
 		nsTable types.NamespaceTable
 		orders  *cmtproto.Orders
 		err     error
 	)
-	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1)
+	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1, txKey)
 
 	if len(txs) > 0 {
 		txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, txs, nsTable, types.Sort)
