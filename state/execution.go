@@ -110,7 +110,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	lastExtCommit *types.ExtendedCommit,
 	proposerAddr []byte,
 	txs types.Txs, nsTable types.NamespaceTable,
-	lastTxKey []types.TxKey,
+	lastTxKey []types.TxKey, orders *cmtproto.Orders,
 ) (*types.Block, error) {
 	t0 := time.Now()
 
@@ -132,17 +132,12 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		maxReapBytes = -1
 	}
 	var (
-		orders *cmtproto.Orders
-		err    error
+		//orders *cmtproto.Orders
+		err error
 	)
 
 	if txs == nil {
 		txs, nsTable, orders, err = blockExec.PendingTxs(ctx, maxReapBytes, maxGas, lastTxKey)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		txs, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txs, nsTable, types.Sort)
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +148,7 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders, false)
 	t3 := time.Now()
 
-	rpp, err := blockExec.proxyApp.PrepareProposal(
+	_, err = blockExec.proxyApp.PrepareProposal(
 		ctx,
 		&abci.RequestPrepareProposal{
 			MaxTxBytes:         maxDataBytes,
@@ -180,20 +175,20 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 		// error for now (the production code calling this function is expected to panic).
 		return nil, err
 	}
-	txl := types.ToTxs(rpp.Txs)
-	nsTable = types.ToNsTable(rpp.NsTable)
-	if len(txl) != len(txs) {
-		txl, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txl, nsTable, types.Sort)
-		if err != nil {
-			return nil, err
-		}
-	}
+	//txl := types.ToTxs(rpp.Txs)
+	//nsTable = types.ToNsTable(rpp.NsTable)
+	//if len(txl) != len(txs) {
+	//	txl, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txl, nsTable, types.Sort)
+	//	if err != nil {
+	//		return nil, err
+	//	}
+	//}
 	t5 := time.Now()
 
-	if err := txl.Validate(maxDataBytes); err != nil {
-		return nil, err
-	}
-	makeBlock := state.MakeBlock(height, txl, commit, evidence, proposerAddr, nsTable, orders, true)
+	//if err := txl.Validate(maxDataBytes); err != nil {
+	//	return nil, err
+	//}
+	makeBlock := state.MakeBlock(height, block.Txs, commit, evidence, proposerAddr, nsTable, orders, true)
 	t6 := time.Now()
 	blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", t3.Sub(t2).String(), "prepare proposal ", t4.Sub(t3).String(), "re sort ", t5.Sub(t4).String(), "state block", t6.Sub(t5).String())
 

@@ -1483,7 +1483,7 @@ func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 	proposerAddr := cs.privValidatorPubKey.Address()
 
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey)
+	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey, &cmtproto.Orders{})
 	if err != nil {
 		panic(err)
 	}
@@ -1502,15 +1502,17 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	// Decide on block
 	var txs types.Txs
 	var nsTable types.NamespaceTable
+	var orders *cmtproto.Orders
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		t := time.Now()
 		txs = cs.ValidBlock.Txs
+		orders = cs.ValidBlock.Orders
 		nsTable = types.ToNsTable(cs.ValidBlock.NsTable)
 		length := txs.Len()
 
 		if txs.Len() > 0 {
-			nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
-			txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
+			//nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
+			//txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
 		cs.ValidBlock = nil
 		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
@@ -1518,7 +1520,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
-	block, err = cs.createProposalBlock(context.TODO(), txs, nsTable)
+	block, err = cs.createProposalBlock(context.TODO(), txs, nsTable, orders)
 	if err != nil {
 		cs.Logger.Error("unable to create proposal block", "error", err)
 		return
@@ -1611,7 +1613,7 @@ func (cs *State) isProposalComplete() bool {
 //
 // NOTE: keep it side-effect free for clarity.
 // CONTRACT: cs.privValidator is not nil.
-func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable types.NamespaceTable) (*types.Block, error) {
+func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable types.NamespaceTable, orders *cmtproto.Orders) (*types.Block, error) {
 	if cs.privValidator == nil {
 		return nil, errors.New("entered createProposalBlock with privValidator being nil")
 	}
@@ -1646,7 +1648,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 
 	proposerAddr := cs.privValidatorPubKey.Address()
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{})
+	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders)
 	if err != nil {
 		panic(err)
 	}
