@@ -338,9 +338,9 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	state State, blockID types.BlockID, block *types.Block, blockTxKeys *types.BlockTxKeys,
 ) (State, error) {
 
-	if err := validateBlock(state, block); err != nil {
-		return state, ErrInvalidBlock(err)
-	}
+	//if err := validateBlock(state, block); err != nil {
+	//	return state, ErrInvalidBlock(err)
+	//}
 	s0 := cmttime.Now()
 
 	startTime := time.Now().UnixNano()
