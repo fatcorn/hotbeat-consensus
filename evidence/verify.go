@@ -2,8 +2,10 @@ package evidence
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cometbft/cometbft/crypto/bls12"
 	"time"
 
 	"github.com/cometbft/cometbft/light"
@@ -216,11 +218,23 @@ func VerifyDuplicateVote(e *types.DuplicateVoteEvidence, chainID string, valSet 
 
 	va := e.VoteA.ToProto()
 	vb := e.VoteB.ToProto()
+	publicKeyList := [][]byte{}
+	publicKeyList = append(publicKeyList, val.SignPubKey.PubKey)
+	bls := bls12.New()
+	si, err := bls12.RestoreAggregateSignatureByte(e.VoteA.Signature)
+	if err != nil {
+		return fmt.Errorf("create bls VoteA: %w", types.ErrVoteInvalidSignature)
+	}
 	// Signatures must be valid
-	if !pubKey.VerifySignature(types.VoteSignBytes(chainID, va), e.VoteA.Signature) {
+	if !bls.VerifyOne(*si, types.VoteSignBytes(chainID, va), publicKeyList) {
+		println("evidence verify sign error", "vote", va.String(), "sign", hex.EncodeToString(e.VoteA.Signature))
 		return fmt.Errorf("verifying VoteA: %w", types.ErrVoteInvalidSignature)
 	}
-	if !pubKey.VerifySignature(types.VoteSignBytes(chainID, vb), e.VoteB.Signature) {
+
+	sib, err := bls12.RestoreAggregateSignatureByte(e.VoteB.Signature)
+
+	if !bls.VerifyOne(*sib, types.VoteSignBytes(chainID, vb), publicKeyList) {
+		println("evidence verify sign error", "vote", vb.String(), "sign", hex.EncodeToString(e.VoteB.Signature))
 		return fmt.Errorf("verifying VoteB: %w", types.ErrVoteInvalidSignature)
 	}
 
