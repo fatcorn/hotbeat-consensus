@@ -1509,7 +1509,7 @@ func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 }
 
 func (cs *State) defaultDecideProposal(height int64, round int32, retries int32, createTimeout int64) {
-	now := time.Now()
+	//now := time.Now()
 	var block *types.Block
 	var blockParts *types.PartSet
 	var blockTxKeys *types.BlockTxKeys
@@ -1593,10 +1593,10 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 		proposal.Type = cmtproto.ProposalTimeoutType
 	}
 	p := proposal.ToProto()
-	if time.Since(now).Milliseconds() >= createTimeout {
-		cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
-		return
-	}
+	//if time.Since(now).Milliseconds() >= createTimeout {
+	//	cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
+	//	return
+	//}
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
