@@ -637,12 +637,7 @@ FOR_LOOP:
 				}
 
 				if val.Address.String() == state.Validators.Proposer.Address.String() {
-					total := len(state.Validators.Validators) - 1
-					if i == total {
-						stateValidatorIndex = 0
-					} else {
-						stateValidatorIndex = i + 1
-					}
+					stateValidatorIndex = i
 				}
 			}
 			_, nextVal := state.Validators.GetByIndex(int32(nextValidatorIndex))
