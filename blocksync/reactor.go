@@ -654,6 +654,8 @@ FOR_LOOP:
 				} else {
 					priority = len(state.Validators.Validators) - stateValidatorIndex + nextValidatorIndex
 				}
+				bcR.Logger.Info("state update validator", "state leader", state.Validators.Proposer.Address.String(), "leader index", stateValidatorIndex, "next val leader", nextVal.Address.String(), "next index", nextValidatorIndex, "priority", priority)
+
 				nValSet := state.Validators.Copy()
 				nValSet.IncrementProposerPriority(int32(priority))
 				state.Validators = nValSet
