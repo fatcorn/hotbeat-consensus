@@ -144,7 +144,8 @@ func (evpool *Pool) AddEvidence(ev types.Evidence) error {
 	// 1) Verify against state.
 	err := evpool.verify(ev)
 	if err != nil {
-		return types.NewErrInvalidEvidence(ev, err)
+		evpool.logger.Error("Verify error", "evidence", ev, "err", err)
+		return nil
 	}
 
 	// 2) Save to store.
