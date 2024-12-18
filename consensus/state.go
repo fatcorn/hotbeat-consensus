@@ -2324,14 +2324,14 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 					Txs: txs,
 				}
 				proposalBlockPart.ProposalBlock = blockTxKeys.ToBlock(data)
-				blockParts, err := proposalBlockPart.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
+				//blockParts, err := proposalBlockPart.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
 				t4 := time.Now()
 
 				if err != nil {
 					cs.Logger.Error("unable to create proposal block tx part set", "error", err)
 					return false, err
 				}
-				proposalBlockPart.ProposalBlockTxsParts = blockParts
+				//proposalBlockPart.ProposalBlockTxsParts = blockParts
 				if len(proposalBlockPart.ProposalBlock.NsTable) > 1 {
 					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable)
 
@@ -2570,10 +2570,19 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		go func() {
 			defer wg.Done()
 			t2 := time.Now()
+			blockParts, err := proposalBlockPart.ProposalBlock.MakePartSet(types.BlockPartSizeBytes)
+			if err != nil {
+				panic(fmt.Sprintf(
+					"failed to make part set %v",
+					err,
+				))
+			}
+
+			cs.ProposalBlockTxsParts = blockParts
 			if cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(blockHeight) {
-				cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit)
+				cs.blockStore.SaveBlockWithExtendedCommit(proposalBlockPart.ProposalBlock, blockParts, seenExtendedCommit)
 			} else {
-				cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockTxsParts, seenExtendedCommit.ToCommit())
+				cs.blockStore.SaveBlock(proposalBlockPart.ProposalBlock, blockParts, seenExtendedCommit.ToCommit())
 			}
 			cs.Logger.Info("save block !", "height", blockHeight, "save block time", time.Since(t2).String())
 
