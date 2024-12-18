@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
 	"testing"
 	"time"
 
@@ -106,14 +107,15 @@ func MakeVoteNoError(
 // MakeBlock returns a new block with an empty header, except what can be
 // computed from itself.
 // It populates the same set of fields validated by ValidateBasic.
-func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, NsTable NamespaceTable, orders *cmtproto.Orders, fillHeader bool) *Block {
+func MakeBlock(height int64, txs []Tx, lastCommit *Commit, evidence []Evidence, NsTable NamespaceTable, orders *cmtproto.Orders, fillHeader bool, dataHash cmtbytes.HexBytes) *Block {
 
 	t0 := time.Now()
 	block := &Block{
 		Header: Header{
-			Version: cmtversion.Consensus{Block: version.BlockProtocol, App: 0},
-			Height:  height,
-			NsTable: NsTable.ToProtoTable(),
+			Version:  cmtversion.Consensus{Block: version.BlockProtocol, App: 0},
+			Height:   height,
+			NsTable:  NsTable.ToProtoTable(),
+			DataHash: dataHash,
 		},
 		Data: Data{
 			Txs: txs,
