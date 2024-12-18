@@ -39,5 +39,8 @@ func DefaultDBProvider(ctx *DBContext) (dbm.DB, error) {
 			return db, err
 		}
 	}
+	if ctx.Config.BanCacheDB {
+		return db, nil
+	}
 	return dbm.NewCacheDB(db, 10000)
 }

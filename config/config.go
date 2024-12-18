@@ -132,6 +132,24 @@ func (cfg *Config) AddDBPath(childPath string) *Config {
 	return cfg
 }
 
+// SetBanCacheDB sets the RootDir for all Config structs
+func (cfg *Config) SetBanCacheDB(banCacheDB bool) *Config {
+	cfg.BanCacheDB = banCacheDB
+	return cfg
+}
+
+// SetDBOpts sets the RootDir for all Config structs
+func (cfg *Config) SetDBOpts(opts string) *Config {
+	cfg.DBOpts = opts
+	return cfg
+}
+
+// SetDBBackend sets the RootDir for all Config structs
+func (cfg *Config) SetDBBackend(dbtype string) *Config {
+	cfg.DBBackend = dbtype
+	return cfg
+}
+
 // ValidateBasic performs basic validation (checking param bounds, etc.) and
 // returns an error if any check fails.
 func (cfg *Config) ValidateBasic() error {
@@ -248,6 +266,8 @@ type BaseConfig struct { //nolint: maligned
 
 	// If not empty, will use this signer name in keyring sign the pibc packet tx
 	TxSignerName string `mapstructure:"tx_signer_name"`
+
+	BanCacheDB bool `mapstructure:"ban_cache_db"`
 }
 
 // DefaultBaseConfig returns a default base configuration for a CometBFT node
