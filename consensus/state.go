@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/bls12"
+	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
 	"github.com/cometbft/cometbft/proto/tendermint/mempool"
 	"github.com/cometbft/cometbft/state/txindex"
 	"io"
@@ -1483,13 +1484,27 @@ func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 	proposerAddr := cs.privValidatorPubKey.Address()
 
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey, &cmtproto.Orders{}, false)
+	ret, err := cs.blockExec.CreateProposalBlock(context.TODO(), height+1, cs.state, &types.ExtendedCommit{}, proposerAddr, nil, types.NamespaceTable{}, lastTxKey, &cmtproto.Orders{}, false, nil)
 	if err != nil {
+		panic(err)
+	}
+	blockTxKeys, err := ret.ToTxKeys()
+	if err != nil {
+		cs.Logger.Error("unable to create block tx keys", "error", err)
+		panic(err)
+	}
+
+	//cs.Logger.Info("create ", "block ns table", ret.NsTable, "tx ns table", blockTxKeys.NsTable)
+	cs.metrics.ProposalCreateCount.Add(1)
+	blockParts, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
+	if err != nil {
+		cs.Logger.Error("unable to create proposal block part set", "error", err)
 		panic(err)
 	}
 	cs.Logger.Info("createPreProposal time", "use=", time.Since(t0).String(), "height=", ret.Height, "txs=", len(ret.Txs), "last tx key", len(lastTxKey))
 
 	cs.ValidBlock = ret
+	cs.ValidBlockParts = blockParts
 
 }
 
@@ -1503,6 +1518,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	var txs types.Txs
 	var nsTable types.NamespaceTable
 	var orders *cmtproto.Orders
+	var dataHash cmtbytes.HexBytes
 	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
 		t := time.Now()
 		txs = cs.ValidBlock.Txs
@@ -1514,13 +1530,16 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 			//nsTxsTable := types.ToNsTable(cs.ValidBlock.NsTable)
 			//txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
+		dataHash = cs.ValidBlock.DataHash
+		blockParts = cs.ValidBlockParts
 		cs.ValidBlock = nil
+		cs.ValidBlockParts = nil
 		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
 
 	}
 	// Create a new proposal block from state/txs from the mempool.
 	var err error
-	block, err = cs.createProposalBlock(context.TODO(), txs, nsTable, orders)
+	block, err = cs.createProposalBlock(context.TODO(), txs, nsTable, orders, dataHash)
 	if err != nil {
 		cs.Logger.Error("unable to create proposal block", "error", err)
 		return
@@ -1541,25 +1560,29 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	if block.LastCommit.Round != round {
 		return
 	}
-	blockTxKeys, err = block.ToTxKeys()
-	if err != nil {
-		cs.Logger.Error("unable to create block tx keys", "error", err)
-		return
-	}
 
-	cs.Logger.Info("create ", "block ns table", block.NsTable, "tx ns table", blockTxKeys.NsTable)
 	cs.metrics.ProposalCreateCount.Add(1)
-	blockParts, err = blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
-	if err != nil {
-		cs.Logger.Error("unable to create proposal block part set", "error", err)
-		return
+	if blockParts == nil {
+		blockTxKeys, err = block.ToTxKeys()
+		if err != nil {
+			cs.Logger.Error("unable to create block tx keys", "error", err)
+			return
+		}
+
+		cs.Logger.Info("create ", "block ns table", block.NsTable, "tx ns table", blockTxKeys.NsTable)
+		blockParts, err = blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
+		if err != nil {
+			cs.Logger.Error("unable to create proposal block part set", "error", err)
+			return
+		}
+
 	}
 
 	// Flush the WAL. Otherwise, we may not recompute the same proposal to sign,
 	// and the privValidator will refuse to sign anything.
-	if err := cs.wal.FlushAndSync(); err != nil {
-		cs.Logger.Error("failed flushing WAL to disk")
-	}
+	//if err := cs.wal.FlushAndSync(); err != nil {
+	//	cs.Logger.Error("failed flushing WAL to disk")
+	//}
 
 	// Make proposal
 	propBlockID := types.BlockID{Hash: block.Hash(), PartSetHeader: blockParts.Header()}
@@ -1613,7 +1636,7 @@ func (cs *State) isProposalComplete() bool {
 //
 // NOTE: keep it side-effect free for clarity.
 // CONTRACT: cs.privValidator is not nil.
-func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable types.NamespaceTable, orders *cmtproto.Orders) (*types.Block, error) {
+func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable types.NamespaceTable, orders *cmtproto.Orders, dataHash cmtbytes.HexBytes) (*types.Block, error) {
 	if cs.privValidator == nil {
 		return nil, errors.New("entered createProposalBlock with privValidator being nil")
 	}
@@ -1648,7 +1671,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 
 	proposerAddr := cs.privValidatorPubKey.Address()
 	t0 := time.Now()
-	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders, true)
+	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders, true, dataHash)
 	if err != nil {
 		panic(err)
 	}

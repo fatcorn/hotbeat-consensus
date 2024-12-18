@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/tmhash"
+	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
 	cmttime "github.com/cometbft/cometbft/types/time"
 	"strings"
 	"sync"
@@ -110,7 +111,10 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	lastExtCommit *types.ExtendedCommit,
 	proposerAddr []byte,
 	txs types.Txs, nsTable types.NamespaceTable,
-	lastTxKey []types.TxKey, orders *cmtproto.Orders, createBlock bool,
+	lastTxKey []types.TxKey,
+	orders *cmtproto.Orders,
+	createBlock bool,
+	dataHash cmtbytes.HexBytes,
 ) (*types.Block, error) {
 	t0 := time.Now()
 
@@ -145,58 +149,49 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 	t2 := time.Now()
 
 	commit := lastExtCommit.ToCommit()
-	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders, false)
-	if !createBlock {
-		blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", time.Since(t2).String())
-		return block, nil
-	}
+	block := state.MakeBlock(height, txs, commit, evidence, proposerAddr, nsTable, orders, false, dataHash)
+
 	t3 := time.Now()
 
 	validators := &types.ValidatorSet{}
 	if state.LastValidators != nil {
 		validators = state.LastValidators
 	}
+	if createBlock {
+		_, err = blockExec.proxyApp.PrepareProposal(
+			ctx,
+			&abci.RequestPrepareProposal{
+				MaxTxBytes:         maxDataBytes,
+				Txs:                [][]byte{},
+				LocalLastCommit:    buildExtendedCommitInfoFromStore(lastExtCommit, blockExec.store, state.InitialHeight, state.ConsensusParams.ABCI, validators),
+				Misbehavior:        block.Evidence.Evidence.ToABCI(),
+				Height:             block.Height,
+				Time:               block.Time,
+				NextValidatorsHash: block.NextValidatorsHash,
+				ProposerAddress:    block.ProposerAddress,
+			},
+		)
 
-	_, err = blockExec.proxyApp.PrepareProposal(
-		ctx,
-		&abci.RequestPrepareProposal{
-			MaxTxBytes:         maxDataBytes,
-			Txs:                [][]byte{},
-			LocalLastCommit:    buildExtendedCommitInfoFromStore(lastExtCommit, blockExec.store, state.InitialHeight, state.ConsensusParams.ABCI, validators),
-			Misbehavior:        block.Evidence.Evidence.ToABCI(),
-			Height:             block.Height,
-			Time:               block.Time,
-			NextValidatorsHash: block.NextValidatorsHash,
-			ProposerAddress:    block.ProposerAddress,
-		},
-	)
+		if err != nil {
+			// The App MUST ensure that only valid (and hence 'processable') transactions
+			// enter the mempool. Hence, at this point, we can't have any non-processable
+			// transaction causing an error.
+			//
+			// Also, the App can simply skip any transaction that could cause any kind of trouble.
+			// Either way, we cannot recover in a meaningful way, unless we skip proposing
+			// this block, repair what caused the error and try again. Hence, we return an
+			// error for now (the production code calling this function is expected to panic).
+			return nil, err
+		}
+	}
 	t4 := time.Now()
 
-	if err != nil {
-		// The App MUST ensure that only valid (and hence 'processable') transactions
-		// enter the mempool. Hence, at this point, we can't have any non-processable
-		// transaction causing an error.
-		//
-		// Also, the App can simply skip any transaction that could cause any kind of trouble.
-		// Either way, we cannot recover in a meaningful way, unless we skip proposing
-		// this block, repair what caused the error and try again. Hence, we return an
-		// error for now (the production code calling this function is expected to panic).
-		return nil, err
-	}
-	//txl := types.ToTxs(rpp.Txs)
-	//nsTable = types.ToNsTable(rpp.NsTable)
-	//if len(txl) != len(txs) {
-	//	txl, nsTable, orders, err = blockExec.SortTxs(ctx, -1, txl, nsTable, types.Sort)
-	//	if err != nil {
-	//		return nil, err
-	//	}
-	//}
 	t5 := time.Now()
 
-	//if err := txl.Validate(maxDataBytes); err != nil {
-	//	return nil, err
-	//}
-	makeBlock := state.MakeBlock(height, block.Txs, commit, evidence, proposerAddr, nsTable, orders, true)
+	if createBlock {
+		return block, nil
+	}
+	makeBlock := state.MakeBlock(height, block.Txs, commit, evidence, proposerAddr, nsTable, orders, true, dataHash)
 	t6 := time.Now()
 	blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", t3.Sub(t2).String(), "prepare proposal ", t4.Sub(t3).String(), "re sort ", t5.Sub(t4).String(), "state block", t6.Sub(t5).String())
 
@@ -295,17 +290,14 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 }
 
 func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *types.Block, fallback func()) error {
-	err := validateBlock(state, block)
-	if err != nil {
-		switch err.(type) {
-		case types.ErrInvalidAggregateSignature:
-			blockExec.logger.Error("validate invalid signature error to fallback", "error", err, "height", block.Height)
+
+	go func() {
+		err := validateBlock(state, block)
+		if err != nil {
 			fallback()
+			return
 		}
-		return err
-	}
-	if len(block.Txs) > 0 {
-		go func() {
+		if len(block.Txs) > 0 {
 			rpp, err := blockExec.proxyApp.SortTxs(
 				context.TODO(),
 				&abci.RequestSortTxs{
@@ -332,8 +324,8 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 				fallback()
 				return
 			}
-		}()
-	}
+		}
+	}()
 	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
 }
 
@@ -720,6 +712,10 @@ func (blockExec *BlockExecutor) Commit(
 	)
 	s4 := cmttime.Now()
 
+	ret := <-commitChan
+	if ret.err != nil {
+		return 0, ret.err
+	}
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
 		"committed state",
@@ -730,11 +726,6 @@ func (blockExec *BlockExecutor) Commit(
 		"update mempool time", s4.Sub(s3).String(),
 		"block.Txs length", block.Txs.Len(),
 	)
-
-	ret := <-commitChan
-	if ret.err != nil {
-		return 0, ret.err
-	}
 
 	return ret.res.RetainHeight, err
 }
