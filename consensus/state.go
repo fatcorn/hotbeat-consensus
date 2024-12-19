@@ -1531,7 +1531,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 			//txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
 		dataHash = cs.ValidBlock.DataHash
-		blockParts = cs.ValidBlockParts
+		//blockParts = cs.ValidBlockParts
 		cs.ValidBlock = nil
 		cs.ValidBlockParts = nil
 		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
@@ -2356,12 +2356,12 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				}
 				//proposalBlockPart.ProposalBlockTxsParts = blockParts
 				if len(proposalBlockPart.ProposalBlock.NsTable) > 1 {
-					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable)
+					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable, "last block id", proposalBlockPart.ProposalBlock.LastBlockID.String())
 
 				}
 				proposalBlockPart.BlockTxKeys = blockTxKeys
 				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
-				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash())
+				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "last block id", proposalBlockPart.ProposalBlock.LastBlockID.String())
 				cs.RoundState.SetProposalBlockPart(msg.Height, msg.Round, proposalBlockPart)
 				cs.Proposal = proposalBlockPart.Proposal
 				cs.ProposalBlock = proposalBlockPart.ProposalBlock
