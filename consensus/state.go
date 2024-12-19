@@ -1675,7 +1675,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 	if err != nil {
 		panic(err)
 	}
-	println("createProposalBlock time", "use=", time.Since(t0).String(), "height=", cs.Height, "txs=", len(ret.Txs))
+	println("createProposalBlock time", "use=", time.Since(t0).String(), "height=", cs.Height, "txs=", len(ret.Txs), "ret", ret.LastBlockID.String())
 	return ret, nil
 }
 
