@@ -188,9 +188,9 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 
 	t5 := time.Now()
 
-	if createBlock {
-		return block, nil
-	}
+	//if createBlock {
+	//	return block, nil
+	//}
 	makeBlock := state.MakeBlock(height, block.Txs, commit, evidence, proposerAddr, nsTable, orders, true, dataHash)
 	t6 := time.Now()
 	blockExec.logger.Info("execution create block", "PendingEvidence", t1.Sub(t0).String(), "sort tx", t2.Sub(t1).String(), "make block", t3.Sub(t2).String(), "prepare proposal ", t4.Sub(t3).String(), "re sort ", t5.Sub(t4).String(), "state block", t6.Sub(t5).String())
