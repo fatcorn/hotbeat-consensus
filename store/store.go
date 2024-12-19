@@ -564,7 +564,7 @@ func (bs *BlockStore) saveStateAndWriteDB(batch dbm.Batch, errMsg string) error 
 	}
 	SaveBlockStoreStateBatch(&bss, batch)
 
-	err := batch.Write()
+	err := batch.WriteSync()
 	if err != nil {
 		return fmt.Errorf("error writing batch to DB %q: (base %d, height %d): %w",
 			errMsg, bs.base, bs.height, err)
