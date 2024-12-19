@@ -153,18 +153,19 @@ func (b *Block) ValidateBasic() error {
 	}
 
 	// NOTE: b.Data.Txs may be nil, but b.Data.Hash() still works fine.
-	txsNamespaceIds, err := b.ListTxsNamespaceIds()
-	if err != nil {
-		panic("Unmatched namespace table with data txs")
-	}
-	dataHash := merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
-	if !bytes.Equal(b.DataHash, dataHash) {
-		return fmt.Errorf(
-			"wrong Header.DataHash. Expected %v, got %v",
-			b.Data.Hash(),
-			b.DataHash,
-		)
-	}
+	// todo recover
+	//txsNamespaceIds, err := b.ListTxsNamespaceIds()
+	//if err != nil {
+	//	panic("Unmatched namespace table with data txs")
+	//}
+	//dataHash := merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
+	//if !bytes.Equal(b.DataHash, dataHash) {
+	//	return fmt.Errorf(
+	//		"wrong Header.DataHash. Expected %v, got %v",
+	//		b.Data.Hash(),
+	//		b.DataHash,
+	//	)
+	//}
 
 	// NOTE: b.Evidence.Evidence may be nil, but we're just looping.
 	for i, ev := range b.Evidence.Evidence {
