@@ -290,17 +290,14 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 }
 
 func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *types.Block, fallback func()) error {
-	err := validateBlock(state, block)
-	if err != nil {
-		switch err.(type) {
-		case types.ErrInvalidAggregateSignature:
-			blockExec.logger.Error("validate invalid signature error to fallback", "error", err, "height", block.Height)
+
+	go func() {
+		err := validateBlock(state, block)
+		if err != nil {
 			fallback()
+			return
 		}
-		return err
-	}
-	if len(block.Txs) > 0 {
-		go func() {
+		if len(block.Txs) > 0 {
 			rpp, err := blockExec.proxyApp.SortTxs(
 				context.TODO(),
 				&abci.RequestSortTxs{
@@ -327,8 +324,8 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 				fallback()
 				return
 			}
-		}()
-	}
+		}
+	}()
 	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
 }
 
