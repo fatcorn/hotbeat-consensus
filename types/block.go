@@ -195,7 +195,7 @@ func (b *Block) fillHeader() {
 		if err != nil {
 			panic("Unmatched namespace table with data txs")
 		}
-		b.DataHash = merkle.GenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
+		b.DataHash = merkle.ParellelGenerateBlockDataNmtRootHash(txsNamespaceIds, b.Txs.ToSliceOfBytes())
 		println("fill header ", "get data hash", time.Since(t0).String())
 	}
 	if b.EvidenceHash == nil {

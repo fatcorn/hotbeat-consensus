@@ -316,6 +316,32 @@ func GetTxNmtProof(namespaceIds []uint64, txs [][]byte, index int) (NmtProof, er
 
 func GenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
 	t0 := time.Now()
+	tree := nmt.New(sha256.New(), nmt.NamespaceIDSize(NamespaceIdSize), nmt.IgnoreMaxNamespace(true))
+
+	for i, nid := range namespaceIds {
+		namespace := binary.BigEndian.AppendUint64([]byte{}, nid)
+		leaf := append(namespace, txs[i]...)
+		if err := tree.Push(leaf); err != nil {
+			panic(fmt.Sprintf("unexpected error: %v", err))
+		}
+	}
+	//
+	//if err := tree.PushAll(namespaceIds, txs); err != nil {
+	//	panic(fmt.Sprintf("unexpected error: %v", err))
+	//}
+
+	t1 := time.Now()
+
+	root, err := tree.Root()
+	fmt.Printf("GenerateBlockDataNmtRootHash build tree %v, root %v，txs len %d \n", t1.Sub(t0).String(), time.Now().Sub(t1).String(), len(txs))
+	if err != nil {
+		panic(fmt.Sprintf("unexpected error: %v", err))
+	}
+	return root[NamespaceIdSize*2:]
+}
+
+func ParellelGenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
+	t0 := time.Now()
 	tree := nmt.NewWithHasherBuilder(sha256.New, nmt.NamespaceIDSize(NamespaceIdSize), nmt.IgnoreMaxNamespace(true))
 
 	//for i, nid := range namespaceIds {
@@ -332,8 +358,8 @@ func GenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
 
 	t1 := time.Now()
 
-	root, err := tree.Root()
-	fmt.Printf("GenerateBlockDataNmtRootHash build tree %v, root %v，txs len %d \n", t1.Sub(t0).String(), time.Now().Sub(t1).String(), len(txs))
+	root, err := tree.ParelleComputeRoot()
+	fmt.Printf("ParellelGenerateBlockDataNmtRootHash build tree %v, root %v，txs len %d \n", t1.Sub(t0).String(), time.Now().Sub(t1).String(), len(txs))
 	if err != nil {
 		panic(fmt.Sprintf("unexpected error: %v", err))
 	}
