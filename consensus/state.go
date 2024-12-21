@@ -2658,10 +2658,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		go func() {
 			defer wg.Done()
 			s := cmttime.Now()
-			blockId := types.BlockID{
-				Hash:          block.Hash(),
-				PartSetHeader: blockParts.Header(),
-			}
+			blockId := proposalBlockPart.Proposal.BlockID
 			now := time.Now()
 			stateCopy, err = cs.blockExec.ApplyBlock(
 				stateCopy,
