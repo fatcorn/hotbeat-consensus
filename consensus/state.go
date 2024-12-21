@@ -2423,7 +2423,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
-		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
+		block, _ := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
 
 		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "cs block id", cs.state.LastBlockID.String(), "block last id", block.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String(), "now time", cmttime.Now().String())
 		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
