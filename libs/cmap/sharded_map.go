@@ -110,25 +110,25 @@ func (sm *ShardedMap) BatchDeleteWithTxKeys(keys []types.TxKey, call func(any an
 	//	sm.locks[i].Unlock() // Unlock the shard after deletion
 	//}
 	//
-	var wg sync.WaitGroup
+	//var wg sync.WaitGroup
 	for i := range shardKeys {
 		if len(shardKeys[i]) == 0 {
 			continue // No keys for this shard, skip it
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			sm.locks[i].Lock()
-			for key := range shardKeys[i] {
-				if data, exists := sm.shards[i][key]; exists {
-					delete(sm.shards[i], key)
-					call(data)
-				}
+		//	wg.Add(1)
+		//	go func(i int) {
+		//		defer wg.Done()
+		sm.locks[i].Lock()
+		for key := range shardKeys[i] {
+			if data, exists := sm.shards[i][key]; exists {
+				delete(sm.shards[i], key)
+				call(data)
 			}
-			sm.locks[i].Unlock()
-		}(i)
+		}
+		sm.locks[i].Unlock()
+		//}(i)
 	}
-	wg.Wait()
+	//wg.Wait()
 	println("BatchDelete->3 use=", time.Since(t2).String())
 	println("BatchDelete->total use=", time.Since(t0).String())
 }
