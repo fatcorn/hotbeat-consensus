@@ -1509,7 +1509,7 @@ func (cs *State) createPreProposal(height int64, lastTxKey []types.TxKey) {
 }
 
 func (cs *State) defaultDecideProposal(height int64, round int32, retries int32, createTimeout int64) {
-	//now := time.Now()
+	now := time.Now()
 	var block *types.Block
 	var blockParts *types.PartSet
 	var blockTxKeys *types.BlockTxKeys
@@ -1531,7 +1531,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 			//txs, nsTable = cs.blockExec.RemoveNotExistTx(txs, &nsTxsTable)
 		}
 		dataHash = cs.ValidBlock.DataHash
-		blockParts = cs.ValidBlockParts
+		//blockParts = cs.ValidBlockParts
 		cs.ValidBlock = nil
 		cs.ValidBlockParts = nil
 		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
@@ -1593,10 +1593,11 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 		proposal.Type = cmtproto.ProposalTimeoutType
 	}
 	p := proposal.ToProto()
-	//if time.Since(now).Milliseconds() >= createTimeout {
-	//	cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
-	//	return
-	//}
+	cs.Logger.Info("create proposal block ", "total time", time.Since(now).String())
+	if time.Since(now).Milliseconds() >= createTimeout {
+		cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
+		return
+	}
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
@@ -2356,12 +2357,12 @@ func (cs *State) addProposalBlockPart(msg *BlockPartMessage, peerID p2p.ID) (add
 				}
 				//proposalBlockPart.ProposalBlockTxsParts = blockParts
 				if len(proposalBlockPart.ProposalBlock.NsTable) > 1 {
-					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable)
+					cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "ns table", proposalBlockPart.ProposalBlock.NsTable, "last block id", proposalBlockPart.ProposalBlock.LastBlockID.String())
 
 				}
 				proposalBlockPart.BlockTxKeys = blockTxKeys
 				// NOTE: it's possible to receive complete proposal blocks for future rounds without having the proposal
-				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash())
+				cs.Logger.Info("received complete proposal block", "height", proposalBlockPart.ProposalBlock.Height, "hash", proposalBlockPart.ProposalBlock.Hash(), "last block id", proposalBlockPart.ProposalBlock.LastBlockID.String())
 				cs.RoundState.SetProposalBlockPart(msg.Height, msg.Round, proposalBlockPart)
 				cs.Proposal = proposalBlockPart.Proposal
 				cs.ProposalBlock = proposalBlockPart.ProposalBlock
@@ -2422,7 +2423,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 	proposalBlockPart := cs.RoundState.GetProposalBlockPart(blockHeight, round)
 	// Save to blockStore.
 	if cs.blockStore.Height() <= blockHeight {
-		block, blockParts := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
+		block, _ := proposalBlockPart.ProposalBlock, proposalBlockPart.ProposalBlockParts
 
 		cs.Logger.Info("execute block", "height", blockHeight, "round", round, "cs block id", cs.state.LastBlockID.String(), "block last id", block.LastBlockID.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String(), "now time", cmttime.Now().String())
 		if cs.state.LastBlockID.String() == proposalBlockPart.Proposal.BlockID.String() {
@@ -2656,13 +2657,12 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s := cmttime.Now().String()
+			s := cmttime.Now()
+			blockId := proposalBlockPart.Proposal.BlockID
+			now := time.Now()
 			stateCopy, err = cs.blockExec.ApplyBlock(
 				stateCopy,
-				types.BlockID{
-					Hash:          block.Hash(),
-					PartSetHeader: blockParts.Header(),
-				},
+				blockId,
 				block,
 				proposalBlockPart.BlockTxKeys,
 			)
@@ -2673,7 +2673,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			if err != nil {
 				panic(fmt.Sprintf("failed to apply block; error %v", err))
 			}
-			cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s)
+			cs.Logger.Info("apply block end !", "height", blockHeight, "round", round, "now time", cmttime.Now().String(), "ss", s.String(), "total", time.Since(s).String(), "block id time", now.Sub(s).String(), "block id", blockId.String(), "proposal block id", proposalBlockPart.Proposal.BlockID.String())
 			cs.ValidRound = round
 
 			cs.updateToState(stateCopy)

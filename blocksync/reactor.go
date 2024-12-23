@@ -228,6 +228,7 @@ func (bcR *Reactor) respondToPeer(msg *bcproto.BlockRequest, src p2p.Peer) (queu
 		bcR.Logger.Error("could not convert msg to protobuf", "err", err)
 		return false
 	}
+	bcR.Logger.Info("Send block sync channel", "src", src.String(), "height", bl.Header.Height)
 	return src.TrySend(p2p.Envelope{
 		ChannelID: BlocksyncChannel,
 		Message: &bcproto.BlockResponse{
@@ -335,6 +336,7 @@ func (bcR *Reactor) poolRoutine(stateSynced bool) {
 				if peer == nil {
 					continue
 				}
+				bcR.Logger.Info("Send request block", "height", request.Height, "pool start height", bcR.pool.startHeight)
 				if request.Height >= bcR.pool.startHeight {
 					queued := peer.TrySend(p2p.Envelope{
 						ChannelID: BlocksyncChannel,

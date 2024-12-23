@@ -290,17 +290,14 @@ func (blockExec *BlockExecutor) ValidateBlock(state State, block *types.Block) e
 }
 
 func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *types.Block, fallback func()) error {
-	err := validateBlock(state, block)
-	if err != nil {
-		switch err.(type) {
-		case types.ErrInvalidAggregateSignature:
-			blockExec.logger.Error("validate invalid signature error to fallback", "error", err, "height", block.Height)
+
+	go func() {
+		err := validateBlock(state, block)
+		if err != nil {
 			fallback()
+			return
 		}
-		return err
-	}
-	if len(block.Txs) > 0 {
-		go func() {
+		if len(block.Txs) > 0 {
 			rpp, err := blockExec.proxyApp.SortTxs(
 				context.TODO(),
 				&abci.RequestSortTxs{
@@ -327,8 +324,8 @@ func (blockExec *BlockExecutor) ValidateBlockWithFallBack(state State, block *ty
 				fallback()
 				return
 			}
-		}()
-	}
+		}
+	}()
 	return blockExec.evpool.CheckEvidence(block.Evidence.Evidence)
 }
 
@@ -347,25 +344,26 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	//}
 	s0 := cmttime.Now()
 
-	startTime := time.Now().UnixNano()
 	validators := &types.ValidatorSet{}
 	if state.LastValidators != nil {
 		validators = state.LastValidators
 	}
+	ofBytes := block.Txs.ToSliceOfBytes()
+	s01 := cmttime.Now()
 	abciResponse, err := blockExec.proxyApp.FinalizeBlock(context.TODO(), &abci.RequestFinalizeBlock{
-		Hash:               block.Hash(),
+		Hash:               blockID.Hash,
 		NextValidatorsHash: block.NextValidatorsHash,
 		ProposerAddress:    block.ProposerAddress,
 		Height:             block.Height,
 		Time:               block.Time,
 		DecidedLastCommit:  buildLastCommitInfoFromStore(block, blockExec.store, state.InitialHeight, validators),
 		Misbehavior:        block.Evidence.Evidence.ToABCI(),
-		Txs:                block.Txs.ToSliceOfBytes(),
+		Txs:                ofBytes,
 		NsTable:            block.NsTable,
 		Orders:             block.Orders,
 	})
 	endTime := time.Now().UnixNano()
-	blockExec.metrics.BlockProcessingTime.Observe(float64(endTime-startTime) / 1000000)
+	blockExec.metrics.BlockProcessingTime.Observe(float64(endTime-s0.UnixNano()) / 1000000)
 	if err != nil {
 		blockExec.logger.Error("error in proxyAppConn.FinalizeBlock", "err", err)
 		return state, err
@@ -377,6 +375,8 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		"num_txs_res", len(abciResponse.TxResults),
 		"num_val_updates", len(abciResponse.ValidatorUpdates),
 		"block_app_hash", fmt.Sprintf("%X", abciResponse.AppHash),
+		"total Time", time.Since(s0).String(),
+		"to slice bytes", s01.Sub(s0).String(),
 	)
 
 	// Assert that the application correctly returned tx results for each of the transactions provided in the block
