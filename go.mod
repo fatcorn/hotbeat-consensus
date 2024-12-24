@@ -17,7 +17,7 @@ require (
 	github.com/google/orderedcode v0.0.1
 	github.com/gorilla/websocket v1.5.0
 	github.com/informalsystems/tm-load-test v1.3.0
-	github.com/kilic/bls12-381 v0.1.1-0.20210208205449-6045b0235e36
+	github.com/kilic/bls12-381 v0.1.0
 	github.com/lib/pq v1.10.7
 	github.com/libp2p/go-buffer-pool v0.1.0
 	github.com/minio/highwayhash v1.0.2
