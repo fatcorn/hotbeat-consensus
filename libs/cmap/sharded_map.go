@@ -12,6 +12,10 @@ type ShardedMap struct {
 	shards     []*sync.Map
 	shardCount int
 }
+type Value struct {
+	value interface{}
+	time  time.Time
+}
 
 func NewShardedMap(shardCount int) *ShardedMap {
 	shards := make([]*sync.Map, shardCount)
@@ -34,7 +38,7 @@ func (sm *ShardedMap) getShard(key any) int {
 
 func (sm *ShardedMap) Store(key any, value interface{}, call func()) {
 	shardIndex := sm.getShard(key)
-	sm.shards[shardIndex].Store(key, value)
+	sm.shards[shardIndex].Store(key, Value{value: value, time: time.Now()})
 	call()
 }
 
@@ -42,7 +46,7 @@ func (sm *ShardedMap) StoreIfNotExist(key any, value interface{}, call func()) b
 	shardIndex := sm.getShard(key)
 	_, exists := sm.shards[shardIndex].Load(key)
 	if !exists {
-		sm.shards[shardIndex].Store(key, value)
+		sm.shards[shardIndex].Store(key, Value{value: value, time: time.Now()})
 		call()
 		return true
 	}
@@ -53,14 +57,17 @@ func (sm *ShardedMap) StoreIfNotExist(key any, value interface{}, call func()) b
 func (sm *ShardedMap) Load(key any) (interface{}, bool) {
 	shardIndex := sm.getShard(key)
 	value, exists := sm.shards[shardIndex].Load(key)
-	return value, exists
+	if exists {
+		return value.(Value).value, exists
+	}
+	return nil, exists
 }
 
 func (sm *ShardedMap) Delete(key any, call func(any any)) bool {
 	shardIndex := sm.getShard(key)
 	data, exists := sm.shards[shardIndex].LoadAndDelete(key)
 	if exists {
-		call(data)
+		call(data.(Value).value)
 	}
 	return exists
 }
@@ -91,7 +98,7 @@ func (sm *ShardedMap) BatchDeleteWithTxKeys(keys []types.TxKey, call func(any an
 		}
 		for key := range shardKeys[i] {
 			if data, exists := sm.shards[i].LoadAndDelete(key); exists {
-				call(data)
+				call(data.(Value).value)
 			}
 		}
 	}
@@ -112,8 +119,22 @@ func (sm *ShardedMap) Range(call func(key any, value interface{})) {
 	// Iterate over all shards
 	for i := range sm.shards {
 		sm.shards[i].Range(func(key, value any) bool {
-			call(key, value)
+			call(key, value.(Value).value)
 			return true
 		})
 	}
+}
+
+func (sm *ShardedMap) ExpiredKeys(lifetime time.Duration) []types.TxKey {
+	expKeys := make([]types.TxKey, 0)
+	for i := range sm.shards {
+		sm.shards[i].Range(func(key, value any) bool {
+			val := value.(Value)
+			if time.Since(val.time) > lifetime {
+				expKeys = append(expKeys, key.(types.TxKey))
+			}
+			return true
+		})
+	}
+	return expKeys
 }

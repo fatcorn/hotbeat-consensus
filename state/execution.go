@@ -199,19 +199,33 @@ func (blockExec *BlockExecutor) CreateProposalBlock(
 }
 
 func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas int64, txKey []types.TxKey) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
+
 	var (
 		txs     types.Txs
 		nsTable types.NamespaceTable
 		orders  *cmtproto.Orders
-		err     error
 	)
 	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1, txKey)
 
 	if len(txs) > 0 {
-		txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, txs, nsTable, types.Sort)
+		txsRpp, err := blockExec.proxyApp.SortTxs(
+			ctx,
+			&abci.RequestSortTxs{
+				Txs:        txs.ToSliceOfBytes(),
+				NsTable:    nsTable.ToProtoTable(),
+				MaxTxBytes: maxBytes,
+				SortType:   uint32(types.SortAndSelect),
+			},
+		)
 		if err != nil {
-			return txs, nsTable, orders, err
+			return txs, nsTable, nil, err
 		}
+		txs = types.ToTxs(txsRpp.Txs)
+		nsTable = types.ToNsTable(txsRpp.NsTable)
+		orders = txsRpp.Orders
+
+		return txs, nsTable, orders, nil
+
 		//maxTxs, maxNsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, txs, &nsTable)
 		//if len(maxTxs) != len(txs) {
 		//	txs, nsTable, orders, err = blockExec.SortTxs(ctx, maxBytes, maxTxs, maxNsTable, types.Sort)
@@ -222,23 +236,6 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 	}
 
 	return txs, nsTable, orders, nil
-}
-
-func (blockExec *BlockExecutor) SortTxs(ctx context.Context, maxBytes int64, txs types.Txs, nsTable types.NamespaceTable, sortType types.SortType) (types.Txs, types.NamespaceTable, *cmtproto.Orders, error) {
-
-	txsRpp, err := blockExec.proxyApp.SortTxs(
-		ctx,
-		&abci.RequestSortTxs{
-			Txs:        txs.ToSliceOfBytes(),
-			NsTable:    nsTable.ToProtoTable(),
-			MaxTxBytes: maxBytes,
-			SortType:   uint32(sortType),
-		},
-	)
-	if err != nil {
-		return txs, nsTable, nil, err
-	}
-	return types.ToTxs(txsRpp.Txs), types.ToNsTable(txsRpp.NsTable), txsRpp.Orders, nil
 }
 
 func (blockExec *BlockExecutor) GetTxsForKeys(txKeys []types.TxKey, txs types.Txs, peerTxs types.Txs, nsTable *types.NamespaceTable) (types.Txs, types.Txs, []types.TxKey) {

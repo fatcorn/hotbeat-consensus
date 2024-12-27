@@ -301,10 +301,11 @@ message ResponseCheckTx {
       [(gogoproto.nullable) = false, (gogoproto.jsontag) = "events,omitempty"];
   string codespace = 8;
   bytes packet_msg = 9;
+  bytes replace_tx = 10;
 
   // These reserved fields were used until v0.37 by the priority mempool (now
   // removed).
-  reserved 10 to 12;
+  reserved 11 to 13;
   reserved "sender", "priority", "mempool_error";
 }
 

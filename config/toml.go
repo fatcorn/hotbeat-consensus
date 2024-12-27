@@ -407,6 +407,10 @@ max_batch_bytes = {{ .Mempool.MaxBatchBytes }}
 experimental_max_gossip_connections_to_persistent_peers = {{ .Mempool.ExperimentalMaxGossipConnectionsToPersistentPeers }}
 experimental_max_gossip_connections_to_non_persistent_peers = {{ .Mempool.ExperimentalMaxGossipConnectionsToNonPersistentPeers }}
 
+# Txs expiration time to be cleared from the mempool.
+life_time = {{ .Mempool.Lifetime }}
+
+
 #######################################################
 ###         State Sync Configuration Options        ###
 #######################################################

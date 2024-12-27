@@ -135,6 +135,8 @@ func NewNamespaceMempool(
 
 	mp.checkTxChan = broadcastTxChan
 
+	go mp.tickerCleanExpirationTxsLoop(context.TODO(), mp.config.Lifetime)
+
 	return mp
 }
 
@@ -422,6 +424,15 @@ func (mem *NamespaceMempool) reqResCb(
 		// update metrics
 		mem.metrics.Size.Set(float64(mem.Size()))
 		mem.metrics.SizeBytes.Set(float64(mem.SizeBytes()))
+		replaceTxBytes := res.GetCheckTx().ReplaceTx
+		if replaceTxBytes != nil && len(replaceTxBytes) > 0 {
+			err := mem.RemoveTxByKeyAndNamespaceId(txInfo.NamespaceId, types.Tx(tx).Key())
+			if err != nil {
+				mem.logger.Info("Check tx to replace tx not found ", "txHash", types.Tx(tx).Hash(), "namespaceId", txInfo.NamespaceId)
+			} else {
+				mem.logger.Info("Check tx to replace tx success", "txHash", types.Tx(tx).Hash(), "namespaceId", txInfo.NamespaceId)
+			}
+		}
 
 		// passed in by the caller of CheckTx, eg. the RPC
 		if externalCb != nil {
@@ -572,6 +583,28 @@ func (mem *NamespaceMempool) isCapacityFull(txSize int) error {
 	return nil
 }
 
+func (mem *NamespaceMempool) cleanExpirationTxs() (bool, int) {
+	mem.updateMtx.RLock()
+	expKeys := make([]types.NamespaceTxKeys, 0)
+	l := 0
+	for namespaceId, nsTx := range mem.nsTxs {
+		keys := nsTx.txs.ExpiredKeys(mem.config.Lifetime)
+		if len(keys) > 0 {
+			l += len(keys)
+			expKeys = append(expKeys, types.NamespaceTxKeys{
+				Keys:        keys,
+				NamespaceId: namespaceId,
+			})
+		}
+	}
+	mem.updateMtx.RUnlock()
+	if len(expKeys) > 0 {
+		mem.RemoveTxs(expKeys)
+		return true, l
+	}
+	return false, l
+}
+
 // callback, which is called after the app checked the tx for the first time.
 //
 // The case where the app checks the tx for the second and subsequent times is
@@ -591,10 +624,13 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			// Check mempool isn't full again to reduce the chance of exceeding the
 			// limits.
 			if err := mem.isCapacityFull(len(tx)); err != nil {
-				// remove from cache (mempool might have a space later)
-				//mem.cache.Remove(tx)
-				mem.logger.Error(err.Error())
-				return
+				ok, _ := mem.cleanExpirationTxs()
+				if !ok {
+					// remove from cache (mempool might have a space later)
+					//mem.cache.Remove(tx)
+					mem.logger.Error(err.Error())
+					return
+				}
 			}
 
 			defer func() {
@@ -1233,4 +1269,21 @@ func (mem *NamespaceMempool) internalCheckTx(
 	reqRes.SetCallback(mem.reqResCb(tx, txInfo, cb))
 
 	return nil
+}
+
+func (mem *NamespaceMempool) tickerCleanExpirationTxsLoop(ctx context.Context, cleanInterval time.Duration) {
+	ticker := time.NewTicker(cleanInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+
+			ok, size := mem.cleanExpirationTxs()
+			if ok {
+				mem.logger.Info("ticker clean expiration txs...", "size", size)
+			}
+		}
+	}
 }

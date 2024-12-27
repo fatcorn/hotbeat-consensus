@@ -32,7 +32,7 @@ type SortType int64
 
 const (
 	Sort SortType = iota
-	SortAndCheck
+	SortAndSelect
 )
 
 var ABCIPubKeyTypesToNames = map[string]string{
