@@ -424,15 +424,6 @@ func (mem *NamespaceMempool) reqResCb(
 		// update metrics
 		mem.metrics.Size.Set(float64(mem.Size()))
 		mem.metrics.SizeBytes.Set(float64(mem.SizeBytes()))
-		replaceTxBytes := res.GetCheckTx().ReplaceTx
-		if replaceTxBytes != nil && len(replaceTxBytes) > 0 {
-			err := mem.RemoveTxByKeyAndNamespaceId(txInfo.NamespaceId, types.Tx(tx).Key())
-			if err != nil {
-				mem.logger.Info("Check tx to replace tx not found ", "txHash", types.Tx(tx).Hash(), "namespaceId", txInfo.NamespaceId)
-			} else {
-				mem.logger.Info("Check tx to replace tx success", "txHash", types.Tx(tx).Hash(), "namespaceId", txInfo.NamespaceId)
-			}
-		}
 
 		// passed in by the caller of CheckTx, eg. the RPC
 		if externalCb != nil {
