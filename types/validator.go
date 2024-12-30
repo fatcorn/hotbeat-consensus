@@ -126,6 +126,7 @@ func (v *Validator) Bytes() []byte {
 	pbv := cmtproto.SimpleValidator{
 		PubKey:      &pk,
 		VotingPower: v.VotingPower,
+		SignPubKey:  v.SignPubKey.Bytes(),
 	}
 
 	bz, err := pbv.Marshal()
