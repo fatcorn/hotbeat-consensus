@@ -677,13 +677,13 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			mem.notifyTxsAvailable()
 		} else {
 			// ignore bad transaction
-			//mem.logger.Info(
-			//	"rejected bad transaction",
-			//	"tx", hex.EncodeToString(types.Tx(tx).Hash()),
-			//	"peerID", txInfo.SenderP2PID,
-			//	"res", r,
-			//	"err", postCheckErr,
-			//)
+			mem.logger.Info(
+				"rejected bad transaction",
+				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
+				"peerID", txInfo.SenderP2PID,
+				"res", r,
+				"err", postCheckErr,
+			)
 			mem.metrics.FailedTxs.Add(1)
 			_, b := mem.cache.Get(types.Tx(tx).Key())
 			if !b {
