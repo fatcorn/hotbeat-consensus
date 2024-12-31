@@ -6,6 +6,9 @@ import (
 	"github.com/cometbft/cometbft/libs/service"
 	"github.com/cometbft/cometbft/state/indexer"
 	"github.com/cometbft/cometbft/types"
+
+	"fmt"
+	"time"
 )
 
 // XXX/TODO: These types should be moved to the indexer package.
@@ -90,6 +93,8 @@ func (is *IndexerService) OnStart() error {
 					}
 				}
 
+				t1 := time.Now()
+
 				if err := is.blockIdxr.Index(eventNewBlockEvents); err != nil {
 					is.Logger.Error("failed to index block", "height", height, "err", err)
 					if is.terminateOnError {
@@ -102,6 +107,8 @@ func (is *IndexerService) OnStart() error {
 					is.Logger.Info("indexed block events", "height", height)
 				}
 
+				t2 := time.Now()
+
 				if err = is.txIdxr.AddBatch(batch); err != nil {
 					is.Logger.Error("failed to index block txs", "height", height, "err", err)
 					if is.terminateOnError {
@@ -112,6 +119,16 @@ func (is *IndexerService) OnStart() error {
 					}
 				} else {
 					is.Logger.Debug("indexed transactions", "height", height, "num_txs", numTxs)
+				}
+
+				t3 := time.Now()
+
+				if t2.Sub(t1) > time.Millisecond*30 {
+					fmt.Printf("IndexerService index spend time %v\n", t2.Sub(t1).String())
+				}
+
+				if t3.Sub(t2) > time.Millisecond*30 {
+					fmt.Printf("IndexerService AddBatch spend time %v\n", t3.Sub(t2).String())
 				}
 			}
 		}

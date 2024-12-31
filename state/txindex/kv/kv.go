@@ -22,6 +22,7 @@ import (
 	"github.com/cometbft/cometbft/state/indexer"
 	"github.com/cometbft/cometbft/state/txindex"
 	"github.com/cometbft/cometbft/types"
+	"time"
 )
 
 const (
@@ -83,6 +84,7 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 	storeBatch := txi.store.NewBatch()
 	defer storeBatch.Close()
 
+	t1 := time.Now()
 	for _, result := range b.Ops {
 		hash := types.Tx(result.Tx).Hash()
 
@@ -108,7 +110,19 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 			return err
 		}
 	}
+
+	t2 := time.Now()
 	err := storeBatch.Write()
+
+	t3 := time.Now()
+
+	if t2.Sub(t1) > time.Millisecond*30 {
+		fmt.Printf("index add batch for spend time: %v\n", t2.Sub(t1).String())
+	}
+
+	if t3.Sub(t2) > time.Millisecond*30 {
+		fmt.Printf("index add batch write spend time: %v\n", t3.Sub(t2).String())
+	}
 
 	return err
 }

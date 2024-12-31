@@ -261,6 +261,7 @@ func (c *Local) eventsRoutine(
 		select {
 		case msg := <-sub.Out():
 			result := ctypes.ResultEvent{Query: q.String(), Data: msg.Data(), Events: msg.Events()}
+			t1 := time.Now()
 			if cap(outc) == 0 {
 				outc <- result
 			} else {
@@ -269,6 +270,10 @@ func (c *Local) eventsRoutine(
 				default:
 					c.Logger.Error("wanted to publish ResultEvent, but out channel is full", "result", result, "query", result.Query)
 				}
+			}
+			t2 := time.Now()
+			if t2.Sub(t1) > time.Millisecond*30 {
+				fmt.Printf("send event msg to outc spend time: %v\n", t2.Sub(t1).String())
 			}
 		case <-sub.Canceled():
 			if sub.Err() == cmtpubsub.ErrUnsubscribed {
