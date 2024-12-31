@@ -2,6 +2,7 @@ package txindex
 
 import (
 	"context"
+	"time"
 
 	"github.com/cometbft/cometbft/libs/service"
 	"github.com/cometbft/cometbft/state/indexer"
@@ -63,6 +64,7 @@ func (is *IndexerService) OnStart() error {
 			case <-blockSub.Canceled():
 				return
 			case msg := <-blockSub.Out():
+				t0 := time.Now()
 				eventNewBlockEvents := msg.Data().(types.EventDataNewBlockEvents)
 				height := eventNewBlockEvents.Height
 				numTxs := eventNewBlockEvents.NumTxs
@@ -89,6 +91,7 @@ func (is *IndexerService) OnStart() error {
 						}
 					}
 				}
+				t1 := time.Now()
 
 				if err := is.blockIdxr.Index(eventNewBlockEvents); err != nil {
 					is.Logger.Error("failed to index block", "height", height, "err", err)
@@ -101,6 +104,7 @@ func (is *IndexerService) OnStart() error {
 				} else {
 					is.Logger.Info("indexed block events", "height", height)
 				}
+				t2 := time.Now()
 
 				if err = is.txIdxr.AddBatch(batch); err != nil {
 					is.Logger.Error("failed to index block txs", "height", height, "err", err)
@@ -113,6 +117,8 @@ func (is *IndexerService) OnStart() error {
 				} else {
 					is.Logger.Debug("indexed transactions", "height", height, "num_txs", numTxs)
 				}
+				t3 := time.Now()
+				is.Logger.Info("indexer service block ", "height", height, "num txs", numTxs, "get tx ", t1.Sub(t0).String(), "block index", t2.Sub(t1).String(), "tx add batch", t3.Sub(t2).String())
 			}
 		}
 	}()
