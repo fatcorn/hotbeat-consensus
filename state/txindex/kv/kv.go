@@ -87,28 +87,39 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 	t1 := time.Now()
 
 	for _, result := range b.Ops {
+		t11 := time.Now()
 		hash := types.Tx(result.Tx).Hash()
+		t12 := time.Now()
 
 		// index tx by events
 		err := txi.indexEvents(result, hash, storeBatch)
 		if err != nil {
 			return err
 		}
+		t13 := time.Now()
 
 		// index by height (always)
 		err = storeBatch.Set(keyForHeight(result), hash)
 		if err != nil {
 			return err
 		}
+		t14 := time.Now()
 
 		rawBytes, err := proto.Marshal(result)
+		t15 := time.Now()
+
 		if err != nil {
 			return err
 		}
 		// index by hash (always)
 		err = storeBatch.Set(hash, rawBytes)
+		t16 := time.Now()
+
 		if err != nil {
 			return err
+		}
+		if t16.Sub(t11).Milliseconds() > 2 {
+			println("for ops result", "tx hash", t12.Sub(t11).String(), "index events", t13.Sub(t12).String(), "set height", t14.Sub(t13).String(), "marshal", t15.Sub(t14).String(), "set raw", t16.Sub(t15).String())
 		}
 	}
 	t2 := time.Now()
