@@ -737,3 +737,7 @@ func (mem *CListMempool) recheckTxs() {
 
 func (mem *CListMempool) SetSwitch(p *p2p.Switch) {
 }
+
+func (mem *CListMempool) AddReplacedTxs(txs types.Txs, nsTable types.NamespaceTable) {
+
+}
