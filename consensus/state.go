@@ -1743,7 +1743,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	// Prevote cs.ProposalBlock
 	// NOTE: the proposal signature is validated when it is received,
 	// and the proposal block parts are validated as they are received (against the merkle hash in the proposal)
-	logger.Debug("prevote step: ProposalBlock is valid")
+	logger.Info("prevote step: ProposalBlock is valid", "height", proposalBlockPart.ProposalBlock.Height, "now time", time.Now().String())
 	voteType := cmtproto.PrevoteType
 
 	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, cs.Round)
@@ -2998,11 +2998,13 @@ func (cs *State) signAddVote(
 		cs.Logger.Error(fmt.Sprintf("signAddVote: %v", errPubKeyIsNotSet))
 		return
 	}
+	t0 := time.Now()
 
 	// If the node not in the validator set, do nothing.
 	if !cs.Validators.HasAddress(cs.privValidatorPubKey.Address()) {
 		return
 	}
+	t1 := time.Now()
 
 	// TODO: pass pubKey to signVote
 	vote, err := cs.signVote(msgType, hash, header, block, round)
@@ -3010,12 +3012,16 @@ func (cs *State) signAddVote(
 		cs.Logger.Error("failed signing vote", "height", cs.Height, "round", cs.Round, "vote", vote, "err", err)
 		return
 	}
+	t2 := time.Now()
+
 	hasExt := len(vote.ExtensionSignature) > 0
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
 	if vote.Type == cmtproto.PrecommitType && !vote.BlockID.IsZero() && hasExt != extEnabled {
 		panic(fmt.Errorf("vote extension absence/presence does not match extensions enabled %t!=%t, height %d, type %v",
 			hasExt, extEnabled, vote.Height, vote.Type))
 	}
+	t3 := time.Now()
+
 	cs.sendInternalVoteMessage(msgInfo{&VoteMessage{vote}, ""})
 	if vote.LeaderAddress.String() != cs.privValidatorPubKey.Address().String() {
 		if err := cs.eventBus.PublishEventVote(types.EventDataVote{Vote: vote}); err != nil {
@@ -3024,8 +3030,9 @@ func (cs *State) signAddVote(
 		}
 		cs.evsw.FireEvent(types.EventVote, vote)
 	}
+	t4 := time.Now()
 
-	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote, "now time", cmttime.Now().String())
+	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote, "now time", cmttime.Now().String(), "has address", t1.Sub(t0).String(), "sign vote", t2.Sub(t1).String(), "abci vote", t3.Sub(t2).String(), "send message", t4.Sub(t3).String())
 }
 
 // updatePrivValidatorPubKey get's the private validator public key and
