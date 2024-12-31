@@ -1729,6 +1729,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
 		return
 	}
+	now := time.Now()
 
 	// Validate proposal block, from consensus' perspective
 	err := cs.blockExec.ValidateBlock(cs.state, proposalBlockPart.ProposalBlock)
@@ -1743,7 +1744,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	// Prevote cs.ProposalBlock
 	// NOTE: the proposal signature is validated when it is received,
 	// and the proposal block parts are validated as they are received (against the merkle hash in the proposal)
-	logger.Info("prevote step: ProposalBlock is valid", "height", proposalBlockPart.ProposalBlock.Height, "now time", time.Now().String())
+	logger.Info("prevote step: ProposalBlock is valid", "height", proposalBlockPart.ProposalBlock.Height, "now time", time.Now().String(), "validator time", time.Since(now).String())
 	voteType := cmtproto.PrevoteType
 
 	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, cs.Round)
@@ -2917,7 +2918,7 @@ func (cs *State) signVote(
 
 	addr := cs.privValidatorPubKey.Address()
 	valIdx, _ := cs.Validators.GetByAddress(addr)
-	voteHeigh := cs.Height
+	voteHeigh := block.Height
 	round := int32(0)
 	if msgType == cmtproto.ProposalTimeoutType {
 		voteHeigh = voteHeigh - 1
