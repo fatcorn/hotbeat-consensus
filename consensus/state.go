@@ -1272,7 +1272,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	case cstypes.RoundStepPropose:
 		if ti.Height >= cs.Height && cs.Height > 1 {
 			round := ti.Round + 1
-			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil, round)
+			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil, round, cs.Height)
 			if err != nil {
 				cs.Logger.Error("failed sign vote ", "err", err)
 				cs.scheduleTimeout(cs.config.TimeoutProposeDelta+cs.config.TimeoutPropose, ti.Height, ti.Round, cstypes.RoundStepPropose)
@@ -1716,7 +1716,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	// If a block is locked, prevote that.
 	if cs.LockedBlock != nil {
 		logger.Debug("prevote step; already locked on a block; prevoting locked block")
-		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round)
+		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round, height)
 		return
 	}
 	if proposalBlockPart.Proposal == nil {
@@ -1726,7 +1726,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	// If ProposalBlock is nil, prevote nil.
 	if proposalBlockPart.ProposalBlock == nil {
 		logger.Debug("prevote step: ProposalBlock is nil")
-		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
+		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, height)
 		return
 	}
 	now := time.Now()
@@ -1747,7 +1747,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	logger.Info("prevote step: ProposalBlock is valid", "height", proposalBlockPart.ProposalBlock.Height, "now time", time.Now().String(), "validator time", time.Since(now).String())
 	voteType := cmtproto.PrevoteType
 
-	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, cs.Round)
+	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, round, height)
 }
 
 // Enter: any +2/3 prevotes at next round.
@@ -2515,7 +2515,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			}
 			txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
 			lastRound := block.LastCommit.Round + 1
-			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound)
+			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound, block.Height-1)
 		})
 		if err != nil {
 			// ProposalBlock is invalid
@@ -2562,7 +2562,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockHeight = cs.state.LastBlockHeight + 1
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
-			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round)
+			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, blockHeight)
 			if tracePathEnv != "" && len(block.Txs) > 0 {
 				t7 := time.Now()
 				trace.Stop()
@@ -2910,6 +2910,7 @@ func (cs *State) signVote(
 	header types.PartSetHeader,
 	block *types.Block,
 	timeRound int32,
+	height int64,
 ) (*types.Vote, error) {
 
 	if cs.privValidatorPubKey == nil {
@@ -2918,7 +2919,7 @@ func (cs *State) signVote(
 
 	addr := cs.privValidatorPubKey.Address()
 	valIdx, _ := cs.Validators.GetByAddress(addr)
-	voteHeigh := block.Height
+	voteHeigh := height
 	round := int32(0)
 	if msgType == cmtproto.ProposalTimeoutType {
 		voteHeigh = voteHeigh - 1
@@ -2989,6 +2990,7 @@ func (cs *State) signAddVote(
 	header types.PartSetHeader,
 	block *types.Block,
 	round int32,
+	height int64,
 ) {
 	if cs.privValidator == nil { // the node does not have a key
 		return
@@ -3008,7 +3010,7 @@ func (cs *State) signAddVote(
 	t1 := time.Now()
 
 	// TODO: pass pubKey to signVote
-	vote, err := cs.signVote(msgType, hash, header, block, round)
+	vote, err := cs.signVote(msgType, hash, header, block, round, height)
 	if err != nil {
 		cs.Logger.Error("failed signing vote", "height", cs.Height, "round", cs.Round, "vote", vote, "err", err)
 		return
