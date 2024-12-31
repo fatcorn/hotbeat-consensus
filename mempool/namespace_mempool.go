@@ -1044,6 +1044,7 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 
 	offset := 0
 	for namespaceId, nsTx := range mem.nsTxs {
+		nsLen := 0
 		nsTx.txs.Range(func(key any, value interface{}) {
 			memTx := value.(*clist.CElement).Value.(*mempoolTx)
 			tx := memTx.tx
@@ -1051,9 +1052,10 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 			if !find {
 				txs = append(txs, tx)
 				offset++
+				nsLen++
 			}
 		})
-		if len(txs) > 0 {
+		if nsLen > 0 {
 			nsTable.Entries = append(nsTable.Entries, types.NamespaceTableEntries{
 				NamespaceId: namespaceId,
 				Offset:      offset,
