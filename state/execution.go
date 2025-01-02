@@ -438,6 +438,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			funcExeRetChans[0] <- fmt.Errorf("error in validator updates: %v", err)
 			return
 		}
+		t11 := time.Now()
 
 		if err != nil {
 			funcExeRetChans[0] <- err
@@ -452,7 +453,11 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		}
 
 		state.AppHash = abciResponse.AppHash
+		t12 := time.Now()
+
 		LastResultsHash := <-hashRet
+		t13 := time.Now()
+
 		state.LastResultsHash = LastResultsHash
 		// Update the state with the block and responses.
 		state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
@@ -461,8 +466,13 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			return
 		}
 
+		t14 := time.Now()
+
 		// Update evpool with the latest state.
 		blockExec.evpool.Update(state, block.Evidence.Evidence)
+		t15 := time.Now()
+
+		println("validator time=======", "validateValidatorUpdates", t11.Sub(t1).String(), "metrics time", t12.Sub(t11).String(), "hash ret time", t13.Sub(t12).String(), "update state", t14.Sub(t13).String(), "evpool time", t15.Sub(t14).String())
 
 		fail.Fail() // XXX
 		t2 := time.Now()
