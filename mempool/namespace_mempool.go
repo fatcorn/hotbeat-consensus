@@ -688,10 +688,10 @@ func (mem *NamespaceMempool) resCbFirstTime(
 				"err", postCheckErr,
 			)
 			mem.metrics.FailedTxs.Add(1)
-			_, b := mem.cache.Get(types.Tx(tx).Key())
-			if !b {
-				mem.logger.Debug(" rejected bad transaction mem cache not fund", "tx", hex.EncodeToString(types.Tx(tx).Hash()))
-			}
+			//_, b := mem.cache.Get(types.Tx(tx).Key())
+			//if !b {
+			//	mem.logger.Debug(" rejected bad transaction mem cache not fund", "tx", hex.EncodeToString(types.Tx(tx).Hash()))
+			//}
 
 			if !mem.config.KeepInvalidTxsInCache {
 				mem.logger.Info("mem cache remove tx", "tx", hex.EncodeToString(types.Tx(tx).Hash()))
