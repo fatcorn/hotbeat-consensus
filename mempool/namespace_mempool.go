@@ -680,7 +680,7 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			mem.notifyTxsAvailable()
 		} else {
 			// ignore bad transaction
-			mem.logger.Info(
+			mem.logger.Debug(
 				"rejected bad transaction",
 				"tx", hex.EncodeToString(types.Tx(tx).Hash()),
 				"peerID", txInfo.SenderP2PID,
