@@ -86,7 +86,7 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 	defer storeBatch.Close()
 	t1 := time.Now()
 
-	for _, result := range b.Ops {
+	for opsIndex, result := range b.Ops {
 		t11 := time.Now()
 		hash := types.Tx(result.Tx).Hash()
 		t12 := time.Now()
@@ -121,6 +121,15 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 		if t16.Sub(t11).Milliseconds() > 2 {
 			println("for ops result", "tx hash", t12.Sub(t11).String(), "index events", t13.Sub(t12).String(), "set height", t14.Sub(t13).String(), "marshal", t15.Sub(t14).String(), "set raw", t16.Sub(t15).String())
 		}
+
+		if opsIndex%1000 == 0 {
+			err := storeBatch.Write()
+			if err != nil {
+				return err
+			}
+			storeBatch = txi.store.NewBatch()
+		}
+
 	}
 	t2 := time.Now()
 
