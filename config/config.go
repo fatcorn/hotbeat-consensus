@@ -817,7 +817,7 @@ func DefaultMempoolConfig() *MempoolConfig {
 		ExperimentalMaxGossipConnectionsToNonPersistentPeers: 0,
 		ExperimentalMaxGossipConnectionsToPersistentPeers:    0,
 		Lifetime:       3 * time.Hour,
-		LifetimePeriod: 1 * time.Minute,
+		LifetimePeriod: 10 * time.Minute,
 	}
 }
 
