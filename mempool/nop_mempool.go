@@ -96,6 +96,9 @@ func (*NopMempool) Size() int { return 0 }
 func (*NopMempool) SizeBytes() int64      { return 0 }
 func (*NopMempool) SizeGas() int64        { return 0 }
 func (*NopMempool) SetSwitch(*p2p.Switch) {}
+func (mem *NopMempool) AddReplacedTxs(txs types.Txs, nsTable types.NamespaceTable) {
+
+}
 
 // NopMempoolReactor is a mempool reactor that does nothing.
 type NopMempoolReactor struct {

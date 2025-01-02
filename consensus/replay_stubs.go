@@ -75,6 +75,9 @@ func (emptyMempool) InitWAL() error { return nil }
 func (emptyMempool) CloseWAL()      {}
 func (emptyMempool) SetSwitch(p *p2p.Switch) {
 }
+func (emptyMempool) AddReplacedTxs(txs types.Txs, nsTable types.NamespaceTable) {
+
+}
 
 //-----------------------------------------------------------------------------
 // mockProxyApp uses ABCIResponses to give the right results.

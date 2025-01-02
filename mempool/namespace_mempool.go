@@ -61,7 +61,8 @@ type NamespaceMempool struct {
 	logger  log.Logger
 	metrics *Metrics
 
-	nsTxs map[types.Namespace]*NamespaceTxs
+	nsTxs       map[types.Namespace]*NamespaceTxs
+	replacedTxs *sync.Map
 
 	checkTxChan chan func()
 	checkWorker int
@@ -99,6 +100,7 @@ func NewNamespaceMempool(
 		config:        cfg,
 		proxyAppConn:  proxyAppConn,
 		nsTxs:         make(map[types.Namespace]*NamespaceTxs),
+		replacedTxs:   &sync.Map{},
 		recheckCursor: nil,
 		recheckEnd:    nil,
 		logger:        log.NewNopLogger(),
@@ -135,7 +137,7 @@ func NewNamespaceMempool(
 
 	mp.checkTxChan = broadcastTxChan
 
-	go mp.tickerCleanExpirationTxsLoop(context.TODO(), mp.config.Lifetime)
+	go mp.tickerCleanExpirationTxsLoop(context.TODO(), mp.config.LifetimePeriod)
 
 	return mp
 }
@@ -186,6 +188,7 @@ func (mem *NamespaceMempool) removeAllTxs() {
 	for _, nsTx := range mem.nsTxs {
 		nsTx.txs.Clear()
 	}
+	mem.replacedTxs = &sync.Map{}
 }
 
 // NOTE: not thread safe - should only be called once, on startup
@@ -1048,11 +1051,22 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 		nsTx.txs.Range(func(key any, value interface{}) {
 			memTx := value.(*clist.CElement).Value.(*mempoolTx)
 			tx := memTx.tx
-			find, _ := txKeyMap[tx.Key()]
+			k := tx.Key()
+			find, _ := txKeyMap[k]
 			if !find {
-				txs = append(txs, tx)
-				offset++
-				nsLen++
+				_, replaced := mem.replacedTxs.LoadAndDelete(k)
+				if replaced {
+					err := mem.RemoveTxByKeyAndNamespaceId(namespaceId, k)
+					if err != nil {
+						mem.logger.Info("ReapMaxTxsNsTable->RemoveTxByKeyAndNamespaceId err", "err", err, "height", mem.height.Load())
+					} else {
+						mem.logger.Info("ReapMaxTxsNsTable replaced tx success", "hash", log.NewLazySprintf("%X", tx.Hash()), "height", mem.height.Load())
+					}
+				} else {
+					txs = append(txs, tx)
+					offset++
+					nsLen++
+				}
 			}
 		})
 		if nsLen > 0 {
@@ -1263,6 +1277,14 @@ func (mem *NamespaceMempool) internalCheckTx(
 
 	return nil
 }
+func (mem *NamespaceMempool) AddReplacedTxs(txs types.Txs, nsTable types.NamespaceTable) {
+	nsKeys := types.ListNamespaceTxKeys(txs, nsTable)
+	for _, nsKey := range nsKeys {
+		for _, key := range nsKey.Keys {
+			mem.replacedTxs.Store(key, true)
+		}
+	}
+}
 
 func (mem *NamespaceMempool) tickerCleanExpirationTxsLoop(ctx context.Context, cleanInterval time.Duration) {
 	ticker := time.NewTicker(cleanInterval)
@@ -1272,7 +1294,6 @@ func (mem *NamespaceMempool) tickerCleanExpirationTxsLoop(ctx context.Context, c
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-
 			ok, size := mem.cleanExpirationTxs()
 			if ok {
 				mem.logger.Info("ticker clean expiration txs...", "size", size)
