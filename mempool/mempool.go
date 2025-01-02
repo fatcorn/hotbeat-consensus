@@ -115,6 +115,8 @@ type Mempool interface {
 	SizeGas() int64
 
 	SetSwitch(*p2p.Switch)
+
+	AddReplacedTxs(txs types.Txs, nsTable types.NamespaceTable)
 }
 
 // PreCheckFunc is an optional filter executed before CheckTx and rejects

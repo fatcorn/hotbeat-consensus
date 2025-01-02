@@ -358,6 +358,8 @@ message ResponseSortTxs {
   repeated bytes txs = 1;
   repeated types.NamespaceTableEntries ns_table = 2;
   types.Orders orders = 3;
+  repeated bytes replaced_txs = 4;
+  repeated types.NamespaceTableEntries replaced_ns_table = 5;
 }
 
 message ResponseProcessProposal {

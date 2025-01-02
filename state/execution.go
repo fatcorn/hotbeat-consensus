@@ -224,6 +224,10 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 		nsTable = types.ToNsTable(txsRpp.NsTable)
 		orders = txsRpp.Orders
 
+		if len(txsRpp.ReplacedTxs) > 0 {
+			blockExec.mempool.AddReplacedTxs(types.ToTxs(txsRpp.ReplacedTxs), types.ToNsTable(txsRpp.ReplacedNsTable))
+		}
+
 		return txs, nsTable, orders, nil
 
 		//maxTxs, maxNsTable := blockExec.mempool.ReapMaxBytesMaxGasNsTable(maxBytes, maxGas, txs, &nsTable)

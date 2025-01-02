@@ -410,6 +410,9 @@ experimental_max_gossip_connections_to_non_persistent_peers = {{ .Mempool.Experi
 # Txs expiration time to be cleared from the mempool.
 life_time = "{{ .Mempool.Lifetime }}"
 
+# Txs period time to execute clean.
+life_time_period = "{{ .Mempool.LifetimePeriod }}"
+
 #######################################################
 ###         State Sync Configuration Options        ###
 #######################################################

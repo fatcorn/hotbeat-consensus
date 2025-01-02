@@ -797,7 +797,8 @@ type MempoolConfig struct {
 	ExperimentalMaxGossipConnectionsToPersistentPeers    int `mapstructure:"experimental_max_gossip_connections_to_persistent_peers"`
 	ExperimentalMaxGossipConnectionsToNonPersistentPeers int `mapstructure:"experimental_max_gossip_connections_to_non_persistent_peers"`
 
-	Lifetime time.Duration `mapstructure:"life_time"`
+	Lifetime       time.Duration `mapstructure:"life_time"`
+	LifetimePeriod time.Duration `mapstructure:"life_time_period"`
 }
 
 // DefaultMempoolConfig returns a default configuration for the CometBFT mempool
@@ -815,7 +816,8 @@ func DefaultMempoolConfig() *MempoolConfig {
 		MaxTxBytes:  1024 * 1024, // 1MB
 		ExperimentalMaxGossipConnectionsToNonPersistentPeers: 0,
 		ExperimentalMaxGossipConnectionsToPersistentPeers:    0,
-		Lifetime: 3 * time.Hour,
+		Lifetime:       3 * time.Hour,
+		LifetimePeriod: 1 * time.Minute,
 	}
 }
 
