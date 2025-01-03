@@ -224,9 +224,16 @@ func (store dbStore) save(state State, key []byte) error {
 	if err := batch.Set(key, state.Bytes()); err != nil {
 		return err
 	}
-	if err := batch.Write(); err != nil {
-		panic(err)
+	if nextHeight == 1 {
+		if err := batch.WriteSync(); err != nil {
+			panic(err)
+		}
+	} else {
+		if err := batch.Write(); err != nil {
+			panic(err)
+		}
 	}
+
 	return nil
 }
 
