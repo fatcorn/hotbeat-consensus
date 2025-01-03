@@ -980,9 +980,9 @@ func updateState(
 		LastHeightValidatorsChanged:      lastHeightValsChanged,
 		ConsensusParams:                  nextParams,
 		LastHeightConsensusParamsChanged: lastHeightParamsChanged,
-		LastResultsHash:                  TxResultsHash(abciResponse.TxResults),
-		AppHash:                          abciResponse.AppHash,
-		LastBlockTxs:                     state.LastBlockTxs,
+		//LastResultsHash:                  TxResultsHash(abciResponse.TxResults),
+		AppHash:      abciResponse.AppHash,
+		LastBlockTxs: state.LastBlockTxs,
 	}, nil
 }
 
