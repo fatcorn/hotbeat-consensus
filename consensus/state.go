@@ -2650,13 +2650,15 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		// Either way, the State should not be resumed until we
 		// successfully call ApplyBlock (ie. later here, or in Handshake after
 		// restart).
-		endMsg := EndHeightMessage{blockHeight}
-		if err := cs.wal.Write(endMsg); err != nil { // NOTE: fsync
-			panic(fmt.Sprintf(
-				"failed to write %v msg to consensus WAL due to %v; check your file system and restart the node",
-				endMsg, err,
-			))
-		}
+		go func() {
+			endMsg := EndHeightMessage{blockHeight}
+			if err := cs.wal.WriteSync(endMsg); err != nil { // NOTE: fsync
+				panic(fmt.Sprintf(
+					"failed to write %v msg to consensus WAL due to %v; check your file system and restart the node",
+					endMsg, err,
+				))
+			}
+		}()
 
 		//go cs.createPreProposal(blockHeight)
 		cs.Logger.Info("apply block start !", "height", blockHeight, "round", round, "last block txs", len(cs.state.LastBlockTxs), " copy", len(stateCopy.LastBlockTxs), "now time", cmttime.Now().String())
