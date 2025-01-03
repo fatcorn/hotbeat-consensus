@@ -224,7 +224,7 @@ func (store dbStore) save(state State, key []byte) error {
 	if err := batch.Set(key, state.Bytes()); err != nil {
 		return err
 	}
-	if err := batch.WriteSync(); err != nil {
+	if err := batch.Write(); err != nil {
 		panic(err)
 	}
 	return nil
@@ -524,7 +524,7 @@ func (store dbStore) LoadLastFinalizeBlockResponse(height int64) (*abci.Response
 //
 // CONTRACT: height must be monotonically increasing every time this is called.
 func (store dbStore) SaveCurrentStateHeightMaybe(height int64) error {
-	err := store.db.SetSync(calcCurrentStateHeightMaybeKey(), int64ToBytes(height))
+	err := store.db.Set(calcCurrentStateHeightMaybeKey(), int64ToBytes(height))
 	return err
 }
 
