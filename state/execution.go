@@ -465,6 +465,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			funcExeRetChans[0] <- fmt.Errorf("commit failed for application: %v", err)
 			return
 		}
+		state.LastResultsHash = LastResultsHash
 
 		t14 := time.Now()
 
