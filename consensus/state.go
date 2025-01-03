@@ -1532,8 +1532,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 		}
 		dataHash = cs.ValidBlock.DataHash
 		//blockParts = cs.ValidBlockParts
-		cs.ValidBlock = nil
-		cs.ValidBlockParts = nil
+
 		cs.Logger.Info("default decide proposal create block", "txs", len(txs), "height", height, "all", time.Since(t).String(), "length", length, "after length", txs.Len())
 
 	}
@@ -1550,17 +1549,24 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
 
 		cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round, "block id", block.LastCommit.BlockID.String())
-		//if retries < 3 {
-		//	time.Sleep(cs.config.TimeoutPropose / 3)
-		//	go cs.decideProposal(height, round, retries+1, createTimeout)
-		//}
-
+		if retries < 3 {
+			time.Sleep(cs.config.TimeoutPropose / 3)
+			since := time.Since(now).Milliseconds()
+			if since <= createTimeout {
+				return
+			}
+			go cs.decideProposal(height, round, retries+1, createTimeout-since)
+		}
 		return
 	}
+
 	if block.LastCommit.Round != round {
 		return
 	}
-
+	if cs.ValidBlock != nil && cs.ValidBlock.Height == height {
+		cs.ValidBlock = nil
+		cs.ValidBlockParts = nil
+	}
 	cs.metrics.ProposalCreateCount.Add(1)
 	if blockParts == nil {
 		blockTxKeys, err = block.ToTxKeys()
