@@ -620,10 +620,31 @@ func (mem *NamespaceMempool) resCbFirstTime(
 			if err := mem.isCapacityFull(len(tx)); err != nil {
 				ok, _ := mem.cleanExpirationTxs()
 				if !ok {
-					// remove from cache (mempool might have a space later)
-					//mem.cache.Remove(tx)
-					mem.logger.Error(err.Error())
-					return
+					txKeys := make([]types.TxKey, 0)
+					txs, nsTable := mem.ReapMaxTxsNsTable(-1, txKeys)
+					if len(txs) > 0 {
+						txsRpp, _ := mem.proxyAppConn.SortTxs(
+							context.TODO(),
+							&abci.RequestSortTxs{
+								Txs:     txs.ToSliceOfBytes(),
+								NsTable: nsTable.ToProtoTable(),
+							},
+						)
+						ok = len(txsRpp.ReplacedTxs) > 0
+						if ok {
+							replacedTxs := types.ToTxs(txsRpp.ReplacedTxs)
+							replacedNsTable := types.ToNsTable(txsRpp.ReplacedNsTable)
+							replacedKeys := types.ListNamespaceTxKeys(replacedTxs, replacedNsTable)
+							mem.RemoveTxs(replacedKeys)
+							mem.logger.Info("mempool is capacity full to clean replaced txs.", "replacedSize", len(replacedTxs), "replacedNsTable", replacedNsTable)
+						}
+					}
+					if !ok {
+						// remove from cache (mempool might have a space later)
+						//mem.cache.Remove(tx)
+						mem.logger.Error(err.Error())
+						return
+					}
 				}
 			}
 
