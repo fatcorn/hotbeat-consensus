@@ -2651,7 +2651,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		// successfully call ApplyBlock (ie. later here, or in Handshake after
 		// restart).
 		endMsg := EndHeightMessage{blockHeight}
-		if err := cs.wal.WriteSync(endMsg); err != nil { // NOTE: fsync
+		if err := cs.wal.Write(endMsg); err != nil { // NOTE: fsync
 			panic(fmt.Sprintf(
 				"failed to write %v msg to consensus WAL due to %v; check your file system and restart the node",
 				endMsg, err,
