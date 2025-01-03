@@ -176,7 +176,7 @@ func (memR *NamespaceReactor) ReceiveTxCheck(txInfo TxInfo, ntx types.Tx) {
 	if errors.Is(err, ErrTxInCache) {
 		memR.Logger.Debug("Tx already exists in cache", "tx", ntx.String())
 	} else if err != nil {
-		memR.Logger.Info("Could not check tx", "tx", ntx.String(), "err", err)
+		memR.Logger.Debug("Could not check tx", "tx", ntx.String(), "err", err)
 	}
 
 }
