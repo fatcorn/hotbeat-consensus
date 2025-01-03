@@ -34,6 +34,8 @@ type AppConnMempool interface {
 	CheckTx(context.Context, *types.RequestCheckTx) (*types.ResponseCheckTx, error)
 	CheckTxAsync(context.Context, *types.RequestCheckTx) (*abcicli.ReqRes, error)
 	Flush(context.Context) error
+
+	SortTxs(context.Context, *types.RequestSortTxs) (*types.ResponseSortTxs, error)
 }
 
 type AppConnQuery interface {
@@ -150,6 +152,11 @@ func (app *appConnMempool) CheckTx(ctx context.Context, req *types.RequestCheckT
 func (app *appConnMempool) CheckTxAsync(ctx context.Context, req *types.RequestCheckTx) (*abcicli.ReqRes, error) {
 	defer addTimeSample(app.metrics.MethodTimingSeconds.With("method", "check_tx", "type", "async"))()
 	return app.appConn.CheckTxAsync(ctx, req)
+}
+
+func (app *appConnMempool) SortTxs(ctx context.Context, req *types.RequestSortTxs) (*types.ResponseSortTxs, error) {
+	defer addTimeSample(app.metrics.MethodTimingSeconds.With("method", "sort_txs", "type", "sync"))()
+	return app.appConn.SortTxs(ctx, req)
 }
 
 //------------------------------------------------
