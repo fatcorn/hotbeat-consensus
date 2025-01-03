@@ -1550,10 +1550,10 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	if block.Height > cs.state.InitialHeight && block.LastCommit.BlockID.Hash == nil {
 
 		cs.Logger.Error("unable to create proposal block,Last commit block null ", "block", block.Height, "round", block.LastCommit.Round, "block id", block.LastCommit.BlockID.String())
-		if retries < 3 {
-			time.Sleep(cs.config.TimeoutPropose / 3)
-			go cs.decideProposal(height, round, retries+1, createTimeout)
-		}
+		//if retries < 3 {
+		//	time.Sleep(cs.config.TimeoutPropose / 3)
+		//	go cs.decideProposal(height, round, retries+1, createTimeout)
+		//}
 
 		return
 	}
