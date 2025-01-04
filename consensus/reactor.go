@@ -359,8 +359,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		switch msg := msg.(type) {
 		case *VoteMessage:
 			cs := conR.conS
-			conR.Logger.Info("vote channel", "msg", msg)
-
+			conR.Logger.Info("vote channel", "msg", msg, "index", msg.Vote.ValidatorIndex, "vote address", msg.Vote.ValidatorAddress, "height", msg.Vote.Height, "round", msg.Vote.Round)
 			ps.SetHasVote(msg.Vote)
 			conR.Logger.Info("vote channel add peer", "msg", msg)
 
@@ -624,7 +623,7 @@ func (conR *Reactor) sendHasVoteMessage(vote *types.Vote) {
 		}
 	}
 
-	println("send vote=======", "peer list", len(peers), "find leader", findLeader, "leader", vote.LeaderAddress.String(), "Height", vote.Height)
+	println("send vote=======", "peer list", len(peers), "find leader", findLeader, "leader", vote.LeaderAddress.String(), "Height", vote.Height, "round ", vote.Round)
 
 }
 
