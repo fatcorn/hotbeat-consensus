@@ -563,7 +563,7 @@ func (peer *bpPeer) incrPending() {
 	if peer.numPending == 0 {
 		peer.resetMonitor()
 		println("reset timeout ======", "peer ", peer.id)
-		peer.resetTimeout()
+		//peer.resetTimeout()
 	}
 	peer.numPending++
 }
