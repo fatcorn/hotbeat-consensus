@@ -621,6 +621,8 @@ func (conR *Reactor) sendHasVoteMessage(vote *types.Vote) {
 		}
 	}
 
+	println("send vote=======", "peer list", len(peers), "find leader", findLeader, "leader", vote.LeaderAddress.String(), "Height", vote.Height)
+
 }
 
 func makeRoundStepMessage(rs *cstypes.RoundState) (nrsMsg *cmtcons.NewRoundStep) {
