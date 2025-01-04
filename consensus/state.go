@@ -145,7 +145,7 @@ type State struct {
 
 	// some functions can be overwritten for testing
 	decideProposal func(height int64, round int32, retries int32, createTimeout int64)
-	doPrevote      func(height int64, round int32, proposalBlockPart types.ProposalBlockPart)
+	doPrevote      func(height int64, round int32, proposalBlockPart types.ProposalBlockPart, leaderAddress types.Address)
 	setProposal    func(proposal *ProposalMessage, peerID p2p.ID) error
 
 	// closed when we finish shutting down
@@ -1272,7 +1272,7 @@ func (cs *State) handleTimeout(ti timeoutInfo, rs cstypes.RoundState) {
 	case cstypes.RoundStepPropose:
 		if ti.Height >= cs.Height && cs.Height > 1 {
 			round := ti.Round + 1
-			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil, round, cs.Height)
+			timeoutVote, err := cs.signVote(cmtproto.ProposalTimeoutType, cs.state.LastBlockID.Hash, cs.state.LastBlockID.PartSetHeader, nil, round, cs.Height, cs.state.NextValidators.GetProposer().Address)
 			if err != nil {
 				cs.Logger.Error("failed sign vote ", "err", err)
 				cs.scheduleTimeout(cs.config.TimeoutProposeDelta+cs.config.TimeoutPropose, ti.Height, ti.Round, cstypes.RoundStepPropose)
@@ -1441,7 +1441,7 @@ func (cs *State) enterPropose(height int64, round int32) {
 		// else, we'll enterPrevote when the rest of the proposal is received (in AddProposalBlockPart),
 		// or else after timeoutPropose
 		if cs.isProposalComplete() {
-			cs.enterPrevote(height, cs.Round, types.ProposalBlockPart{})
+			cs.enterPrevote(height, cs.Round, types.ProposalBlockPart{}, cs.state.NextValidators.GetProposer().Address)
 		}
 	}()
 
@@ -1690,7 +1690,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 // Enter: proposal block and POL is ready.
 // Prevote for LockedBlock if we're locked, or ProposalBlock if valid.
 // Otherwise vote nil.
-func (cs *State) enterPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart) {
+func (cs *State) enterPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart, leaderAddress types.Address) {
 	logger := cs.Logger.With("height", height, "round", round)
 
 	if round < cs.Round || (cs.Round == round && cstypes.RoundStepPrevote <= cs.Step) {
@@ -1710,19 +1710,19 @@ func (cs *State) enterPrevote(height int64, round int32, proposalBlockPart types
 	logger.Debug("entering prevote step", "current", log.NewLazySprintf("%v/%v/%v", cs.Height, cs.Round, cs.Step))
 
 	// Sign and broadcast vote as necessary
-	cs.doPrevote(height, round, proposalBlockPart)
+	cs.doPrevote(height, round, proposalBlockPart, leaderAddress)
 
 	// Once `addVote` hits any +2/3 prevotes, we will go to PrevoteWait
 	// (so we have more time to try and collect +2/3 prevotes for a single block)
 }
 
-func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart) {
+func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart types.ProposalBlockPart, leaderAddress types.Address) {
 	logger := cs.Logger.With("height", height, "round", round)
 
 	// If a block is locked, prevote that.
 	if cs.LockedBlock != nil {
 		logger.Debug("prevote step; already locked on a block; prevoting locked block")
-		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round, height)
+		cs.signAddVote(cmtproto.PrevoteType, cs.LockedBlock.Hash(), cs.LockedBlockParts.Header(), nil, round, height, leaderAddress)
 		return
 	}
 	if proposalBlockPart.Proposal == nil {
@@ -1732,7 +1732,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	// If ProposalBlock is nil, prevote nil.
 	if proposalBlockPart.ProposalBlock == nil {
 		logger.Debug("prevote step: ProposalBlock is nil")
-		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, height)
+		cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, height, leaderAddress)
 		return
 	}
 	now := time.Now()
@@ -1753,7 +1753,7 @@ func (cs *State) defaultDoPrevote(height int64, round int32, proposalBlockPart t
 	logger.Info("prevote step: ProposalBlock is valid", "height", proposalBlockPart.ProposalBlock.Height, "now time", time.Now().String(), "validator time", time.Since(now).String())
 	voteType := cmtproto.PrevoteType
 
-	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, round, height)
+	cs.signAddVote(voteType, proposalBlockPart.ProposalBlock.Hash(), proposalBlockPart.ProposalBlockParts.Header(), nil, round, height, leaderAddress)
 }
 
 // Enter: any +2/3 prevotes at next round.
@@ -2478,7 +2478,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 		} else {
 			cs.RoundState.PushProposalBlock(blockHeight, round, proposalBlockPart)
 		}
-		go cs.enterPrevote(blockHeight, round, proposalBlockPart)
+		go cs.enterPrevote(blockHeight, round, proposalBlockPart, cs.state.NextValidators.GetProposer().Address)
 
 		for index, vv := range cs.state.LastValidators.Validators {
 			cs.Logger.Debug("Last validators ", "index", index, "val", vv.Address.String())
@@ -2521,7 +2521,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			}
 			txPart, err := blockTxKeys.MakePartSet(types.BlockPartSizeBytes)
 			lastRound := block.LastCommit.Round + 1
-			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound, block.Height-1)
+			go cs.signAddVote(voteType, prsBlock.Hash(), txPart.Header(), nil, lastRound, block.Height-1, cs.state.NextValidators.GetProposer().Address)
 		})
 		if err != nil {
 			// ProposalBlock is invalid
@@ -2568,7 +2568,7 @@ func (cs *State) handleCompleteProposal(blockHeight int64, round int32) {
 			cs.state.LastBlockHeight = cs.state.LastBlockHeight + 1
 			cs.Logger.Error("prevote step: state machine rejected a proposed block; this should not happen:"+
 				"the proposer may be misbehaving; prevoting nil", "err", err)
-			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, blockHeight)
+			cs.signAddVote(cmtproto.PrevoteType, nil, types.PartSetHeader{}, nil, cs.Round, blockHeight, cs.state.NextValidators.GetProposer().Address)
 			if tracePathEnv != "" && len(block.Txs) > 0 {
 				t7 := time.Now()
 				trace.Stop()
@@ -2919,6 +2919,7 @@ func (cs *State) signVote(
 	block *types.Block,
 	timeRound int32,
 	height int64,
+	leaderAddress types.Address,
 ) (*types.Vote, error) {
 
 	if cs.privValidatorPubKey == nil {
@@ -2941,7 +2942,7 @@ func (cs *State) signVote(
 		Timestamp:        cs.voteTime(),
 		Type:             msgType,
 		BlockID:          types.BlockID{Hash: hash, PartSetHeader: header},
-		LeaderAddress:    cs.state.NextValidators.GetProposer().Address,
+		LeaderAddress:    leaderAddress,
 	}
 	// Flush the WAL. Otherwise, we may not recompute the same vote to sign,
 	// and the privValidator will refuse to sign anything.
@@ -2999,6 +3000,7 @@ func (cs *State) signAddVote(
 	block *types.Block,
 	round int32,
 	height int64,
+	leaderAddress types.Address,
 ) {
 	if cs.privValidator == nil { // the node does not have a key
 		return
@@ -3018,7 +3020,7 @@ func (cs *State) signAddVote(
 	t1 := time.Now()
 
 	// TODO: pass pubKey to signVote
-	vote, err := cs.signVote(msgType, hash, header, block, round, height)
+	vote, err := cs.signVote(msgType, hash, header, block, round, height, leaderAddress)
 	if err != nil {
 		cs.Logger.Error("failed signing vote", "height", cs.Height, "round", cs.Round, "vote", vote, "err", err)
 		return
@@ -3043,7 +3045,7 @@ func (cs *State) signAddVote(
 	}
 	t4 := time.Now()
 
-	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote, "now time", cmttime.Now().String(), "has address", t1.Sub(t0).String(), "sign vote", t2.Sub(t1).String(), "abci vote", t3.Sub(t2).String(), "send message", t4.Sub(t3).String())
+	cs.Logger.Info("signed and pushed vote", "height", cs.Height, "round", cs.Round, "vote", vote, "now time", cmttime.Now().String(), " vote.LeaderAddress", vote.LeaderAddress.String(), "has address", t1.Sub(t0).String(), "sign vote", t2.Sub(t1).String(), "abci vote", t3.Sub(t2).String(), "send message", t4.Sub(t3).String())
 }
 
 // updatePrivValidatorPubKey get's the private validator public key and
