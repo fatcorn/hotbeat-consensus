@@ -24,6 +24,8 @@ import (
 	"time"
 )
 
+var startBlock = false
+
 // NamespaceMempool is an ordered in-memory pool for transactions before they are
 // proposed in a consensus round. Transaction validity is checked using the
 // CheckTx abci message before the transaction is added to the pool. The
@@ -1060,6 +1062,14 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, max)
 
 	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
+
+	if mem.Size() > 100000 && !startBlock {
+		startBlock = true
+	}
+
+	if !startBlock {
+		return txs, nsTable
+	}
 
 	txKeyMap := make(map[types.TxKey]bool)
 	for _, key := range txKey {
