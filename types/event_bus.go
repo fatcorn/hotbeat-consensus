@@ -7,6 +7,7 @@ import (
 	"github.com/cometbft/cometbft/libs/log"
 	cmtpubsub "github.com/cometbft/cometbft/libs/pubsub"
 	"github.com/cometbft/cometbft/libs/service"
+	//"time"
 )
 
 const defaultCapacity = 20000
@@ -200,17 +201,20 @@ func (b *EventBus) PublishEventTx(data EventDataTx, hash []byte) error {
 
 	//startTime := time.Now()
 	events := b.validateAndStringifyEvents(data.Result.Events, b.Logger.With("tx", data.Tx))
-	//t1 := time.Now()
 
 	// add predefined compositeKeys
 	events[EventTypeKey] = append(events[EventTypeKey], EventTx)
 	events[TxHashKey] = append(events[TxHashKey], fmt.Sprintf("%X", txHash))
 	events[TxHeightKey] = append(events[TxHeightKey], fmt.Sprintf("%d", data.Height))
 
+	//t1 := time.Now()
 	result := b.pubsub.PublishWithEvents(context.Background(), data, events)
 	//t2 := time.Now()
 
-	//fmt.Printf("PublishEventTx t1 spend %v, t2 spend %v\n", t1.Sub(startTime).String(), t2.Sub(t1).String())
+	//if t2.Sub(t1) > time.Millisecond*20 {
+	//	fmt.Printf("PublishWithEvents spend %v %v\n", t2.Sub(t1).String())
+	//}
+
 	//return nil
 	return result
 }

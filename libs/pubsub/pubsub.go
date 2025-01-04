@@ -40,6 +40,7 @@ import (
 
 	"github.com/cometbft/cometbft/libs/service"
 	cmtsync "github.com/cometbft/cometbft/libs/sync"
+	"time"
 )
 
 type operation int
@@ -414,6 +415,7 @@ func (state *state) send(msg interface{}, events map[string][]string) error {
 
 		if match {
 			for clientID, subscription := range clientSubscriptions {
+				t1 := time.Now()
 				if cap(subscription.out) == 0 {
 					// block on unbuffered channel
 					subscription.out <- NewMessage(msg, events)
@@ -424,6 +426,10 @@ func (state *state) send(msg interface{}, events map[string][]string) error {
 					default:
 						state.remove(clientID, qStr, ErrOutOfCapacity)
 					}
+				}
+				t2 := time.Now()
+				if time.Since(t1) > time.Millisecond*30 {
+					fmt.Printf("send index envent to subscription.out spend time %v \n", t2.Sub(t1).String())
 				}
 			}
 		}
