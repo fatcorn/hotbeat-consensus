@@ -205,7 +205,7 @@ func (blockExec *BlockExecutor) PendingTxs(ctx context.Context, maxBytes, maxGas
 		nsTable types.NamespaceTable
 		orders  *cmtproto.Orders
 	)
-	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(-1, txKey)
+	txs, nsTable = blockExec.mempool.ReapMaxTxsNsTable(30000, txKey)
 
 	if len(txs) > 0 {
 		txsRpp, err := blockExec.proxyApp.SortTxs(
