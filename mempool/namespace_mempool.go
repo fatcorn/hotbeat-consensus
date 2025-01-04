@@ -1063,7 +1063,7 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 
 	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
 
-	if mem.Size() > 30000 && !startBlock {
+	if mem.Size() > 20000 && !startBlock {
 		startBlock = true
 	}
 
