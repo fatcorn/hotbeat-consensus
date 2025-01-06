@@ -571,7 +571,9 @@ func (peer *bpPeer) incrPending() {
 func (peer *bpPeer) decrPending(recvSize int) {
 	peer.numPending--
 	if peer.numPending == 0 {
-		peer.timeout.Stop()
+		if peer.timeout != nil {
+			peer.timeout.Stop()
+		}
 	} else {
 		peer.recvMonitor.Update(recvSize)
 		println("decrPending timeout ======", "peer ", peer.id)
