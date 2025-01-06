@@ -677,7 +677,7 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams, vals *ValidatorSet) *
 	defer voteSet.mtx.Unlock()
 
 	// For every validator, get the precommit with extensions
-	sigs := make([]ExtendedCommitSig, len(voteSet.votes))
+	sigs := make([]ExtendedCommitSig, len(vals.Validators))
 	qcSigs := make([]bls12.AggregateSignature, 0, len(voteSet.votes))
 
 	for i, v := range voteSet.votes {

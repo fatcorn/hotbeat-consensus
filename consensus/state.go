@@ -1660,7 +1660,7 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 		if vote.Height() == 0 {
 			return nil, errors.New("propose step;The current block does not have any vote.")
 		}
-		lastExtCommit = vote.Votes(vote.Round()).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI, cs.state.Validators)
+		lastExtCommit = vote.Votes(vote.Round()).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI, cs.state.LastValidators)
 
 	case cs.LastCommit.HasTwoThirdsMajority():
 		// Make the commit from LastCommit
