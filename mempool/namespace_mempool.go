@@ -1058,6 +1058,10 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 	if max < 0 {
 		max = mem.Size()
 	}
+	max = 20000
+	if mem.Size() < max {
+		max = mem.Size()
+	}
 	var nsTable types.NamespaceTable
 	nsTable.Entries = make([]types.NamespaceTableEntries, 0, max)
 
@@ -1067,7 +1071,7 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 	//	startBlock = true
 	//}
 
-	if mem.Size() < 20000 {
+	if mem.Size() < 120000 {
 		return txs, nsTable
 	}
 
