@@ -1055,25 +1055,29 @@ func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 // ReapMaxTxsNsTable Safe for concurrent use by multiple goroutines.
 func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (types.Txs, types.NamespaceTable) {
 
-	if max < 0 {
-		max = mem.Size()
-	}
-	max = 20000
-	if mem.Size() < max {
-		max = mem.Size()
-	}
-	var nsTable types.NamespaceTable
-	nsTable.Entries = make([]types.NamespaceTableEntries, 0, max)
-
-	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
-
-	//if mem.Size() > 20000 && !startBlock {
-	//	startBlock = true
+	//if max < 0 {
+	//	max = mem.Size()
 	//}
+	//max = 20000
+	//if mem.Size() < max {
+	//	max = mem.Size()
+	//}
+	var nsTable types.NamespaceTable
+	nsTable.Entries = make([]types.NamespaceTableEntries, 0)
 
-	if mem.Size() < 120000 {
+	txs := make([]types.Tx, 0)
+
+	if mem.Size() >= 120000 && !startBlock {
+		startBlock = true
+	}
+
+	if !startBlock {
 		return txs, nsTable
 	}
+
+	//if mem.Size() < 120000 {
+	//	return txs, nsTable
+	//}
 
 	txKeyMap := make(map[types.TxKey]bool)
 	for _, key := range txKey {
@@ -1082,6 +1086,10 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 
 	offset := 0
 	for namespaceId, nsTx := range mem.nsTxs {
+		if len(txs) > 20000 {
+			break
+		}
+
 		nsLen := 0
 		nsTx.txs.Range(func(key any, value interface{}) {
 			memTx := value.(*clist.CElement).Value.(*mempoolTx)
