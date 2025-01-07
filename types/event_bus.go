@@ -10,7 +10,7 @@ import (
 	//"time"
 )
 
-const defaultCapacity = 20000
+const defaultCapacity = 32000
 
 type EventBusSubscriber interface {
 	Subscribe(ctx context.Context, subscriber string, query cmtpubsub.Query, outCapacity ...int) (Subscription, error)
