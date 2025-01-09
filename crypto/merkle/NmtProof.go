@@ -340,7 +340,7 @@ func GenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
 	return root[NamespaceIdSize*2:]
 }
 
-func ParellelGenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
+func ParellelGenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte, taskNum ...int) []byte {
 	t0 := time.Now()
 	tree := nmt.NewWithHasherBuilder(sha256.New, nmt.NamespaceIDSize(NamespaceIdSize), nmt.IgnoreMaxNamespace(true))
 
@@ -352,13 +352,13 @@ func ParellelGenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) [
 	//	}
 	//}
 
-	if err := tree.PushAll(namespaceIds, txs); err != nil {
+	if err := tree.PushAll(namespaceIds, txs, taskNum...); err != nil {
 		panic(fmt.Sprintf("unexpected error: %v", err))
 	}
 
 	t1 := time.Now()
 
-	root, err := tree.ParelleComputeRoot()
+	root, err := tree.ParelleComputeRoot(taskNum...)
 	fmt.Printf("ParellelGenerateBlockDataNmtRootHash build tree %v, root %v，txs len %d \n", t1.Sub(t0).String(), time.Now().Sub(t1).String(), len(txs))
 	if err != nil {
 		panic(fmt.Sprintf("unexpected error: %v", err))
