@@ -677,8 +677,14 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams, vals *ValidatorSet) *
 	defer voteSet.mtx.Unlock()
 
 	// For every validator, get the precommit with extensions
-	sigs := make([]ExtendedCommitSig, len(voteSet.votes))
+	sigs := make([]ExtendedCommitSig, len(vals.Validators))
 	qcSigs := make([]bls12.AggregateSignature, 0, len(voteSet.votes))
+
+	valIndex := make(map[string]int, len(vals.Validators))
+
+	for index, val := range vals.Validators {
+		valIndex[val.Address.String()] = index
+	}
 
 	for i, v := range voteSet.votes {
 		if v != nil {
@@ -691,14 +697,18 @@ func (voteSet *VoteSet) MakeExtendedHightQC(ap ABCIParams, vals *ValidatorSet) *
 				Extension:          v.Extension,
 				ExtensionSignature: v.ExtensionSignature,
 			}
-			sigs[i] = commitSig
-			aggSign, err := bls12.RestoreAggregateSignatureByte(v.Signature)
-			if err != nil {
-				panic(fmt.Errorf("create agg sign of height %d; %w",
-					v.Height, err))
+			index, find := valIndex[v.ValidatorAddress.String()]
+			if find {
+				sigs[index] = commitSig
+				aggSign, err := bls12.RestoreAggregateSignatureByte(v.Signature)
+				if err != nil {
+					panic(fmt.Errorf("create agg sign of height %d; %w",
+						v.Height, err))
+				}
+				println("val sign", "address", v.ValidatorAddress.String(), "index", index, "i", i, "sign", hex.EncodeToString(v.Signature))
+				qcSigs = append(qcSigs, *aggSign)
 			}
-			println("val sign", "address", v.ValidatorAddress.String(), "index", i, "sign", hex.EncodeToString(v.Signature))
-			qcSigs = append(qcSigs, *aggSign)
+
 		}
 	}
 

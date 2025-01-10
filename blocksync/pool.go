@@ -468,7 +468,7 @@ func (pool *BlockPool) makeNextRequester(nextHeight int64) {
 	defer pool.mtx.Unlock()
 
 	request := newBPRequester(pool, nextHeight)
-
+	request.Logger.Info("block pool add request", "height", nextHeight, "request", request)
 	pool.requesters[nextHeight] = request
 	atomic.AddInt32(&pool.numPending, 1)
 
@@ -562,7 +562,8 @@ func (peer *bpPeer) resetTimeout() {
 func (peer *bpPeer) incrPending() {
 	if peer.numPending == 0 {
 		peer.resetMonitor()
-		peer.resetTimeout()
+		println("reset timeout ======", "peer ", peer.id)
+		//peer.resetTimeout()
 	}
 	peer.numPending++
 }
@@ -570,9 +571,13 @@ func (peer *bpPeer) incrPending() {
 func (peer *bpPeer) decrPending(recvSize int) {
 	peer.numPending--
 	if peer.numPending == 0 {
-		peer.timeout.Stop()
+		if peer.timeout != nil {
+			peer.timeout.Stop()
+		}
 	} else {
 		peer.recvMonitor.Update(recvSize)
+		println("decrPending timeout ======", "peer ", peer.id)
+
 		peer.resetTimeout()
 	}
 }

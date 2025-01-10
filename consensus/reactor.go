@@ -263,7 +263,7 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		return
 	}
 
-	conR.Logger.Debug("Receive", "src", e.Src, "chId", e.ChannelID)
+	conR.Logger.Info("Receive", "src", e.Src, "chId", e.ChannelID, "msg", msg)
 
 	// Get peer states
 	ps, ok := e.Src.Get(types.PeerStateKey).(*PeerState)
@@ -359,7 +359,9 @@ func (conR *Reactor) Receive(e p2p.Envelope) {
 		switch msg := msg.(type) {
 		case *VoteMessage:
 			cs := conR.conS
+			conR.Logger.Info("vote channel", "msg", msg, "index", msg.Vote.ValidatorIndex, "vote address", msg.Vote.ValidatorAddress, "height", msg.Vote.Height, "round", msg.Vote.Round)
 			ps.SetHasVote(msg.Vote)
+			conR.Logger.Info("vote channel add peer", "msg", msg)
 
 			cs.peerVoteMsgQueue <- msgInfo{msg, e.Src.ID()}
 
@@ -620,6 +622,12 @@ func (conR *Reactor) sendHasVoteMessage(vote *types.Vote) {
 			})
 		}
 	}
+
+	for _, peer := range peers {
+		println("peers", "id", peer.ID(), "address", hex.EncodeToString(peer.ValidatorAddress()))
+	}
+
+	println("send vote=======", "peer list", len(peers), "find leader", findLeader, "leader", vote.LeaderAddress.String(), "Height", vote.Height, "round ", vote.Round)
 
 }
 
