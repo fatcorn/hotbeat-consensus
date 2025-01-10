@@ -1067,18 +1067,15 @@ func (mem *NamespaceMempool) ReapMaxTxsNsTable(max int, txKey []types.TxKey) (ty
 	//	startBlock = true
 	//}
 
-	defaultSize := 20000
-	packetSize := os.Getenv("packetSize")
-	if packetSize != "" {
-		worker, err := strconv.Atoi(packetSize)
+	packetSizeStr := os.Getenv("packetSize")
+	if packetSizeStr != "" {
+		packetSize, err := strconv.Atoi(packetSizeStr)
 		if err != nil {
 			panic(err)
 		}
-		defaultSize = worker
-	}
-
-	if mem.Size() < defaultSize {
-		return txs, nsTable
+		if mem.Size() < packetSize {
+			return txs, nsTable
+		}
 	}
 
 	txKeyMap := make(map[types.TxKey]bool)
