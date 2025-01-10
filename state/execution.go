@@ -3,6 +3,7 @@ package state
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtbytes "github.com/cometbft/cometbft/libs/bytes"
@@ -415,7 +416,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 
 		fail.Fail() // XXX
 
-		println("save finalized block time", "save time", s11.Sub(s1).String())
+		blockExec.logger.Info("save finalized block time", "save time", s11.Sub(s1).String())
 
 		funcExeRetChans[0] <- nil
 	}
@@ -426,11 +427,19 @@ func (blockExec *BlockExecutor) ApplyBlock(
 	}
 	// Lock mempool, commit app state, update mempoool.
 	func1 := func() {
-		t1 := time.Now()
+		t00 := time.Now()
 		hashRet := make(chan []byte, 1)
 		go func() {
 			hashRet <- TxResultsHash(abciResponse.TxResults)
 		}()
+		retainHeight, appHash, err := blockExec.Commit(state, block, abciResponse)
+		if err != nil {
+			funcExeRetChans[0] <- fmt.Errorf("error in block exec commit: %v", err)
+			return
+		}
+		state.AppHash = appHash
+		blockExec.logger.Info("block exec commit", "retain height", retainHeight, "app hash", hex.EncodeToString(state.AppHash))
+		t1 := time.Now()
 
 		// validate the validator updates and convert to CometBFT types
 		err = validateValidatorUpdates(abciResponse.ValidatorUpdates, state.ConsensusParams.Validator)
@@ -452,7 +461,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			blockExec.metrics.ConsensusParamUpdates.Add(1)
 		}
 
-		state.AppHash = abciResponse.AppHash
+		//state.AppHash = abciResponse.AppHash
 		t12 := time.Now()
 
 		LastResultsHash := <-hashRet
@@ -465,6 +474,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			funcExeRetChans[0] <- fmt.Errorf("commit failed for application: %v", err)
 			return
 		}
+		state.AppHash = appHash
 		state.LastResultsHash = LastResultsHash
 
 		t14 := time.Now()
@@ -473,7 +483,7 @@ func (blockExec *BlockExecutor) ApplyBlock(
 		blockExec.evpool.Update(state, block.Evidence.Evidence)
 		t15 := time.Now()
 
-		println("validator time=======", "validateValidatorUpdates", t11.Sub(t1).String(), "metrics time", t12.Sub(t11).String(), "hash ret time", t13.Sub(t12).String(), "update state", t14.Sub(t13).String(), "evpool time", t15.Sub(t14).String())
+		blockExec.logger.Info("validator time=======", "validateValidatorUpdates", t11.Sub(t1).String(), "metrics time", t12.Sub(t11).String(), "hash ret time", t13.Sub(t12).String(), "update state", t14.Sub(t13).String(), "evpool time", t15.Sub(t14).String())
 
 		fail.Fail() // XXX
 		t2 := time.Now()
@@ -486,13 +496,11 @@ func (blockExec *BlockExecutor) ApplyBlock(
 			fmt.Printf("save state time %v \n", time.Now().Sub(t3).String())
 		}()
 
-		retainHeight, err := blockExec.Commit(state, block, abciResponse)
-
 		t4 := time.Now()
 
 		saveRet := <-stateSaveRetChan
 		t5 := time.Now()
-		println("commit stage time", "all time", t5.Sub(t1).String(), "update time", t2.Sub(t1).String(), "abci commit time", t4.Sub(t2).String(), "save state ret", t5.Sub(t4).String())
+		blockExec.logger.Info("commit stage time", "all time", t5.Sub(t00).String(), "update time", t2.Sub(t1).String(), "abci commit time", t1.Sub(t00).String(), "save state ret", t5.Sub(t4).String())
 		if saveRet != nil {
 			funcExeRetChans[1] <- func2Ret{
 				0,
@@ -660,27 +668,16 @@ func (blockExec *BlockExecutor) Commit(
 	state State,
 	block *types.Block,
 	abciResponse *abci.ResponseFinalizeBlock,
-) (int64, error) {
+) (int64, []byte, error) {
 	s1 := cmttime.Now()
-
-	//blockExec.mempool.Lock()
-	//
-	//defer blockExec.mempool.Unlock()
-	s2 := cmttime.Now()
-
-	// while mempool is Locked, flush to ensure all async requests have completed
-	// in the ABCI app before Commit.
-	//err := blockExec.mempool.FlushAppConn()
-	//if err != nil {
-	//	blockExec.logger.Error("client error during mempool.FlushAppConn", "err", err)
-	//	return 0, err
-	//}
 
 	type commitRet struct {
 		res *abci.ResponseCommit
 		err error
 	}
 	commitChan := make(chan commitRet, 1)
+	commitEnd := cmttime.Now()
+
 	commitFunc := func() {
 		// Commit block, get hash back
 		res, err := blockExec.proxyApp.Commit(context.TODO())
@@ -691,6 +688,7 @@ func (blockExec *BlockExecutor) Commit(
 			res,
 			err,
 		}
+		commitEnd = time.Now()
 	}
 
 	go commitFunc()
@@ -729,20 +727,21 @@ func (blockExec *BlockExecutor) Commit(
 
 	ret := <-commitChan
 	if ret.err != nil {
-		return 0, ret.err
+		return 0, []byte{}, ret.err
 	}
 	// ResponseCommit has no error code - just data
 	blockExec.logger.Info(
 		"committed state",
+		"appHash", hex.EncodeToString(ret.res.AppHash),
 		"height", block.Height,
 		"block_app_hash", fmt.Sprintf("%X", block.AppHash),
-		"lock time", s2.Sub(s1).String(),
-		"proxy app commit time", s3.Sub(s2).String(),
+		"proxy app commit time", commitEnd.Sub(s1).String(),
 		"update mempool time", s4.Sub(s3).String(),
+		"total used", time.Since(s1).String(),
 		"block.Txs length", block.Txs.Len(),
 	)
 
-	return ret.res.RetainHeight, err
+	return ret.res.RetainHeight, ret.res.AppHash, err
 }
 
 //---------------------------------------------------------

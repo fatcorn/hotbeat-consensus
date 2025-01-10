@@ -311,6 +311,8 @@ message ResponseCheckTx {
 message ResponseCommit {
   reserved 1, 2;  // data was previously returned here
   int64 retain_height = 3;
+  bytes app_hash = 4;
+
 }
 
 message ResponseListSnapshots {
