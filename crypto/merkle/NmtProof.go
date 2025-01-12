@@ -10,7 +10,6 @@ import (
 	"github.com/celestiaorg/nmt/namespace"
 	cmtcrypto "github.com/cometbft/cometbft/proto/tendermint/crypto"
 	"math/bits"
-	"time"
 )
 
 const NamespaceIdSize = 8
@@ -315,7 +314,6 @@ func GetTxNmtProof(namespaceIds []uint64, txs [][]byte, index int) (NmtProof, er
 }
 
 func GenerateBlockDataNmtRootHash(namespaceIds []uint64, txs [][]byte) []byte {
-	x //t0 := time.Now()
 	tree := nmt.New(sha256.New(), nmt.NamespaceIDSize(NamespaceIdSize), nmt.IgnoreMaxNamespace(true))
 
 	for i, nid := range namespaceIds {
