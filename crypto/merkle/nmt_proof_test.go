@@ -3,10 +3,9 @@ package merkle
 import (
 	"bytes"
 	"fmt"
-	"mat
 	"math/rand"
+	"slices"
 	"testing"
-
 )
 
 func TestCompareNmtRootHashResult(t *testing.T) {
