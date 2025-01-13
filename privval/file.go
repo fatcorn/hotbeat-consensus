@@ -357,6 +357,7 @@ func (pv *FilePV) signVote(chainID string, vote *cmtproto.Vote) error {
 // It may need to set the timestamp as well if the proposal is otherwise the same as
 // a previously signed proposal ie. we crashed after signing but before the proposal hit the WAL).
 func (pv *FilePV) signProposal(chainID string, proposal *cmtproto.Proposal) error {
+	t0 := time.Now()
 	height, round, step := proposal.Height, proposal.Round, stepPropose
 
 	lss := pv.LastSignState
@@ -385,14 +386,19 @@ func (pv *FilePV) signProposal(chainID string, proposal *cmtproto.Proposal) erro
 		}
 		return err
 	}
+	t1 := time.Now()
 
 	// It passed the checks. Sign the proposal
 	sig, err := pv.Key.PrivKey.Sign(signBytes)
 	if err != nil {
 		return err
 	}
-	pv.saveSigned(height, round, step, signBytes, sig)
+	t2 := time.Now()
+
+	go pv.saveSigned(height, round, step, signBytes, sig)
 	proposal.Signature = sig
+	t3 := time.Now()
+	println("file pv sign proposal", "check hrs used", t1.Sub(t0).String(), "priv key sign used", t2.Sub(t1).String(), "save signed used", t3.Sub(t2).String())
 	return nil
 }
 
