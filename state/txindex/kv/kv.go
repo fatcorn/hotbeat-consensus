@@ -5,12 +5,10 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"github.com/cometbft/cometbft/libs/log"
 	"math/big"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/cometbft/cometbft/libs/log"
 
 	"github.com/cosmos/gogoproto/proto"
 
@@ -81,10 +79,8 @@ func (txi *TxIndex) Get(hash []byte) (*abci.TxResult, error) {
 // the respective attribute's key delimited by a "." (eg. "account.number").
 // Any event with an empty type is not indexed.
 func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
-	t0 := time.Now()
 	storeBatch := txi.store.NewBatch()
 	defer storeBatch.Close()
-	t1 := time.Now()
 
 	for opsIndex, result := range b.Ops {
 		hash := types.Tx(result.Tx).Hash()
@@ -122,11 +118,8 @@ func (txi *TxIndex) AddBatch(b *txindex.Batch) error {
 		}
 
 	}
-	t2 := time.Now()
 
 	err := storeBatch.Write()
-	t3 := time.Now()
-	println("tx index add batch", "store new batch", t1.Sub(t0).String(), "for res ", t2.Sub(t1).String(), "write batch", t3.Sub(t2).String())
 	return err
 }
 

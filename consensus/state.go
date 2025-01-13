@@ -1679,12 +1679,10 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 	}
 
 	proposerAddr := cs.privValidatorPubKey.Address()
-	t0 := time.Now()
 	ret, err := cs.blockExec.CreateProposalBlock(ctx, cs.Height, cs.state, lastExtCommit, proposerAddr, txs, nsTable, []types.TxKey{}, orders, true, dataHash)
 	if err != nil {
 		panic(err)
 	}
-	println("createProposalBlock time", "use=", time.Since(t0).String(), "height=", cs.Height, "txs=", len(ret.Txs), "ret", ret.LastBlockID.String())
 	return ret, nil
 }
 

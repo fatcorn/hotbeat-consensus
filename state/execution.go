@@ -1073,7 +1073,7 @@ func fireEvents(
 		}
 	}
 	t7 := time.Now()
-	println("fire event", "publish new block", t2.Sub(t1).String(), "new block event", t3.Sub(t2).String(), "NewEvidence", t4.Sub(t3).String(), "event tx data", t5.Sub(t4).String(), "publish new block header", t6.Sub(t5).String(), "PublishEventValidatorSetUpdates", t7.Sub(t6).String())
+	logger.Info("fire event", "publish new block", t2.Sub(t1).String(), "new block event", t3.Sub(t2).String(), "NewEvidence", t4.Sub(t3).String(), "event tx data", t5.Sub(t4).String(), "publish new block header", t6.Sub(t5).String(), "PublishEventValidatorSetUpdates", t7.Sub(t6).String())
 }
 
 //----------------------------------------------------------------------------------------------------

@@ -264,10 +264,8 @@ func (state State) MakeBlock(
 	dataHash cmtbytes.HexBytes,
 ) *types.Block {
 
-	t0 := time.Now()
 	// Build base block with block data.
 	block := types.MakeBlock(height, txs, lastCommit, evidence, table, orders, fillHeader, dataHash)
-	t1 := time.Now()
 
 	// Set time.
 	var timestamp time.Time
@@ -281,7 +279,6 @@ func (state State) MakeBlock(
 	if lastCommit.Height > state.InitialHeight {
 		lastBlockId = lastCommit.BlockID
 	}
-	t2 := time.Now()
 
 	// Fill rest of header with state data.
 	block.Header.Populate(
@@ -291,7 +288,6 @@ func (state State) MakeBlock(
 		state.ConsensusParams.Hash(), state.AppHash, state.LastResultsHash,
 		proposerAddress,
 	)
-	println("state make block", "make block", t1.Sub(t0).String(), "demian time", t2.Sub(t1).String(), "populate ", time.Since(t2).String())
 
 	return block
 }
