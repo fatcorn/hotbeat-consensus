@@ -2,7 +2,10 @@ module github.com/cometbft/cometbft
 
 go 1.21
 
-replace github.com/cometbft/cometbft-db => git.everylink.ai/blockchain/hotbeat-db v0.0.0-20240723060944-0053eb985fa5
+replace (
+	github.com/celestiaorg/nmt => git.everylink.ai/blockchain/melodia-nmt v0.0.0-20250112053228-365afb69c75d
+	github.com/cometbft/cometbft-db => git.everylink.ai/blockchain/hotbeat-db v0.0.0-20240723060944-0053eb985fa5
+)
 
 require (
 	github.com/BurntSushi/toml v1.2.1
@@ -36,6 +39,7 @@ require (
 	golang.org/x/crypto v0.21.0
 	golang.org/x/net v0.23.0
 	google.golang.org/grpc v1.60.0
+
 )
 
 require (
