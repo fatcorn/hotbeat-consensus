@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/cosmos/gogoproto/proto"
 
@@ -404,7 +403,6 @@ func (bs *BlockStore) SaveBlock(block *types.Block, blockParts *types.PartSet, s
 	if block == nil {
 		panic("BlockStore can only save a non-nil block")
 	}
-	t0 := time.Now()
 
 	batch := bs.db.NewBatch()
 	defer batch.Close()
@@ -412,7 +410,6 @@ func (bs *BlockStore) SaveBlock(block *types.Block, blockParts *types.PartSet, s
 	if err := bs.saveBlockToBatch(block, blockParts, seenCommit, batch); err != nil {
 		panic(err)
 	}
-	t1 := time.Now()
 
 	bs.mtx.Lock()
 	defer bs.mtx.Unlock()
@@ -420,15 +417,12 @@ func (bs *BlockStore) SaveBlock(block *types.Block, blockParts *types.PartSet, s
 	if bs.base == 0 {
 		bs.base = block.Height
 	}
-	t2 := time.Now()
 
 	// Save new BlockStoreState descriptor. This also flushes the database.
 	err := bs.saveStateAndWriteDB(batch, "failed to save block")
 	if err != nil {
 		panic(err)
 	}
-	t3 := time.Now()
-	println("save block time", "block to batch", t1.Sub(t0).String(), "await lock", t2.Sub(t1).String(), "save write db", t3.Sub(t2).String())
 }
 
 // SaveBlockWithExtendedCommit persists the given block, blockParts, and

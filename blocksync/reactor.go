@@ -336,7 +336,7 @@ func (bcR *Reactor) poolRoutine(stateSynced bool) {
 				if peer == nil {
 					continue
 				}
-				bcR.Logger.Info("Send request block", "height", request.Height, "pool start height", bcR.pool.startHeight)
+				bcR.Logger.Info("Send request block", "height", request.Height, "pool start height", bcR.pool.startHeight, "now time", time.Now().String())
 				if request.Height >= bcR.pool.startHeight {
 					queued := peer.TrySend(p2p.Envelope{
 						ChannelID: BlocksyncChannel,
