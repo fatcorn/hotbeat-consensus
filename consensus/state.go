@@ -1599,7 +1599,8 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 		proposal.Type = cmtproto.ProposalTimeoutType
 	}
 	p := proposal.ToProto()
-	cs.Logger.Info("create proposal block ", "total time", time.Since(now).String())
+	t2 := time.Now()
+	cs.Logger.Info("create proposal block ", "total time", t2.Sub(now).String(), "now time", t2.String())
 	if time.Since(now).Milliseconds() >= createTimeout {
 		cs.Logger.Info("create proposal timeout", "height", height, "round", round, "create time", time.Since(now).Milliseconds(), "time out", createTimeout)
 		return
@@ -1607,6 +1608,7 @@ func (cs *State) defaultDecideProposal(height int64, round int32, retries int32,
 	if err := cs.privValidator.SignProposal(cs.state.ChainID, p); err == nil {
 		proposal.Signature = p.Signature
 		proposal.Timestamp = p.Timestamp
+		cs.Logger.Info("Sign proposal send message", "sign used", time.Since(t2).String(), "now time", time.Now().String())
 		// send proposal and block parts on internal msg queue
 		cs.sendInternalProposalMessage(msgInfo{&ProposalMessage{proposal, blockParts.GetPart(0)}, ""})
 
