@@ -1044,7 +1044,7 @@ func (mem *NamespaceMempool) ReapMaxTxs(max int) types.Txs {
 	txs := make([]types.Tx, 0, cmtmath.MinInt(mem.Size(), max))
 	for _, nsTx := range mem.nsTxs {
 		nsTx.txs.Range(func(key any, value interface{}) {
-			memTx := value.(*mempoolTx)
+			memTx := value.(*clist.CElement).Value.(*mempoolTx)
 			txs = append(txs, memTx.tx)
 		})
 	}
