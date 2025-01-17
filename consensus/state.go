@@ -1660,7 +1660,8 @@ func (cs *State) createProposalBlock(ctx context.Context, txs types.Txs, nsTable
 	case cs.Height > cs.state.InitialHeight:
 		vote := cs.RoundState.GetVoteMap(cs.Height-1, cs.state.LastBlockID.Hash.String())
 		if vote.Height() == 0 {
-			return nil, errors.New("propose step;The current block does not have any vote.")
+			sprintf := fmt.Sprintf("propose step;The current block does not have any vote. Height: %v Last blockId: %v", cs.Height-1, cs.state.LastBlockID.Hash.String())
+			return nil, errors.New(sprintf)
 		}
 		lastExtCommit = vote.Votes(vote.Round()).MakeExtendedHightQC(cs.state.ConsensusParams.ABCI, cs.state.LastValidators)
 
@@ -2063,7 +2064,9 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2
 			proposalBlockPart := cs.RoundState.GetProposalBlockPart(proposal.Height-1, proposal.POLRound)
 			cs.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
 			cs.state.Validators = cs.state.PreValidators.CopyIncrementProposerPriority(1)
+
 			cs.state.NextValidators = cs.state.PreValidators.CopyIncrementProposerPriority(2)
+
 			if proposalBlockPart.Proposal == nil || proposalBlockPart.ProposalBlock == nil {
 				cs.Logger.Info(" proposal is null ", "height", proposal.Height-1, "round", proposal.POLRound)
 				cs.Height = proposal.Height - 1
@@ -2076,7 +2079,21 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2
 			cs.handleCompleteProposal(proposal.Height-1, proposal.POLRound)
 			cs.Validators = vls
 			cs.state.Validators = vls
+			validatorUpdates := []*types.Validator{}
+			for _, nextVal := range cs.state.NextValidators.Validators {
+				index, _ := cs.state.Validators.GetByAddress(nextVal.Address)
+				if index == -1 {
+					validatorUpdates = append(validatorUpdates, nextVal)
+				}
+			}
+
 			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+			if len(validatorUpdates) > 0 {
+				err := cs.state.NextValidators.UpdateWithChangeSet(validatorUpdates)
+				if err != nil {
+					return fmt.Errorf("changing validator set: %w", err)
+				}
+			}
 
 			cs.Logger.Info("verify proposal sign pol round ", "height", proposal.Height, "round", proposal.Round, "pol round", proposal.POLRound, "cs leader", cs.Validators.GetProposer().Address.String(), "Pre leader", cs.state.PreValidators.Proposer.Address.String())
 			return nil
@@ -2098,7 +2115,21 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2
 				cs.Round = proposal.Round
 				cs.Validators = vls
 				cs.state.Validators = vls
+				var validatorUpdates []*types.Validator
+				for _, nextVal := range cs.state.NextValidators.Validators {
+					index, _ := cs.state.Validators.GetByAddress(nextVal.Address)
+					if index == -1 {
+						validatorUpdates = append(validatorUpdates, nextVal)
+					}
+				}
+
 				cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+				if len(validatorUpdates) > 0 {
+					err := cs.state.NextValidators.UpdateWithChangeSet(validatorUpdates)
+					if err != nil {
+						return fmt.Errorf("changing validator set: %w", err)
+					}
+				}
 				cs.newStep()
 			}
 			cs.Logger.Info("verify proposal sign ", "height", proposal.Height, "round", proposal.Round, "cs leader", cs.Validators.GetProposer().Address.String(), "next val", cs.state.NextValidators.GetProposer().Address.String())
@@ -2131,7 +2162,21 @@ func (cs *State) verifyProposalSignature(proposalMsg *ProposalMessage, peerID p2
 		if proposal.Round > 0 {
 			cs.Validators = vls
 			cs.state.Validators = vls
+			var validatorUpdates []*types.Validator
+			for _, nextVal := range cs.state.NextValidators.Validators {
+				index, _ := cs.state.Validators.GetByAddress(nextVal.Address)
+				if index == -1 {
+					validatorUpdates = append(validatorUpdates, nextVal)
+				}
+			}
+
 			cs.state.NextValidators = vls.CopyIncrementProposerPriority(1)
+			if len(validatorUpdates) > 0 {
+				err := cs.state.NextValidators.UpdateWithChangeSet(validatorUpdates)
+				if err != nil {
+					return fmt.Errorf("changing validator set: %w", err)
+				}
+			}
 			if cs.state.PreValidators != nil && len(cs.state.PreValidators.Validators) > 0 {
 				cs.state.LastValidators = cs.state.PreValidators.Copy()
 			}
@@ -2852,6 +2897,17 @@ func (cs *State) addVote(vote *types.Vote, peerID p2p.ID) (added bool, err error
 			signPubKey = val.SignPubKey.Bytes()
 			break
 		}
+	}
+	if len(signPubKey) == 0 {
+		for _, val := range cs.state.NextValidators.Validators {
+			if val.Address.String() == vote.ValidatorAddress.String() {
+				signPubKey = val.SignPubKey.Bytes()
+				break
+			}
+		}
+	}
+	if len(signPubKey) == 0 {
+		cs.Logger.Error("Add vote not find sign pubkey", "vote", vote.ToProto().String())
 	}
 
 	publicKeyList := [][]byte{}
