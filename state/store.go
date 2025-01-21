@@ -75,6 +75,9 @@ type Store interface {
 	LoadConsensusParams(int64) (types.ConsensusParams, error)
 	// Save overwrites the previous state with the updated one
 	Save(State) error
+	// SaveSync overwrites the previous state with the updated one
+	SaveSync(State) error
+
 	// SaveFinalizeBlockResponse saves ABCIResponses for a given height
 	SaveFinalizeBlockResponse(int64, *abci.ResponseFinalizeBlock) error
 	// SaveCurrentStateHeightMaybe save the current state height maybe commit
@@ -191,10 +194,14 @@ func (store dbStore) loadState(key []byte) (state State, err error) {
 // Save persists the State, the ValidatorsInfo, and the ConsensusParamsInfo to the database.
 // This flushes the writes (e.g. calls SetSync).
 func (store dbStore) Save(state State) error {
-	return store.save(state, stateKey)
+	return store.save(state, stateKey, false)
 }
 
-func (store dbStore) save(state State, key []byte) error {
+func (store dbStore) SaveSync(state State) error {
+	return store.save(state, stateKey, true)
+}
+
+func (store dbStore) save(state State, key []byte, sync bool) error {
 	batch := store.db.NewBatch()
 	defer func(batch dbm.Batch) {
 		err := batch.Close()
@@ -224,7 +231,7 @@ func (store dbStore) save(state State, key []byte) error {
 	if err := batch.Set(key, state.Bytes()); err != nil {
 		return err
 	}
-	if nextHeight == 1 {
+	if nextHeight == 1 || sync {
 		if err := batch.WriteSync(); err != nil {
 			panic(err)
 		}

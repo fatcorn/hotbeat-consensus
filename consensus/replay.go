@@ -433,6 +433,7 @@ func (h *Handshaker) ReplayBlocksWithContext(
 			// but we'd have to allow the WAL to replay a block that wrote it's #ENDHEIGHT
 			h.logger.Info("Replay last block using real app")
 			state, err = h.replayBlock(state, storeBlockHeight, proxyApp.Consensus())
+			h.stateStore.SaveSync(state)
 			return state.AppHash, err
 
 		case appBlockHeight == storeBlockHeight:
@@ -441,6 +442,7 @@ func (h *Handshaker) ReplayBlocksWithContext(
 			if err != nil {
 				h.logger.Info("Replay last block using real app", "loadFinalizeBlock failed reason", err.Error())
 				state, err = h.replayBlock(state, storeBlockHeight, proxyApp.Consensus())
+				h.stateStore.SaveSync(state)
 				return state.AppHash, err
 				//return nil, err
 			}
@@ -454,6 +456,7 @@ func (h *Handshaker) ReplayBlocksWithContext(
 			mockApp := newMockProxyApp(finalizeBlockResponse)
 			h.logger.Info("Replay last block using mock app")
 			state, err = h.replayBlock(state, storeBlockHeight, mockApp)
+			h.stateStore.SaveSync(state)
 			return state.AppHash, err
 		}
 
