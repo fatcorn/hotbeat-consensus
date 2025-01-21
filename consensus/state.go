@@ -3002,9 +3002,9 @@ func (cs *State) signVote(
 	}
 	// Flush the WAL. Otherwise, we may not recompute the same vote to sign,
 	// and the privValidator will refuse to sign anything.
-	if err := cs.wal.FlushAndSync(); err != nil {
-		return nil, err
-	}
+	//if err := cs.wal.FlushAndSync(); err != nil {
+	//	return nil, err
+	//}
 	extEnabled := cs.state.ConsensusParams.ABCI.VoteExtensionsEnabled(vote.Height)
 	if !vote.BlockID.IsZero() {
 		// if the signedMessage type is for a non-nil precommit, add
